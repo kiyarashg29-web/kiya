@@ -1,0 +1,31 @@
+# MULTIVERSE WAR — Changelog
+
+## v10 — Living Civilization (2026-12-29)
+- Emergent Districts (+15% clusters, canvas rings), Civic Pulse (morale→production), Hero Bonds/Rivalries (10 curated), Living Nemesis with recorded outcomes + adaptive power + World Chronicle. 51/51 tests.
+
+## v9 — V8 phase (2026-12-29)
+- Battle Replay Theater (pause/speed/scrub/click-to-jump over real snapshots), ODIN Strategic Advisor (8 explainable rules), save backup rotation + recovery. 45/45 tests.
+
+## v8 — Master Blueprint (2026-12-29)
+- BLUEPRINT.md: verified audit, §01–§41 classification with P0–P6, 10 flagship idea cards, roadmap v8→v13. Docs-only.
+
+## v7 — Level ∞ (2026-12-29)
+- In-canvas generated sky, beach fringe, AO contact shadows, cloud shadows, sky birds, Hall of Legends banner, battle embers, galaxy pan.
+
+## v6 — AAA Visual Revolution (2026-12-29)
+- galaxy-wide / battle-arena / portal-summon key art wired in; building visual tiers (lanterns→conduit→drone→runes→crown); water currents; portrait grounding; planet orbit rings.
+
+## v5 — God Mode (2026-12-29)
+- **Critical fix:** Canvas `arc()` negative-radius crash (signed-% phase) repaired at source via `phase01()`; all 113 geometry calls routed through `canvasSafe` wrappers. Unified premium CSS design system.
+
+## v4 — Legends of the Multiverse (2026-12-29)
+- 20 original legend heroes (5 universes) with personalities/passives/ultimates/quips wired into the real combat engine; legend summon; Council of Echoes story (6 chapters). Original-IP roster per brief clause.
+
+## v3 — Ultimate Transformation (2026-12-29)
+- **Critical fix:** blank Empire city — `rgb()` color fed to hex parser threw before first frame; `parseColor()` + exception-safe loop + error boundary + `ensureStarterCity` recovery. Achievements, battle snapshots, galaxy orbs, volume controls.
+
+## v2 — Graphics Overhaul (2026-12-29)
+- Premium 2.5D renderer rebuild, SVG hero portraits, 6 realm key-art pieces, day/night + weather + light pools, graphics-quality menu, summon ceremony.
+
+## v1.0 — Zero to Legendary (2026-12-29)
+- Full game from zero: isometric empire (18 buildings), 18 heroes/7 rarities, 6 realms/18 planets, 8 ship classes, tech tree, artifacts, missions/dailies/events, simulated arena (labeled), Telegram bot + optional Worker, localStorage saves with offline gains.

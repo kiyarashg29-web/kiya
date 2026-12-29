@@ -44,3 +44,10 @@ renderer (read-only) ◄── buildings (positions/status/level), terrain, sett
 
 ## Performance model
 Canvas 2D retained (no engine migration justified): DPR-capped draws, pre-rendered terrain tiles, quality tiers (Low→Ultra: DPR/decor/particles), adaptive FPS scaler, day/night 120s cycle, weather slices. Mobile/Telegram-first budgets: ≤16ms frames at High on mid-range phones.
+
+## V9+ additions (2026-12-29)
+- **Districts:** `districtsOf(state)` (positions → clusters) feeds `productionPerSecond` + `defensePower` multipliers and the renderer's dashed rings. Read-only projection; no stored state.
+- **Civic Pulse:** `civicPulse(state)` derives jobs/housing/employment/morale from buildings+ships+population; `productionMult` (0.94–1.05) multiplies global production. No timers, no stored state.
+- **Hero Bonds:** `BONDS` table (data) → `bondModsFor` inside `teamUnits` (atk/hp % alongside synergy + commander aura); `bondSummary` for UI chips.
+- **Nemesis + Chronicle:** stored slice (power/wins/losses/streak) mutated only by `recordNemesisBattle` at real battle settle; `chronicle` (capped 30) is append-only World Memory, backfilled on old saves via fresh-merge.
+- **Advisor:** read-only consumer of all of the above; never mutates.

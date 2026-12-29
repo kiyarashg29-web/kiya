@@ -9,11 +9,11 @@ Versioned plan (brief Part 36). ✅ done · 🚧 in progress · ⏳ planned. Pri
 - [ ] Browser visual verification of v3–v9 (needs user-side browser; sandbox has none) — **P0 gate for "visuals proven" claims**
 - [ ] Fix findings from that pass; dependency audit (`npm audit` 6 transitive vulns — track, don't panic)
 
-## V9 — Living Civilization (P1/P2)
-- [ ] **Emergent Districts** (BLUEPRINT #3) — cluster bonuses + canvas rings
-- [ ] **Living Nemesis** (#1) — persistent rival from recorded battles + revenge missions
-- [ ] **Civic Pulse** (#4) — workforce/housing/morale derivations (≤+10% effects)
-- [ ] **Hero Bonds** (#7) — curated pair bonuses/rivalries in `synergyBonus`
+## V9 — Living Civilization (P1/P2) — ✅ shipped as v10 (2026-12-29)
+- [x] **Emergent Districts** (BLUEPRINT #3) — cluster bonuses + canvas rings ✅ v10
+- [x] **Living Nemesis** (#1) — persistent rival, recorded battles, adaptive power, Chronicle ✅ v10 (revenge *missions* via Advisor/Chronicle hooks planned V10)
+- [x] **Civic Pulse** (#4) — workforce/housing/morale derivations (bounded −6%…+5%) ✅ v10
+- [x] **Hero Bonds** (#7) — 10 curated bonds/rivalries in `teamUnits` ✅ v10
 - [ ] World Memory (decision log feeding events/dialogue) · Civilization DNA (doctrine from choices)
 
 ## V10 — Exploration (P2)

@@ -291,3 +291,25 @@ Per the Part-43 workflow (audit → roadmap docs → first high-value phase):
 - **Verified:** build ✅ · tests ✅ **45/45** (8 new). ⚠️ Browser visual QA
   still pending user-side; next phase per ROADMAP: V9 living systems
   (Nemesis, Districts, Civic Pulse, Hero Bonds).
+
+---
+
+## v10 addendum — V9 Living Civilization implemented (2026-12-29)
+
+Executed the next roadmap phase (Emergent Districts, Civic Pulse, Hero Bonds,
+Living Nemesis) with the Part-9 traceability docs added
+(`INFINITE_IDEA_BACKLOG.md`, `IMPLEMENTATION_STATUS.md`, `CHANGELOG.md`,
+`KNOWN_LIMITATIONS.md`):
+- **Districts:** ≥3 adjacent same-family active buildings → +15% production &
+  defense for members, animated dashed rings in-world, DistrictsPanel.
+- **Civic Pulse:** jobs/housing/employment/morale from real state; morale
+  bounds production ×0.94–1.05; CivicPanel HUD in Empire.
+- **Hero Bonds:** 10 curated bond/rivalry pairs (original Legends) modifying
+  real combat stats in `teamUnits`; chips in HeroesView.
+- **Living Nemesis:** "The Hollow Regent" — recorded W/L/streak in the save,
+  explicit rule-based power adaptation, rotating taunts, power-scaled rewards
+  (incl. fragments), Challenge button in Missions, World Chronicle log.
+- **Verified:** build ✅ · tests ✅ **51/51** (6 new V9 tests incl. pre-V9
+  save backfill). Backup: `backups/multiverse-war-pre-v10-v9.zip`.
+- ⚠️ Browser visual QA still user-side. Next: V10 exploration (fog, journal,
+  forge, realm standing) per ROADMAP.md.
