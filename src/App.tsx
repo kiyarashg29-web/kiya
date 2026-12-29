@@ -1,5 +1,6 @@
 import { Component, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import MapCanvas from './components/MapCanvas';
+import BattleCanvas from './components/BattleCanvas';
 import { claimConquestTier, deepScanPlanet, declareWarOn, embargoCiv, fleetBattle, giftCiv, resolveInvasion, signPact, signTradePact, upgradeShip } from './game/engine';
 import { ascend, bossRushReward, bossRushTeam, buildMegastructureStage, exploreOutcome, forgeArtifact, pushChronicle, pushJournal } from './game/engine';
 import { nemesisReward, nemesisTeam, recordNemesisBattle } from './game/engine';
@@ -1090,6 +1091,14 @@ function BattleModal({ data, onClose }: { data: BattleModalData; onClose: () => 
           </div>
         )}
         <h3>{data.title}</h3>
+        <BattleCanvas
+          pUnits={pUnits}
+          eUnits={eUnits}
+          hpP={pUnits.map((u, i) => hpOf('p', i, u.maxHp))}
+          hpE={eUnits.map((u, i) => hpOf('e', i, u.maxHp))}
+          accent={data.accent}
+          tick={revealed}
+        />
         <div className="battle-teams">
           <div className="bteam">
             <div className="bteam-head">🦸 Your team</div>

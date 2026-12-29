@@ -38,3 +38,9 @@ Updated: 2026-12-29 · Build: ✅ · Tests: **72/72 ✓** · Branch: `arena/38b6
 - Fleets: per-class upgrades Lv0–5, formations (balanced/assault/guardian), defense drills with colony stakes; Boss Rush Phase II (vengeful) at stage ≥3.
 - Deep Scan: 120-energy procedural planets (seeded names/biomes/hazards), permanent, colonizable, feed production.
 - Tests: **72/72** passing. Production build green. Next: V13 battle presentation (animated canvas battle), V14 backend deploy prep, V15 endgame, V16 procedural development depth.
+
+
+## Build v13 addendum — V15-lite + V13 presentation (2026-12-29)
+- Galactic Conquest endgame: 4 dominion tiers from real colony counts (projects-record claims, rewards via applyRewards, chronicle entries).
+- BattleCanvas: animated battle modal visuals driven by BattleResult snapshots (projectiles/particles/shields), canvasSafe-only geometry, DPR-aware, reduced-motion static frame.
+- Tests: **74/74**. Next exact actions: (1) V14 owner-gated deploy (see BACKEND.md) — code complete, credentials required; (2) V13 fleet logistics/commanders; (3) V15 ancient-entity endgame saga; (4) V16 procedural-planet development tiers; (5) real-device Telegram QA by owner.

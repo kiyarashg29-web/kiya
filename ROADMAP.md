@@ -27,7 +27,7 @@ Versioned plan (brief Part 36). ✅ done · 🚧 in progress · ⏳ planned. Pri
 ## V12 — Living Galaxy (P3) — ✅ FULL shipped (build v13): persistent civs, daily sim, diplomacy (pacts/embargo/war/gifts), ownership + invasion, news network
 - [ ] NPC civilization simulation (seeded, local) · galactic trade routes · faction development
 
-## V13 — Expansion (P3/P5) — 🚧 fleet core shipped (build v13): upgrades, formations, fleet battles, defense drills, multi-phase boss; animated battle presentation next
+## V13 — Expansion (P3/P5) — 🚧 fleet core + animated battle presentation shipped (build v13): upgrades, formations, fleet battles, defense drills, multi-phase boss, BattleCanvas; fleet logistics/commanders next
 - [ ] Advanced fleets (modules/formations) · new battle modes (Boss Rush, Defense) · procedural planets · per-hero AI portrait batches
 
 ## V14 — Connected World (P4, backend)
