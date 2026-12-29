@@ -24,10 +24,10 @@ Versioned plan (brief Part 36). ✅ done · 🚧 in progress · ⏳ planned. Pri
 - [x] **Prestige** (#8) Ascension + shards + legacy bonuses ✅ v11 (save format stays v1 with backfill — no migration needed yet)
 - [x] Dynamic market (daily drift) · Megastructure (Dyson Anchor) ✅ v11 · ⏳ branching choices remain
 
-## V12 — Living Galaxy (P3) — 🟡 lite shipped (NPC powers); full sim planned
+## V12 — Living Galaxy (P3) — ✅ FULL shipped (build v13): persistent civs, daily sim, diplomacy (pacts/embargo/war/gifts), ownership + invasion, news network
 - [ ] NPC civilization simulation (seeded, local) · galactic trade routes · faction development
 
-## V13 — Expansion (P3/P5) — 🟡 Boss Rush shipped; fleets/procedural planets planned
+## V13 — Expansion (P3/P5) — 🚧 fleet core shipped (build v13): upgrades, formations, fleet battles, defense drills, multi-phase boss; animated battle presentation next
 - [ ] Advanced fleets (modules/formations) · new battle modes (Boss Rush, Defense) · procedural planets · per-hero AI portrait batches
 
 ## V14 — Connected World (P4, backend)
