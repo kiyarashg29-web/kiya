@@ -1,0 +1,533 @@
+import {
+  ARTIFACTS, BUILDINGS, HEROES, PLANETS, RARITY_WEIGHT, REALMS, SHIPS, TECHS,
+  artifactDef, buildingDef, heroDef, planetDef, realmDef, shipDef, techDef,
+} from './data';
+import type {
+  BattleResult, CombatUnit, Cost, GameState, OwnedHero, Resources, TerrainKind,
+} from './types';
+import { GRID } from './types';
+
+/* ---------------------------------- RNG ---------------------------------- */
+
+/** Deterministic RNG so battles/tests are reproducible from a seed. */
+export function mulberry32(seed: number) {
+  let a = seed >>> 0;
+  return function () {
+    a |= 0; a = (a + 0x6d2b79f5) | 0;
+    let t = Math.imul(a ^ (a >>> 15), 1 | a);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+/* ------------------------------- Resources ------------------------------- */
+
+export const emptyResources = (): Resources => ({
+  energy: 300, credits: 450, titanium: 220, crystals: 90, rareMatter: 15, darkEnergy: 0, fragments: 10,
+});
+
+const ZERO_RES: Resources = { energy: 0, credits: 0, titanium: 0, crystals: 0, rareMatter: 0, darkEnergy: 0, fragments: 0 };
+
+/** Base storage every commander gets, before buildings add more. */
+export const BASE_CAPACITY: Resources = { energy: 500, credits: 600, titanium: 500, crystals: 350, rareMatter: 200, darkEnergy: 300, fragments: 400 };
+
+export function computeCapacity(s: GameState): Resources {
+  const cap: Resources = { ...BASE_CAPACITY };
+  for (const b of s.buildings) {
+    if (b.status !== 'active') continue;
+    const def = buildingDef(b.typeId);
+    if (!def.capacity) continue;
+    (Object.entries(def.capacity) as [keyof Resources, number][]).forEach(([r, v]) => { cap[r] += v * b.level; });
+  }
+  return cap;
+}
+
+export function costAtLevel(defId: string, level: number): Cost[] {
+  const def = buildingDef(defId);
+  const mult = Math.pow(1.55, level - 1);
+  return def.baseCost.map((c) => ({ resource: c.resource, amount: Math.round(c.amount * mult) }));
+}
+export function upgradeCost(defId: string, currentLevel: number): Cost[] {
+  return costAtLevel(defId, currentLevel + 1).map((c) => ({ ...c, amount: Math.round(c.amount * 1.35) }));
+}
+export function buildSeconds(defId: string, level: number): number {
+  return Math.round(buildingDef(defId).buildSeconds * Math.pow(1.45, level - 1));
+}
+
+export function canAfford(s: GameState, costs: Cost[]): boolean {
+  return costs.every((c) => (s.resources[c.resource] ?? 0) >= c.amount);
+}
+export function spend(s: GameState, costs: Cost[]): boolean {
+  if (!canAfford(s, costs)) return false;
+  for (const c of costs) s.resources[c.resource] -= c.amount;
+  return true;
+}
+export function gain(s: GameState, gains: Partial<Resources>, respectCapacity = true) {
+  const cap = computeCapacity(s);
+  (Object.entries(gains) as [keyof Resources, number][]).forEach(([r, v]) => {
+    if (v <= 0) return;
+    s.resources[r] = respectCapacity ? Math.min(cap[r], s.resources[r] + v) : s.resources[r] + v;
+    s.stats.resourcesCollected += Math.round(v);
+  });
+}
+
+/* ------------------------------ Bonuses ---------------------------------- */
+
+export function artifactBonuses(s: GameState) {
+  let combat = 0, resource = 0;
+  for (const a of s.artifacts) {
+    const def = artifactDef(a.artifactId);
+    const lvlMult = 1 + (a.level - 1) * 0.35;
+    combat += def.combatBonus * lvlMult;
+    resource += def.resourceBonus * lvlMult;
+  }
+  const anc = (s.tech['anc-1'] ?? 0) * 8 + (s.tech['anc-2'] ?? 0) * 20;
+  return { combat, resource: resource + anc };
+}
+
+/** Production per second, fully derived from live state (buildings + tech + colonies + artifacts + ships). */
+export function productionPerSecond(s: GameState): Partial<Resources> {
+  const out: Partial<Resources> = {};
+  const add = (r: keyof Resources, v: number) => { out[r] = (out[r] ?? 0) + v; };
+  for (const b of s.buildings) {
+    if (b.status !== 'active') continue;
+    const def = buildingDef(b.typeId);
+    if (def.production) (Object.entries(def.production) as [keyof Resources, number][]).forEach(([r, v]) => add(r, v * b.level));
+  }
+  // Tech effects
+  add('energy', (s.tech['energy-1'] ?? 0) * 0.25 + (s.tech['energy-2'] ?? 0) * 0.8);
+  add('credits', (s.tech['eco-1'] ?? 0) * 0.6);
+  add('darkEnergy', (s.tech['dim-2'] ?? 0) * 0.12);
+  // Colonies: each founded colony yields a small specialty trickle.
+  for (const pid of s.colonies) {
+    const p = planetDef(pid);
+    add(p.specialty, 0.16 + p.difficulty * 0.02);
+    add('credits', 0.25);
+  }
+  // Embassy / alliance flavor is in buildings; haulers trickle credits.
+  add('credits', (s.ships['hauler'] ?? 0) * 0.08);
+  // Global multipliers
+  const eco2 = 1 + (s.tech['eco-2'] ?? 0) * 0.20;
+  const art = 1 + artifactBonuses(s).resource / 100;
+  (Object.keys(out) as (keyof Resources)[]).forEach((r) => { out[r] = (out[r] ?? 0) * eco2 * art; });
+  return out;
+}
+
+/* -------------------------------- Power ---------------------------------- */
+
+export function defensePower(s: GameState): number {
+  let p = 0;
+  for (const b of s.buildings) {
+    if (b.status !== 'active') continue;
+    p += (buildingDef(b.typeId).defense ?? 0) * b.level;
+  }
+  return Math.round(p * (1 + (s.tech['def-1'] ?? 0) * 0.10 + (s.tech['def-2'] ?? 0) * 0.25));
+}
+
+export function fleetPower(s: GameState): number {
+  let p = 0;
+  for (const [id, n] of Object.entries(s.ships)) p += shipDef(id).power * n;
+  const mult = 1 + (s.tech['fleet-1'] ?? 0) * 0.10 + (s.tech['fleet-2'] ?? 0) * 0.20;
+  const hasFleetcmd = s.buildings.some((b) => b.typeId === 'fleetcmd' && b.status === 'active');
+  return Math.round(p * mult * (hasFleetcmd ? 1.15 : 1));
+}
+
+export function heroPower(s: GameState, h: OwnedHero): number {
+  const st = heroStats(s, h);
+  return Math.round(st.hp / 10 + st.atk * 4 + st.def * 3 + st.spd * 2);
+}
+
+export function empirePower(s: GameState): number {
+  const heroP = s.team.reduce((acc, uid) => {
+    const h = s.heroes.find((x) => x.uid === uid);
+    return acc + (h ? heroPower(s, h) : 0);
+  }, 0);
+  const buildingLevels = s.buildings.reduce((a, b) => a + b.level, 0);
+  return heroP + fleetPower(s) + defensePower(s) + buildingLevels * 12 + s.commanderLevel * 60;
+}
+
+export function housingCapacity(s: GameState): number {
+  let n = 6;
+  for (const b of s.buildings) if (b.typeId === 'habitat' && b.status === 'active') n += (buildingDef('habitat').housing ?? 0) * b.level;
+  return n;
+}
+export function population(s: GameState): number {
+  // Citizens arrive over time; derived from housing use + commander level.
+  return Math.min(housingCapacity(s), 4 + s.commanderLevel * 2 + s.buildings.filter((b) => b.status === 'active').length * 2);
+}
+
+/* ------------------------------- New game -------------------------------- */
+
+export function generateTerrain(seed = 1337): TerrainKind[] {
+  const rnd = mulberry32(seed);
+  const tiles: TerrainKind[] = [];
+  for (let y = 0; y < GRID; y++) for (let x = 0; x < GRID; x++) {
+    const cx = x - GRID / 2, cy = y - GRID / 2;
+    const center = Math.hypot(cx, cy) < 3;
+    if (center) { tiles.push('grass'); continue; }
+    const r = rnd();
+    if (r < 0.34) tiles.push('grass');
+    else if (r < 0.44) tiles.push('forest');
+    else if (r < 0.52) tiles.push('mountain');
+    else if (r < 0.60) tiles.push('crystal');
+    else if (r < 0.67) tiles.push('ruin');
+    else if (r < 0.76) tiles.push(y > GRID - 4 ? 'water' : 'grass');
+    else if (r < 0.83) tiles.push('volcano');
+    else if (r < 0.90) tiles.push('snow');
+    else tiles.push('alien');
+  }
+  return tiles;
+}
+export const tileAt = (s: GameState, x: number, y: number) => s.terrain[y * GRID + x];
+export const isBuildableTerrain = (t: TerrainKind) => t !== 'water' && t !== 'mountain' && t !== 'volcano';
+
+function makeHero(uid: string, heroId: string): OwnedHero {
+  return { uid, heroId, level: 1, xp: 0, stars: 1, artifactId: null, skillLevel: 1 };
+}
+
+export function todayKey(d = new Date()): string {
+  return d.toISOString().slice(0, 10);
+}
+
+export function newGame(): GameState {
+  const now = Date.now();
+  const state: GameState = {
+    version: 1,
+    playerName: 'Commander Nova',
+    commanderLevel: 1,
+    commanderXp: 0,
+    resources: emptyResources(),
+    capacityBonus: { ...ZERO_RES },
+    buildings: [
+      { uid: 'b-core', typeId: 'core', x: 7, y: 7, level: 1, status: 'active', endsAt: 0 },
+      { uid: 'b-reactor', typeId: 'reactor', x: 9, y: 7, level: 1, status: 'active', endsAt: 0 },
+      { uid: 'b-vault', typeId: 'vault', x: 7, y: 9, level: 1, status: 'active', endsAt: 0 },
+      { uid: 'b-habitat', typeId: 'habitat', x: 9, y: 9, level: 1, status: 'active', endsAt: 0 },
+    ],
+    terrain: generateTerrain(),
+    heroes: [makeHero('h-kael', 'kael'), makeHero('h-sister', 'sister')],
+    team: ['h-kael', 'h-sister'],
+    artifacts: [],
+    tech: {},
+    researchQueue: null,
+    ships: {},
+    shipyardQueue: null,
+    unlockedRealms: ['verdance'],
+    colonies: [],
+    exploredPlanets: [],
+    realmProgress: { verdance: 0 },
+    claimedMissions: [],
+    stats: { buildingsBuilt: 4, buildingsUpgraded: 0, heroesRecruited: 2, battlesWon: 0, battlesFought: 0, researchDone: 0, shipsBuilt: 0, planetsExplored: 0, coloniesFounded: 0, artifactsFound: 0, resourcesCollected: 0, heroLevels: 0, alliancePoints: 0 },
+    dailyKey: todayKey(),
+    dailyClaimBaseline: { buildingsBuilt: 4, buildingsUpgraded: 0, heroesRecruited: 2, battlesWon: 0, battlesFought: 0, researchDone: 0, shipsBuilt: 0, planetsExplored: 0, coloniesFounded: 0, artifactsFound: 0, resourcesCollected: 0, heroLevels: 0, alliancePoints: 0 },
+    eventClaimedKey: '',
+    alliance: null,
+    lastSeenAt: now,
+    createdAt: now,
+    settings: { sound: true, music: false, animations: true },
+    nextUid: 100,
+  };
+  state.capacityBonus = computeCapacity(state);
+  return state;
+}
+
+/* ------------------------------- Tick ------------------------------------ */
+
+export interface TickEvent { kind: 'building' | 'research' | 'ship' | 'level' | 'realm'; text: string; }
+
+export function commanderXpForLevel(level: number) { return 100 + (level - 1) * 80; }
+
+export function grantCommanderXp(s: GameState, xp: number, events?: TickEvent[]) {
+  s.commanderXp += xp;
+  while (s.commanderXp >= commanderXpForLevel(s.commanderLevel)) {
+    s.commanderXp -= commanderXpForLevel(s.commanderLevel);
+    s.commanderLevel += 1;
+    gain(s, { credits: 120 * s.commanderLevel, energy: 80 * s.commanderLevel });
+    events?.push({ kind: 'level', text: `Commander level ${s.commanderLevel}! Bonus resources granted.` });
+  }
+}
+
+/**
+ * Advance production + timed completions. `dtCapSeconds` bounds offline gains.
+ * Returns human-readable completion events for toasts.
+ */
+export function tick(s: GameState, now = Date.now(), dtCapSeconds = 8 * 3600): TickEvent[] {
+  const events: TickEvent[] = [];
+  const dt = Math.min(Math.max(0, (now - s.lastSeenAt) / 1000), dtCapSeconds);
+  if (dt > 0.5) {
+    const pps = productionPerSecond(s);
+    (Object.entries(pps) as [keyof Resources, number][]).forEach(([r, v]) => {
+      if (v > 0) gain(s, { [r]: v * dt } as Partial<Resources>);
+    });
+  }
+  // realm unlocks (checked after completions below too)
+  const checkRealms = () => {
+    for (const r of REALMS) {
+      if (!s.unlockedRealms.includes(r.id) && r.unlock(s)) {
+        s.unlockedRealms.push(r.id);
+        events.push({ kind: 'realm', text: `🌀 New dimension discovered: ${r.name}!` });
+      }
+    }
+  };
+  checkRealms();
+
+  for (const b of s.buildings) {
+    if (b.status === 'constructing' && b.endsAt > 0 && b.endsAt <= now) {
+      b.status = 'active'; b.endsAt = 0;
+      events.push({ kind: 'building', text: `${buildingDef(b.typeId).icon} ${buildingDef(b.typeId).name} Lv.${b.level} complete!` });
+    }
+  }
+  if (s.researchQueue && s.researchQueue.endsAt <= now) {
+    const id = s.researchQueue.techId;
+    s.tech[id] = (s.tech[id] ?? 0) + 1;
+    s.stats.researchDone += 1;
+    s.researchQueue = null;
+    grantCommanderXp(s, 30, events);
+    events.push({ kind: 'research', text: `🧪 Research complete: ${techDef(id).name}` });
+  }
+  if (s.shipyardQueue && s.shipyardQueue.endsAt <= now) {
+    const id = s.shipyardQueue.shipId;
+    s.ships[id] = (s.ships[id] ?? 0) + 1;
+    s.stats.shipsBuilt += 1;
+    s.shipyardQueue = null;
+    events.push({ kind: 'ship', text: `${shipDef(id).icon} ${shipDef(id).name} launched! Fleet power ${fleetPower(s)}.` });
+  }
+  checkRealms();
+  s.capacityBonus = computeCapacity(s);
+  s.lastSeenAt = now;
+  // daily rollover
+  const tk = todayKey(new Date(now));
+  if (s.dailyKey !== tk) {
+    s.dailyKey = tk;
+    s.dailyClaimBaseline = { ...s.stats };
+  }
+  return events;
+}
+
+/* ------------------------------- Heroes ---------------------------------- */
+
+export function xpForLevel(level: number) { return 40 + (level - 1) * 25; }
+
+export function heroStats(s: GameState, h: OwnedHero) {
+  const def = heroDef(h.heroId);
+  const lvlMult = 1 + (h.level - 1) * 0.22;
+  const starMult = 1 + (h.stars - 1) * 0.35;
+  let combatBonus = 1;
+  if (h.artifactId) {
+    const art = s.artifacts.find((a) => a.artifactId === h.artifactId);
+    if (art) combatBonus += (artifactDef(art.artifactId).combatBonus * (1 + (art.level - 1) * 0.35)) / 100;
+  }
+  combatBonus += artifactBonuses(s).combat / 200; // half of global artifact bonus also applies
+  combatBonus *= 1 + (s.tech['mil-1'] ?? 0) * 0.08 + (s.tech['mil-2'] ?? 0) * 0.14;
+  const m = lvlMult * starMult;
+  const skillMult = 1 + (h.skillLevel - 1) * 0.06; // skill training genuinely raises output
+  return {
+    hp: Math.round(def.base.hp * m * skillMult * (combatBonus > 1 ? 1 + (combatBonus - 1) * 0.5 : 1)),
+    atk: Math.round(def.base.atk * m * combatBonus * skillMult),
+    def: Math.round(def.base.def * m * (1 + (combatBonus - 1) * 0.4)),
+    spd: Math.round(def.base.spd * (1 + (h.level - 1) * 0.02)),
+  };
+}
+
+export function grantHeroXp(s: GameState, h: OwnedHero, xp: number): boolean {
+  let leveled = false;
+  h.xp += xp;
+  while (h.xp >= xpForLevel(h.level) && h.level < 60) {
+    h.xp -= xpForLevel(h.level);
+    h.level += 1;
+    leveled = true;
+    s.stats.heroLevels += 1;
+  }
+  return leveled;
+}
+
+/** Weighted summon. Returns the hero def id granted. */
+export function rollHero(rng: () => number = Math.random): string {
+  const total = Object.values(RARITY_WEIGHT).reduce((a, b) => a + b, 0);
+  let r = rng() * total;
+  let rarity = 'Common';
+  for (const [rar, w] of Object.entries(RARITY_WEIGHT)) { r -= w; if (r <= 0) { rarity = rar; break; } }
+  const pool = HEROES.filter((h) => h.rarity === rarity);
+  return pool[Math.floor(rng() * pool.length)].id;
+}
+
+export const SUMMON_COST: Cost[] = [{ resource: 'credits', amount: 300 }, { resource: 'crystals', amount: 60 }];
+export const SUMMON10_COST: Cost[] = [{ resource: 'credits', amount: 2400 }, { resource: 'crystals', amount: 480 }];
+
+export function evolutionCost(h: OwnedHero): Cost[] {
+  // Duplicate copies are represented by spending fragments + rare matter.
+  return [
+    { resource: 'fragments', amount: 20 * h.stars },
+    { resource: 'rareMatter', amount: 15 * h.stars },
+    { resource: 'credits', amount: 400 * h.stars },
+  ];
+}
+
+/** Synergy: heroes sharing a tag on the team grant a small team-wide bonus (surfaced in UI + combat). */
+export function synergyBonus(s: GameState): { pairs: number; pct: number; tags: string[] } {
+  const tags = s.team.map((uid) => s.heroes.find((h) => h.uid === uid)).filter(Boolean).map((h) => heroDef(h!.heroId).synergyTag);
+  const counts = tags.reduce<Record<string, number>>((a, t) => { a[t] = (a[t] ?? 0) + 1; return a; }, {});
+  const matched = Object.entries(counts).filter(([, n]) => n >= 2).map(([t]) => t);
+  return { pairs: matched.length, pct: matched.length * 10, tags: matched };
+}
+
+/* ------------------------------- Combat ---------------------------------- */
+
+function toUnit(s: GameState, h: OwnedHero): CombatUnit {
+  const def = heroDef(h.heroId);
+  const st = heroStats(s, h);
+  return { name: def.name, emoji: def.emoji, color: def.color, hp: st.hp, maxHp: st.hp, atk: st.atk, def: st.def, spd: st.spd, skillName: def.skillName, side: 'player', heroUid: h.uid };
+}
+
+export function teamUnits(s: GameState): CombatUnit[] {
+  const syn = synergyBonus(s);
+  return s.team
+    .map((uid) => s.heroes.find((h) => h.uid === uid))
+    .filter(Boolean)
+    .map((h) => {
+      const u = toUnit(s, h!);
+      if (syn.pairs > 0) { u.atk = Math.round(u.atk * (1 + syn.pct / 100)); u.hp = u.maxHp = Math.round(u.hp * (1 + syn.pct / 200)); }
+      return u;
+    });
+}
+
+export function enemyTeamForRealm(s: GameState, realmId: string, node: number, rng: () => number): CombatUnit[] {
+  const realm = realmDef(realmId);
+  const isBoss = node >= 5;
+  const base = isBoss ? realm.boss : realm.enemies[node % realm.enemies.length];
+  const partySize = isBoss ? 3 : Math.min(3, 1 + Math.floor(node / 2) + (rng() < 0.4 ? 1 : 0));
+  const units: CombatUnit[] = [];
+  for (let i = 0; i < partySize; i++) {
+    const e = i === 0 ? base : realm.enemies[Math.floor(rng() * realm.enemies.length)];
+    const scale = 1 + (realmProgressOf(s, realmId)) * 0.12 + (isBoss && i > 0 ? -0.25 : 0);
+    const power = e.power * scale;
+    const hp = Math.round(power * 3.2), atk = Math.round(power * 0.16), def = Math.round(power * 0.07), spd = Math.round(6 + rng() * 9);
+    units.push({ name: e.name, emoji: e.emoji, color: realm.accent, hp, maxHp: hp, atk, def, spd, skillName: 'Realm Assault', side: 'enemy' });
+  }
+  return units;
+}
+
+export function realmProgressOf(s: GameState, realmId: string) { return s.realmProgress[realmId] ?? 0; }
+
+/**
+ * Real turn-based auto-battle: speed-ordered rounds, skills every 3rd round,
+ * damage = atk * variance - def mitigation. Deterministic for a given seed.
+ */
+export function simulateBattle(player: CombatUnit[], enemy: CombatUnit[], seed = 42): BattleResult {
+  const rng = mulberry32(seed);
+  const P = player.map((u) => ({ ...u }));
+  const E = enemy.map((u) => ({ ...u }));
+  const log: BattleResult['log'] = [];
+  let round = 0;
+  const alive = (arr: CombatUnit[]) => arr.filter((u) => u.hp > 0);
+  while (alive(P).length && alive(E).length && round < 30) {
+    round += 1;
+    const order = [...alive(P), ...alive(E)].sort((a, b) => b.spd - a.spd || rng() - 0.5);
+    for (const unit of order) {
+      if (unit.hp <= 0) continue;
+      const foes = alive(unit.side === 'player' ? E : P);
+      const allies = alive(unit.side === 'player' ? P : E);
+      if (!foes.length) break;
+      const useSkill = round % 3 === 0;
+      // Support-ish skills: if this unit is much weaker in atk than hp suggests, heal sometimes.
+      const weakestAlly = [...allies].sort((a, b) => a.hp / a.maxHp - b.hp / b.maxHp)[0];
+      if (useSkill && weakestAlly && weakestAlly.hp / weakestAlly.maxHp < 0.45 && unit.atk < weakestAlly.atk * 0.75) {
+        const heal = Math.round(unit.atk * 1.6);
+        weakestAlly.hp = Math.min(weakestAlly.maxHp, weakestAlly.hp + heal);
+        log.push({ round, text: `${unit.emoji} ${unit.name} uses ${unit.skillName} — heals ${weakestAlly.name} for ${heal}.` });
+        continue;
+      }
+      const target = [...foes].sort((a, b) => a.hp - b.hp)[0]; // focus fire weakest
+      if (useSkill) {
+        const dmg = Math.max(1, Math.round((unit.atk * 1.8 - target.def * 0.5) * (0.9 + rng() * 0.3)));
+        target.hp -= dmg;
+        log.push({ round, text: `${unit.emoji} ${unit.name} unleashes ${unit.skillName} on ${target.name} for ${dmg} damage!` });
+      } else {
+        const crit = rng() < 0.12;
+        const dmg = Math.max(1, Math.round((unit.atk - target.def * 0.65) * (0.85 + rng() * 0.35) * (crit ? 1.6 : 1)));
+        target.hp -= dmg;
+        log.push({ round, text: `${unit.emoji} ${unit.name} strikes ${target.name} for ${dmg}${crit ? ' CRITICAL!' : ''}.` });
+      }
+      if (target.hp <= 0) log.push({ round, text: `💀 ${target.name} has fallen!` });
+    }
+  }
+  const win = alive(E).length === 0 && alive(P).length > 0;
+  log.push({ round, text: win ? '🏆 Victory! The realm yields its spoils.' : '☠️ Defeat… regroup, grow stronger, and return.' });
+  return { win, rounds: round, log, playerSurvivors: alive(P), enemySurvivors: alive(E), xpGained: win ? 60 + round * 4 : 15 };
+}
+
+export function weakestCostText(costs: Cost[]): string {
+  return costs.map((c) => `${c.amount} ${c.resource}`).join(', ');
+}
+
+/* ---------------------------- Rewards/explore ---------------------------- */
+
+export function applyRewards(s: GameState, rewards: Cost[]) {
+  const partial: Partial<Resources> = {};
+  for (const r of rewards) partial[r.resource] = (partial[r.resource] ?? 0) + r.amount;
+  gain(s, partial, false);
+}
+
+export function explorationMultiplier(s: GameState): number {
+  let m = 1 + (s.tech['exp-1'] ?? 0) * 0.15 + (s.tech['exp-2'] ?? 0) * 0.25;
+  m += (s.ships['scout'] ?? 0) * 0.05 + (s.ships['explorer'] ?? 0) * 0.15;
+  return m;
+}
+
+export function maybeFindArtifact(s: GameState, chance: number, rng: () => number = Math.random): string | null {
+  if (rng() > chance) return null;
+  const candidates = ARTIFACTS.filter((a) => !s.artifacts.some((o) => o.artifactId === a.id));
+  if (!candidates.length) {
+    // Already own everything: upgrade a random one instead.
+    const owned = s.artifacts[Math.floor(rng() * s.artifacts.length)];
+    if (owned) { owned.level += 1; return owned.artifactId; }
+    return null;
+  }
+  // Weighted toward lower rarity finds.
+  const weights = candidates.map((a) => ({ a, w: a.rarity === 'Cosmic' ? 1 : a.rarity === 'Mythic' ? 2 : a.rarity === 'Legendary' ? 4 : a.rarity === 'Epic' ? 7 : 10 }));
+  const total = weights.reduce((acc, x) => acc + x.w, 0);
+  let r = rng() * total;
+  let pick = weights[0].a;
+  for (const x of weights) { r -= x.w; if (r <= 0) { pick = x.a; break; } }
+  s.artifacts.push({ artifactId: pick.id, level: 1, equippedTo: null });
+  s.stats.artifactsFound += 1;
+  return pick.id;
+}
+
+export function planetExploreRewards(s: GameState, planetId: string): Cost[] {
+  const p = planetDef(planetId);
+  const m = explorationMultiplier(s);
+  return p.exploreReward.map((x) => ({ resource: x.resource, amount: Math.round(x.amount * m) }));
+}
+
+/* ------------------------------- Trading --------------------------------- */
+
+export const TRADE_RATES: Record<string, number> = { energy: 0.5, credits: 1, titanium: 2, crystals: 4, rareMatter: 12, darkEnergy: 20, fragments: 8 };
+/** Sell `amount` of a resource for credits at fixed published rates. Deterministic & honest. */
+export function tradeSell(s: GameState, resource: keyof Resources, amount: number): number {
+  if (resource === 'credits') return 0;
+  const have = Math.floor(s.resources[resource]);
+  const n = Math.min(have, Math.floor(amount));
+  if (n <= 0) return 0;
+  const rate = TRADE_RATES[resource] ?? 1;
+  s.resources[resource] -= n;
+  const credits = Math.round(n * rate);
+  gain(s, { credits }, false);
+  return credits;
+}
+
+/* ------------------------------ Persistence ------------------------------ */
+
+export function serialize(s: GameState): string { return JSON.stringify(s); }
+
+export function deserialize(raw: string): GameState | null {
+  try {
+    const parsed = JSON.parse(raw) as GameState;
+    if (!parsed || parsed.version !== 1 || !Array.isArray(parsed.buildings) || !parsed.resources) return null;
+    // Fill any fields added later so old saves keep loading.
+    const fresh = newGame();
+    return { ...fresh, ...parsed, settings: { ...fresh.settings, ...(parsed.settings ?? {}) }, stats: { ...fresh.stats, ...(parsed.stats ?? {}) } };
+  } catch { return null; }
+}
+
+export { ARTIFACTS, BUILDINGS, HEROES, PLANETS, REALMS, SHIPS, TECHS };

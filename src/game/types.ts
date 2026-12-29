@@ -1,0 +1,221 @@
+export type ResourceId =
+  | 'energy' | 'credits' | 'titanium' | 'crystals' | 'rareMatter' | 'darkEnergy' | 'fragments';
+
+export type Resources = Record<ResourceId, number>;
+
+export type Rarity = 'Common' | 'Uncommon' | 'Rare' | 'Epic' | 'Legendary' | 'Mythic' | 'Cosmic';
+
+export interface Cost {
+  resource: ResourceId;
+  amount: number;
+}
+
+export interface BuildingDef {
+  id: string;
+  name: string;
+  desc: string;
+  icon: string;
+  color: string;
+  baseCost: Cost[];
+  buildSeconds: number;
+  maxLevel: number;
+  /** per-level production added each second while active */
+  production?: Partial<Record<ResourceId, number>>;
+  /** storage capacity added per level */
+  capacity?: Partial<Record<ResourceId, number>>;
+  housing?: number;
+  defense?: number;
+  bonusText: string;
+}
+
+export interface PlacedBuilding {
+  uid: string;
+  typeId: string;
+  x: number;
+  y: number;
+  level: number;
+  status: 'constructing' | 'active';
+  endsAt: number; // timestamp ms, 0 when active
+}
+
+export type TerrainKind = 'grass' | 'forest' | 'mountain' | 'crystal' | 'ruin' | 'water' | 'volcano' | 'snow' | 'alien';
+
+export interface HeroDef {
+  id: string;
+  name: string;
+  title: string;
+  rarity: Rarity;
+  heroClass: string;
+  color: string;
+  emoji: string;
+  backstory: string;
+  skillName: string;
+  skillText: string;
+  base: { hp: number; atk: number; def: number; spd: number };
+  synergyTag: string;
+}
+
+export interface OwnedHero {
+  uid: string;
+  heroId: string;
+  level: number;
+  xp: number;
+  stars: number; // evolution 1..5
+  artifactId: string | null;
+  skillLevel: number;
+}
+
+export interface ArtifactDef {
+  id: string;
+  name: string;
+  rarity: Rarity;
+  icon: string;
+  desc: string;
+  bonusText: string;
+  combatBonus: number; // % damage dealt
+  resourceBonus: number; // % production
+  combineWith?: string;
+}
+
+export interface OwnedArtifact {
+  artifactId: string;
+  level: number;
+  equippedTo: string | null; // hero uid
+}
+
+export interface TechDef {
+  id: string;
+  name: string;
+  category: string;
+  desc: string;
+  icon: string;
+  cost: Cost[];
+  seconds: number;
+  maxLevel: number;
+  requires?: string;
+  effectText: string;
+}
+
+export type ShipKind =
+  | 'Scout' | 'Fighter' | 'Cruiser' | 'Battleship' | 'Carrier' | 'Exploration Vessel' | 'Resource Ship' | 'Dimensional Ship';
+
+export interface ShipDef {
+  id: string;
+  name: string;
+  kind: ShipKind;
+  desc: string;
+  icon: string;
+  cost: Cost[];
+  seconds: number;
+  power: number;
+  role: string;
+}
+
+export interface RealmDef {
+  id: string;
+  name: string;
+  tagline: string;
+  desc: string;
+  icon: string;
+  sky: [string, string];
+  ground: string;
+  accent: string;
+  specialty: ResourceId;
+  unlockText: string;
+  unlock: (s: GameState) => boolean;
+  enemies: { name: string; emoji: string; power: number }[];
+  boss: { name: string; emoji: string; power: number };
+}
+
+export interface PlanetDef {
+  id: string;
+  realmId: string;
+  name: string;
+  kind: string;
+  desc: string;
+  specialty: ResourceId;
+  difficulty: number; // 1..10
+  colonizeCost: Cost[];
+  exploreReward: Cost[];
+  population: string;
+}
+
+export interface MissionDef {
+  id: string;
+  title: string;
+  desc: string;
+  icon: string;
+  kind: 'campaign' | 'daily' | 'empire' | 'hero' | 'research' | 'combat' | 'exploration';
+  stat: StatKey;
+  target: number;
+  rewards: Cost[];
+  xp: number;
+  chapter?: number;
+}
+
+export type StatKey =
+  | 'buildingsBuilt' | 'buildingsUpgraded' | 'heroesRecruited' | 'battlesWon' | 'battlesFought'
+  | 'researchDone' | 'shipsBuilt' | 'planetsExplored' | 'coloniesFounded' | 'artifactsFound'
+  | 'resourcesCollected' | 'heroLevels' | 'alliancePoints';
+
+export type Stats = Record<StatKey, number>;
+
+export interface CombatUnit {
+  name: string;
+  emoji: string;
+  color: string;
+  hp: number;
+  maxHp: number;
+  atk: number;
+  def: number;
+  spd: number;
+  skillName: string;
+  side: 'player' | 'enemy';
+  heroUid?: string;
+}
+
+export interface BattleLogLine { round: number; text: string; }
+
+export interface BattleResult {
+  win: boolean;
+  rounds: number;
+  log: BattleLogLine[];
+  playerSurvivors: CombatUnit[];
+  enemySurvivors: CombatUnit[];
+  xpGained: number;
+}
+
+export interface GameState {
+  version: number;
+  playerName: string;
+  commanderLevel: number;
+  commanderXp: number;
+  resources: Resources;
+  capacityBonus: Resources; // computed cache mirrored for UI; engine recomputes authoritatively
+  buildings: PlacedBuilding[];
+  terrain: TerrainKind[]; // GRID*GRID row-major
+  heroes: OwnedHero[];
+  team: string[]; // hero uids, max 3
+  artifacts: OwnedArtifact[];
+  tech: Record<string, number>; // tech id -> level
+  researchQueue: { techId: string; endsAt: number } | null;
+  ships: Record<string, number>; // ship id -> count
+  shipyardQueue: { shipId: string; endsAt: number } | null;
+  unlockedRealms: string[];
+  colonies: string[]; // planet ids
+  exploredPlanets: string[];
+  realmProgress: Record<string, number>; // realm id -> campaign node cleared count
+  claimedMissions: string[];
+  stats: Stats;
+  dailyKey: string; // yyyy-mm-dd for daily reset
+  dailyClaimBaseline: Stats; // snapshot at day start so dailies measure today's delta
+  eventClaimedKey: string;
+  alliance: { name: string; level: number; points: number } | null;
+  lastSeenAt: number;
+  createdAt: number;
+  settings: { sound: boolean; music: boolean; animations: boolean };
+  nextUid: number;
+}
+
+export const GRID = 16;
+export const SAVE_KEY = 'multiverse-war-save-v1';

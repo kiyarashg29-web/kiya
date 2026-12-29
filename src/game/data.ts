@@ -1,0 +1,235 @@
+import type {
+  ArtifactDef, BuildingDef, HeroDef, MissionDef, PlanetDef, RealmDef, ShipDef, Stats, TechDef,
+} from './types';
+
+export const RESOURCE_META: Record<string, { name: string; icon: string; color: string }> = {
+  energy: { name: 'Energy', icon: '⚡', color: '#facc15' },
+  credits: { name: 'Credits', icon: '⬢', color: '#4ade80' },
+  titanium: { name: 'Titanium', icon: '▲', color: '#94a3b8' },
+  crystals: { name: 'Crystals', icon: '◆', color: '#22d3ee' },
+  rareMatter: { name: 'Rare Matter', icon: '✦', color: '#c084fc' },
+  darkEnergy: { name: 'Dark Energy', icon: '●', color: '#818cf8' },
+  fragments: { name: 'Ancient Fragments', icon: '✧', color: '#fbbf24' },
+};
+
+const c = (resource: BuildingDef['baseCost'][number]['resource'], amount: number) => ({ resource, amount });
+
+export const BUILDINGS: BuildingDef[] = [
+  { id: 'core', name: 'Empire Core', desc: 'The beating heart of your civilization. Raises storage and unlocks stronger tiers of everything.', icon: '🏛️', color: '#38bdf8', maxLevel: 10, buildSeconds: 30, baseCost: [c('credits', 0)], production: { credits: 0.6 }, capacity: { energy: 400, credits: 400, titanium: 300, crystals: 200 }, defense: 10, bonusText: '+storage, +credits' },
+  { id: 'reactor', name: 'Energy Reactor', desc: 'Fuses exotic particles into raw power for your cities, ships and portals.', icon: '⚛️', color: '#facc15', maxLevel: 10, buildSeconds: 12, baseCost: [c('credits', 60), c('titanium', 20)], production: { energy: 1.2 }, capacity: { energy: 250 }, bonusText: '+Energy /s' },
+  { id: 'extractor', name: 'Resource Extractor', desc: 'Deep-core drills harvest titanium veins across the continent.', icon: '⛏️', color: '#94a3b8', maxLevel: 10, buildSeconds: 12, baseCost: [c('credits', 80), c('energy', 40)], production: { titanium: 0.7 }, bonusText: '+Titanium /s' },
+  { id: 'crystal', name: 'Crystal Collector', desc: 'Harmonic arrays resonate with crystal fields and coax out pure shards.', icon: '🔮', color: '#22d3ee', maxLevel: 10, buildSeconds: 14, baseCost: [c('titanium', 60), c('energy', 60)], production: { crystals: 0.45 }, capacity: { crystals: 150 }, bonusText: '+Crystals /s' },
+  { id: 'refinery', name: 'Titanium Refinery', desc: 'Void-forge smelting turns raw ore into starship-grade titanium alloys.', icon: '🏭', color: '#a8a29e', maxLevel: 10, buildSeconds: 16, baseCost: [c('credits', 150), c('titanium', 120)], production: { credits: 0.9, titanium: 0.25 }, bonusText: '+Credits & Titanium /s' },
+  { id: 'vault', name: 'Resource Vault', desc: 'Anti-gravity vaults keep your treasury safe across dimensions.', icon: '🗄️', color: '#fbbf24', maxLevel: 10, buildSeconds: 12, baseCost: [c('titanium', 80), c('credits', 100)], capacity: { credits: 600, titanium: 400, crystals: 300, rareMatter: 120 }, bonusText: '+All storage' },
+  { id: 'habitat', name: 'Habitat', desc: 'Arcology homes for citizens, engineers and crew. More homes, faster growth.', icon: '🏡', color: '#4ade80', maxLevel: 10, buildSeconds: 10, baseCost: [c('credits', 70), c('energy', 30)], housing: 12, production: { credits: 0.35 }, bonusText: '+12 housing, +Credits' },
+  { id: 'lab', name: 'Research Laboratory', desc: 'Scientists here unravel dimensional physics, one hypothesis at a time.', icon: '🧪', color: '#a78bfa', maxLevel: 10, buildSeconds: 18, baseCost: [c('credits', 200), c('crystals', 60)], production: { rareMatter: 0.08 }, bonusText: 'Required for advanced tech · +Rare Matter' },
+  { id: 'barracks', name: 'Barracks', desc: 'Trains citadel guards and expeditionary soldiers who defend your worlds.', icon: '🛡️', color: '#f87171', maxLevel: 10, buildSeconds: 14, baseCost: [c('credits', 120), c('titanium', 80)], defense: 25, bonusText: '+Defense power' },
+  { id: 'defense', name: 'Defense Tower', desc: 'Lance turrets track hostiles from orbit to ground with surgical precision.', icon: '🗼', color: '#fb923c', maxLevel: 10, buildSeconds: 14, baseCost: [c('titanium', 140), c('energy', 100)], defense: 45, bonusText: '+Defense power' },
+  { id: 'shield', name: 'Shield Generator', desc: 'A planetary bubble that absorbs dimensional storms and orbital fire.', icon: '🔵', color: '#60a5fa', maxLevel: 10, buildSeconds: 20, baseCost: [c('energy', 250), c('crystals', 120)], defense: 60, production: { energy: 0.3 }, bonusText: '+Defense, +Energy' },
+  { id: 'spaceport', name: 'Spaceport', desc: 'Launch pads, dry-docks and customs for your growing starfleet.', icon: '🚀', color: '#e2e8f0', maxLevel: 10, buildSeconds: 22, baseCost: [c('titanium', 250), c('credits', 300)], bonusText: 'Required to build ships' },
+  { id: 'portal', name: 'Interdimensional Portal', desc: 'A stable wormhole gate. Every realm beyond begins here.', icon: '🌀', color: '#c084fc', maxLevel: 10, buildSeconds: 26, baseCost: [c('crystals', 200), c('rareMatter', 40), c('energy', 300)], bonusText: 'Unlocks Rimefall · +realm access' },
+  { id: 'trade', name: 'Trading Center', desc: 'Brokers, AI merchants and smugglers turn surplus into pure profit.', icon: '⚖️', color: '#34d399', maxLevel: 10, buildSeconds: 15, baseCost: [c('credits', 180), c('titanium', 60)], production: { credits: 1.4 }, bonusText: '+Credits /s' },
+  { id: 'academy', name: 'Hero Academy', desc: 'Where legends train. Required to evolve heroes beyond 2 stars.', icon: '🎓', color: '#f472b6', maxLevel: 10, buildSeconds: 20, baseCost: [c('credits', 250), c('crystals', 100)], bonusText: 'Hero evolution · +hero XP rate' },
+  { id: 'fleetcmd', name: 'Fleet Command Center', desc: 'Holo-tables chart every ship, sector and invasion corridor.', icon: '🛰️', color: '#38bdf8', maxLevel: 10, buildSeconds: 24, baseCost: [c('credits', 400), c('titanium', 300), c('energy', 200)], bonusText: 'Fleet power bonus' },
+  { id: 'embassy', name: 'Embassy', desc: 'Diplomats weave alliances with free cities across the multiverse.', icon: '🏰', color: '#fde68a', maxLevel: 10, buildSeconds: 18, baseCost: [c('credits', 220), c('crystals', 50)], production: { credits: 0.5 }, bonusText: 'Alliance level · +Credits' },
+  { id: 'observatory', name: 'Artifact Observatory', desc: 'Telescopes that stare between realities, hunting lost relics.', icon: '🔭', color: '#93c5fd', maxLevel: 10, buildSeconds: 24, baseCost: [c('crystals', 180), c('rareMatter', 30)], production: { fragments: 0.05 }, bonusText: '+Fragments /s, artifact finds' },
+];
+
+export const buildingDef = (id: string) => BUILDINGS.find((b) => b.id === id)!;
+
+export interface HeroTemplate {
+  id: string; name: string; title: string; rarity: HeroDef['rarity']; heroClass: string;
+  color: string; emoji: string; backstory: string; skillName: string; skillText: string;
+  base: HeroDef['base']; synergyTag: string;
+}
+const H = (h: HeroTemplate): HeroDef => h;
+
+export const HEROES: HeroDef[] = [
+  H({ id: 'kael', name: 'Kael Thorn', title: 'Last Warden of Verdance', rarity: 'Common', heroClass: 'Warrior', color: '#4ade80', emoji: '⚔️', backstory: 'A moss-armored knight who defended the World-Tree gates for a century before the Sunder came.', skillName: 'Verdant Slash', skillText: 'Heavy strike restoring 10% HP.', base: { hp: 150, atk: 16, def: 8, spd: 9 }, synergyTag: 'verdance' }),
+  H({ id: 'sister', name: 'Sister Mira', title: 'Lantern Keeper', rarity: 'Common', heroClass: 'Support', color: '#fde68a', emoji: '🏮', backstory: 'She carries a lantern lit from the first star ever seen, and it has never once gone out.', skillName: 'Mending Light', skillText: 'Heals the weakest ally.', base: { hp: 110, atk: 10, def: 6, spd: 12 }, synergyTag: 'verdance' }),
+  H({ id: 'drex', name: 'Drex Vale', title: 'Rim Scout', rarity: 'Uncommon', heroClass: 'Assassin', color: '#94a3b8', emoji: '🗡️', backstory: 'A smuggler who mapped uncharted rifts in a patched-together pod and lived to brag about it.', skillName: 'Rift Stab', skillText: 'Strike ignoring half defense.', base: { hp: 115, atk: 22, def: 5, spd: 16 }, synergyTag: 'orrery' }),
+  H({ id: 'tova', name: 'Tova Rime', title: 'Frostward Captain', rarity: 'Uncommon', heroClass: 'Defender', color: '#7dd3fc', emoji: '❄️', backstory: 'Third-generation guard of Rimefall’s ice walls on the longest night of the year, every year.', skillName: 'Glacier Guard', skillText: 'Taunts enemies and gains shield HP.', base: { hp: 210, atk: 13, def: 15, spd: 8 }, synergyTag: 'rimefall' }),
+  H({ id: 'ignis', name: 'Ignis Cor', title: 'Ember Prophet', rarity: 'Rare', heroClass: 'Mage', color: '#fb923c', emoji: '🔥', backstory: 'He heard the volcano of Cindermaw speak his name and has translated fire ever since.', skillName: 'Pyre Nova', skillText: 'Big damage to all enemies.', base: { hp: 130, atk: 28, def: 7, spd: 11 }, synergyTag: 'cindermaw' }),
+  H({ id: 'pelagia-princess', name: 'Nerys Pel', title: 'Tide Princess', rarity: 'Rare', heroClass: 'Support', color: '#2dd4bf', emoji: '🌊', backstory: 'Heir to Pelagia’s coral throne who traded a crown for a harpoon and a cause.', skillName: 'Tidal Mend', skillText: 'Heals all allies.', base: { hp: 135, atk: 15, def: 9, spd: 13 }, synergyTag: 'pelagia' }),
+  H({ id: 'orun', name: 'Orun-9', title: 'Clockwork Saint', rarity: 'Rare', heroClass: 'Engineer', color: '#fbbf24', emoji: '⚙️', backstory: 'Built by the Orrery monks, reprogrammed by curiosity. Now repairs gods and toasters alike.', skillName: 'Overclock', skillText: 'Ally attacks twice this round.', base: { hp: 160, atk: 17, def: 12, spd: 14 }, synergyTag: 'orrery' }),
+  H({ id: 'vex', name: 'Vex Sunder', title: 'Ruin Diver', rarity: 'Epic', heroClass: 'Assassin', color: '#c084fc', emoji: '🌑', backstory: 'She loots dead realities for a living and every relic she sells tells a civilization’s last story.', skillName: 'Entropy Cut', skillText: 'Massive damage, lower defense.', base: { hp: 170, atk: 38, def: 9, spd: 18 }, synergyTag: 'sunder' }),
+  H({ id: 'brannok', name: 'Commander Brannok', title: 'Iron Duumvir', rarity: 'Epic', heroClass: 'Commander', color: '#f87171', emoji: '🎖️', backstory: 'Survived the fall of three capitals and still arrives on time, polished boots first.', skillName: 'Rally Banner', skillText: 'All allies +ATK for 2 rounds.', base: { hp: 260, atk: 24, def: 18, spd: 10 }, synergyTag: 'command' }),
+  H({ id: 'lyra', name: 'Lyra Void', title: 'Starless Oracle', rarity: 'Epic', heroClass: 'Mage', color: '#818cf8', emoji: '🔮', backstory: 'Blind since birth, sighted across dimensions. She predicts invasions the way sailors read clouds.', skillName: 'Void Sight', skillText: 'Reveals weakness: enemy takes +30% damage.', base: { hp: 150, atk: 34, def: 8, spd: 13 }, synergyTag: 'sunder' }),
+  H({ id: 'azura', name: 'Azura Prime', title: 'First Commander of Orrery', rarity: 'Legendary', heroClass: 'Commander', color: '#38bdf8', emoji: '👑', backstory: 'The first mortal to sail the Orrery’s celestial rings and return with a fleet — and opinions.', skillName: 'Orrery Decree', skillText: 'Team-wide buff + strike.', base: { hp: 320, atk: 36, def: 22, spd: 14 }, synergyTag: 'orrery' }),
+  H({ id: 'solgard', name: 'Solgard', title: 'Dawnbreaker', rarity: 'Legendary', heroClass: 'Warrior', color: '#facc15', emoji: '☀️', backstory: 'A knight of Pelagia who carries a piece of her drowned sun in a glass gauntlet.', skillName: 'Dawnbreaker', skillText: 'Kill blow strike + self heal.', base: { hp: 340, atk: 42, def: 20, spd: 12 }, synergyTag: 'pelagia' }),
+  H({ id: 'yemaja', name: 'Yemaja Deep', title: 'Mother of Currents', rarity: 'Legendary', heroClass: 'Support', color: '#2dd4bf', emoji: '🐚', backstory: 'An ancient tide-spirit who remembers every ocean that ever drowned a world.', skillName: 'World Tide', skillText: 'Huge heal + cleanse.', base: { hp: 280, atk: 20, def: 16, spd: 15 }, synergyTag: 'pelagia' }),
+  H({ id: 'khar', name: 'Khar-Maw', title: 'The Unburnt', rarity: 'Mythic', heroClass: 'Warrior', color: '#ef4444', emoji: '🌋', backstory: 'Forged in Cindermaw’s heart, he considers lava a personality trait and mountains a warm-up.', skillName: 'Heart of the Maw', skillText: 'Enormous strike, burns attacker.', base: { hp: 520, atk: 62, def: 30, spd: 13 }, synergyTag: 'cindermaw' }),
+  H({ id: 'the-archivist', name: 'The Archivist', title: 'Keeper of Dead Names', rarity: 'Mythic', heroClass: 'Mage', color: '#a78bfa', emoji: '📚', backstory: 'It has catalogued every civilization that ever fell in Sunder — including ones that haven’t yet.', skillName: 'Final Page', skillText: 'Damage scales with rounds elapsed.', base: { hp: 360, atk: 58, def: 14, spd: 16 }, synergyTag: 'sunder' }),
+  H({ id: 'aurelion', name: 'Aurelion', title: 'Throne of First Light', rarity: 'Mythic', heroClass: 'Defender', color: '#fde68a', emoji: '✨', backstory: 'A living constellation who swore to guard the last unbroken realm with his whole sky.', skillName: 'Constellation Wall', skillText: 'Team shield + counterstrike.', base: { hp: 640, atk: 40, def: 44, spd: 10 }, synergyTag: 'verdance' }),
+  H({ id: 'nyx', name: 'Nyx-Prime', title: 'Between-Star Entity', rarity: 'Cosmic', heroClass: 'Cosmic Entity', color: '#e879f9', emoji: '🌌', backstory: 'Not born, not built — assembled accidentally when six portals sneezed at once. Still deciding what to be.', skillName: 'Reality Unravel', skillText: 'Decimates one enemy, heals team.', base: { hp: 700, atk: 80, def: 28, spd: 20 }, synergyTag: 'cosmic' }),
+  H({ id: 'omnimother', name: 'Omnimother', title: 'Seed of All Realms', rarity: 'Cosmic', heroClass: 'Support', color: '#f0abfc', emoji: '🌸', backstory: 'Every Verdance World-Tree dreams of her. She dreams of gardens large enough for everyone.', skillName: 'Genesis Bloom', skillText: 'Full-team revive burst + damage.', base: { hp: 600, atk: 55, def: 32, spd: 17 }, synergyTag: 'cosmic' }),
+];
+export const heroDef = (id: string) => HEROES.find((h) => h.id === id)!;
+export const RARITY_WEIGHT: Record<string, number> = { Common: 42, Uncommon: 26, Rare: 17, Epic: 9, Legendary: 4, Mythic: 1.5, Cosmic: 0.5 };
+export const RARITY_COLOR: Record<string, string> = { Common: '#9ca3af', Uncommon: '#4ade80', Rare: '#38bdf8', Epic: '#c084fc', Legendary: '#f59e0b', Mythic: '#ef4444', Cosmic: '#e879f9' };
+
+export const ARTIFACTS: ArtifactDef[] = [
+  { id: 'heart-tree', name: 'Heart of the World-Tree', rarity: 'Epic', icon: '🌳', desc: 'A seed that grows toward healthier realities.', bonusText: '+20% production', combatBonus: 5, resourceBonus: 20 },
+  { id: 'rime-core', name: 'Eternal Rime Core', rarity: 'Rare', icon: '❄️', desc: 'Ice that never melts, powered by a captured winter.', bonusText: '+15% defense stats', combatBonus: 12, resourceBonus: 0 },
+  { id: 'maw-ember', name: 'Ember of the Maw', rarity: 'Rare', icon: '🔥', desc: 'A coal from Cindermaw’s first eruption.', bonusText: '+15% damage', combatBonus: 15, resourceBonus: 0 },
+  { id: 'sunder-key', name: 'Key to the Sunder', rarity: 'Epic', icon: '🗝️', desc: 'Opens doors that used to be whole worlds.', bonusText: '+12% damage, +10% production', combatBonus: 12, resourceBonus: 10 },
+  { id: 'tide-crown', name: 'Crown of Drowned Kings', rarity: 'Legendary', icon: '👑', desc: 'Pelagia’s crown, heavy with every tide that ever bowed.', bonusText: '+25% damage, +15% production', combatBonus: 25, resourceBonus: 15 },
+  { id: 'orrery-heart', name: 'Orrery Heart', rarity: 'Legendary', icon: '🪐', desc: 'A miniature star system that ticks like a clock.', bonusText: '+20% damage, +25% production', combatBonus: 20, resourceBonus: 25, combineWith: 'rime-core' },
+  { id: 'void-lens', name: 'The Void Lens', rarity: 'Mythic', icon: '👁️', desc: 'See the cracks between realities before they see you.', bonusText: '+35% damage', combatBonus: 35, resourceBonus: 5 },
+  { id: 'first-star', name: 'Chunk of the First Star', rarity: 'Mythic', icon: '⭐', desc: 'Older than light. Warmer than hope.', bonusText: '+30% production, +15% damage', combatBonus: 15, resourceBonus: 30 },
+  { id: 'seed-omega', name: 'Seed Omega', rarity: 'Cosmic', icon: '🌌', desc: 'Plant it and a garden universe grows. Probably.', bonusText: '+50% all bonuses', combatBonus: 40, resourceBonus: 50 },
+  { id: 'iron-ledger', name: 'Ledger of the Iron Duumvir', rarity: 'Uncommon', icon: '📖', desc: 'Every expense accounted. Every debt remembered.', bonusText: '+10% production', combatBonus: 0, resourceBonus: 10 },
+  { id: 'lantern', name: 'Sister Mira’s Lantern', rarity: 'Uncommon', icon: '🏮', desc: 'It has never gone out. Neither has she.', bonusText: '+8% HP in combat', combatBonus: 8, resourceBonus: 5 },
+  { id: 'rift-compass', name: 'Rift Compass', rarity: 'Rare', icon: '🧭', desc: 'Points at treasure, trouble, and occasionally itself.', bonusText: '+12% production', combatBonus: 4, resourceBonus: 12 },
+];
+export const artifactDef = (id: string) => ARTIFACTS.find((a) => a.id === id)!;
+
+export const TECHS: TechDef[] = [
+  { id: 'energy-1', name: 'Efficient Plasma Cells', category: 'Energy', icon: '🔋', desc: 'Plasma cells that sip instead of gulp.', cost: [c('credits', 150), c('energy', 100)], seconds: 45, maxLevel: 5, effectText: '+15% Energy production / level' },
+  { id: 'energy-2', name: 'Zero-Point Tap', category: 'Energy', icon: '⚛️', desc: 'Draw power from vacuum fluctuation itself.', cost: [c('crystals', 150), c('rareMatter', 30)], seconds: 120, maxLevel: 3, requires: 'energy-1', effectText: '+40% Energy / level' },
+  { id: 'mil-1', name: 'Rifled Lance Doctrine', category: 'Military', icon: '🎯', desc: 'Standardized drills for every legion.', cost: [c('credits', 200), c('titanium', 100)], seconds: 60, maxLevel: 5, effectText: '+8% hero damage / level' },
+  { id: 'mil-2', name: 'Siege Calculus', category: 'Military', icon: '♟️', desc: 'War-gaming so thorough the enemy loses twice.', cost: [c('titanium', 300), c('crystals', 120)], seconds: 150, maxLevel: 3, requires: 'mil-1', effectText: '+14% hero damage / level' },
+  { id: 'eco-1', name: 'Automated Markets', category: 'Economy', icon: '🤖', desc: 'Trading bots that never sleep, haggle, or panic.', cost: [c('credits', 250)], seconds: 50, maxLevel: 5, effectText: '+12% Credits / level' },
+  { id: 'eco-2', name: 'Matter Duplication', category: 'Economy', icon: '✂️', desc: 'Legal loophole in thermodynamics, exploited politely.', cost: [c('rareMatter', 60), c('crystals', 200)], seconds: 180, maxLevel: 3, requires: 'eco-1', effectText: '+20% all production / level' },
+  { id: 'exp-1', name: 'Deep Rift Charts', category: 'Exploration', icon: '🗺️', desc: 'Maps of places that move when unobserved.', cost: [c('crystals', 100), c('credits', 200)], seconds: 60, maxLevel: 5, effectText: '+15% exploration rewards / level' },
+  { id: 'exp-2', name: 'Anomaly Sniffers', category: 'Exploration', icon: '👃', desc: 'Probes that follow the smell of destiny and loot.', cost: [c('rareMatter', 40), c('energy', 300)], seconds: 140, maxLevel: 3, requires: 'exp-1', effectText: '+25% exploration rewards / level' },
+  { id: 'dim-1', name: 'Portal Stabilizers', category: 'Dimensional Technology', icon: '🌀', desc: 'Stops portals from tasting their travelers.', cost: [c('crystals', 250), c('rareMatter', 50)], seconds: 110, maxLevel: 3, effectText: 'Unlocks Pelagia (portal req. eased) +Dark Energy' },
+  { id: 'dim-2', name: 'Reality Anchors', category: 'Dimensional Technology', icon: '⚓', desc: 'Anchor a dimension so it stops drifting away.', cost: [c('darkEnergy', 80), c('rareMatter', 80)], seconds: 240, maxLevel: 3, requires: 'dim-1', effectText: '+Dark Energy trickle, unlocks Orrery' },
+  { id: 'fleet-1', name: 'Void Hull Plating', category: 'Fleet Technology', icon: '🚀', desc: 'Hull alloy that laughs at vacuum and micrometeorites.', cost: [c('titanium', 300), c('credits', 250)], seconds: 80, maxLevel: 5, effectText: '+10% fleet power / level' },
+  { id: 'fleet-2', name: 'Jump-Lane Beacons', category: 'Fleet Technology', icon: '📡', desc: 'Lighthouses between stars for very impatient ships.', cost: [c('energy', 400), c('crystals', 150)], seconds: 160, maxLevel: 3, requires: 'fleet-1', effectText: '+20% fleet power / level' },
+  { id: 'def-1', name: 'Reactive Shield Weave', category: 'Defense', icon: '🛡️', desc: 'Shields that learn from every hit they take.', cost: [c('energy', 200), c('titanium', 150)], seconds: 70, maxLevel: 5, effectText: '+10% defense power / level' },
+  { id: 'def-2', name: 'Orbital Lance Grid', category: 'Defense', icon: '🛰️', desc: 'A constellation of polite, very large guns.', cost: [c('titanium', 400), c('darkEnergy', 40)], seconds: 180, maxLevel: 3, requires: 'def-1', effectText: '+25% defense / level' },
+  { id: 'anc-1', name: 'Glyph Decryption', category: 'Ancient Technology', icon: '🗿', desc: 'Reading the multiverse’s oldest handwriting.', cost: [c('fragments', 30), c('rareMatter', 30)], seconds: 130, maxLevel: 5, effectText: '+8% artifact power / level' },
+  { id: 'anc-2', name: 'Echo Engines', category: 'Ancient Technology', icon: '🔔', desc: 'Engines powered by sounds realities made when they were born.', cost: [c('fragments', 80), c('darkEnergy', 60)], seconds: 260, maxLevel: 3, requires: 'anc-1', effectText: '+20% everything / level' },
+];
+export const techDef = (id: string) => TECHS.find((t) => t.id === id)!;
+
+export const SHIPS: ShipDef[] = [
+  { id: 'scout', name: 'Wisp Scout', kind: 'Scout', icon: '🛸', desc: 'Fast, fragile, flirting with every anomaly it meets.', cost: [c('titanium', 60), c('energy', 40)], seconds: 15, power: 12, role: 'Exploration +5% rewards each' },
+  { id: 'fighter', name: 'Lance Fighter', kind: 'Fighter', icon: '✈️', desc: 'A spear with a pilot’s seat welded on.', cost: [c('titanium', 120), c('credits', 100)], seconds: 25, power: 30, role: 'Frontline striker' },
+  { id: 'cruiser', name: 'Aurora Cruiser', kind: 'Cruiser', icon: '🚢', desc: 'Named for the lights it makes when it wins.', cost: [c('titanium', 300), c('crystals', 80)], seconds: 45, power: 75, role: 'Balanced warship' },
+  { id: 'battleship', name: 'Monolith Battleship', kind: 'Battleship', icon: '🛡️', desc: 'Less a ship, more a moving argument.', cost: [c('titanium', 700), c('rareMatter', 60)], seconds: 90, power: 190, role: 'Heavy bombardment' },
+  { id: 'carrier', name: 'Hive Carrier', kind: 'Carrier', icon: '🐝', desc: 'Carries fighters, drones, and strong opinions.', cost: [c('titanium', 900), c('energy', 500), c('crystals', 150)], seconds: 120, power: 260, role: 'Launches fighter swarms' },
+  { id: 'explorer', name: 'Cartographer Vessel', kind: 'Exploration Vessel', icon: '🧭', desc: 'Every wall is a chart; every chart is unfinished.', cost: [c('credits', 350), c('crystals', 120)], seconds: 60, power: 45, role: 'Exploration +15% rewards each' },
+  { id: 'hauler', name: 'Mule Hauler', kind: 'Resource Ship', icon: '📦', desc: 'Slow, boxy, and richer than it looks.', cost: [c('titanium', 180), c('credits', 200)], seconds: 35, power: 18, role: '+Credits trickle per ship' },
+  { id: 'dimensional', name: 'Paradox Ark', kind: 'Dimensional Ship', icon: '🌌', desc: 'Arrives before it departs. Insurance is confused.', cost: [c('rareMatter', 150), c('darkEnergy', 80), c('crystals', 400)], seconds: 180, power: 480, role: 'Reality-grade flagship' },
+];
+export const shipDef = (id: string) => SHIPS.find((s) => s.id === id)!;
+
+export const REALMS: RealmDef[] = [
+  {
+    id: 'verdance', name: 'VERDANCE', tagline: 'Ancient living civilization', desc: 'World-Trees the size of continents, cities grown like orchards, and a civilization that remembers being a forest.', icon: '🌳', sky: ['#052e16', '#14532d'], ground: '#166534', accent: '#4ade80', specialty: 'crystals',
+    unlockText: 'Starting realm', unlock: () => true,
+    enemies: [{ name: 'Thorn Revenant', emoji: '🌿', power: 40 }, { name: 'Sapling Tyrant', emoji: '🌱', power: 70 }, { name: 'Root Horror', emoji: '🪵', power: 120 }],
+    boss: { name: 'The Elder Root', emoji: '🌲', power: 220 },
+  },
+  {
+    id: 'rimefall', name: 'RIMEFALL', tagline: 'Frozen dimensional world', desc: 'An endless winter where auroras freeze mid-sky and cities huddle inside icebergs that drift between realms.', icon: '❄️', sky: ['#082f49', '#0c4a6e'], ground: '#7dd3fc', accent: '#7dd3fc', specialty: 'titanium',
+    unlockText: 'Requires Interdimensional Portal', unlock: (s) => s.buildings.some((b) => b.typeId === 'portal' && b.status === 'active'),
+    enemies: [{ name: 'Frost Revenant', emoji: '🥶', power: 110 }, { name: 'Aurora Whelp', emoji: '🌌', power: 150 }, { name: 'Glacier Tyrant', emoji: '🧊', power: 210 }],
+    boss: { name: 'The Long Winter', emoji: '👑', power: 380 },
+  },
+  {
+    id: 'cindermaw', name: 'CINDERMAW', tagline: 'Volcanic realm', desc: 'A world of magma seas and obsidian forges where blacksmiths pray to eruptions and everything is either lava or lunch.', icon: '🌋', sky: ['#450a0a', '#7f1d1d'], ground: '#991b1b', accent: '#fb923c', specialty: 'titanium',
+    unlockText: 'Clear Verdance campaign (node 5) + commander level 3', unlock: (s) => (s.realmProgress['verdance'] ?? 0) >= 5 && s.commanderLevel >= 3,
+    enemies: [{ name: 'Ember Imp', emoji: '👺', power: 180 }, { name: 'Magma Brute', emoji: '🌋', power: 250 }, { name: 'Ash Phoenix', emoji: '🦅', power: 340 }],
+    boss: { name: 'Khar-Maw, the Unburnt', emoji: '🔥', power: 560 },
+  },
+  {
+    id: 'sunder', name: 'SUNDER', tagline: 'Ruined reality', desc: 'A shattered dimension of floating ruins and unpaid echoes, where the Archivist catalogues endings for a living.', icon: '🌑', sky: ['#1e1b4b', '#312e81'], ground: '#4c1d95', accent: '#c084fc', specialty: 'fragments',
+    unlockText: 'Clear Rimefall campaign (node 5) + Portal level 2', unlock: (s) => (s.realmProgress['rimefall'] ?? 0) >= 5 && (s.buildings.find((b) => b.typeId === 'portal')?.level ?? 0) >= 2,
+    enemies: [{ name: 'Echo Wraith', emoji: '👻', power: 290 }, { name: 'Ruin Golem', emoji: '🗿', power: 390 }, { name: 'Name Thief', emoji: '🎭', power: 500 }],
+    boss: { name: 'The Final Page', emoji: '📕', power: 820 },
+  },
+  {
+    id: 'pelagia', name: 'PELAGIA', tagline: 'Oceanic civilization', desc: 'A world-ocean civilization riding living leviathans between coral arcologies, forever at war with the drowned.', icon: '🌊', sky: ['#042f2e', '#115e59'], ground: '#0f766e', accent: '#2dd4bf', specialty: 'rareMatter',
+    unlockText: 'Research Portal Stabilizers + clear Cindermaw node 3', unlock: (s) => (s.tech['dim-1'] ?? 0) >= 1 && (s.realmProgress['cindermaw'] ?? 0) >= 3,
+    enemies: [{ name: 'Drowned Revenant', emoji: '🧟', power: 430 }, { name: 'Leviathan Whelp', emoji: '🐙', power: 560 }, { name: 'Tide Tyrant', emoji: '🦑', power: 720 }],
+    boss: { name: 'The Drowned King', emoji: '👑', power: 1150 },
+  },
+  {
+    id: 'orrery', name: 'ORRERY', tagline: 'Mechanical celestial universe', desc: 'Rings within rings around a clockwork star. Robot monks maintain physics itself and welcome visitors who knock correctly.', icon: '🪐', sky: ['#172554', '#1e3a8a'], ground: '#854d0e', accent: '#fbbf24', specialty: 'darkEnergy',
+    unlockText: 'Research Reality Anchors + clear Sunder node 5', unlock: (s) => (s.tech['dim-2'] ?? 0) >= 1 && (s.realmProgress['sunder'] ?? 0) >= 5,
+    enemies: [{ name: 'Clockwork Sentinel', emoji: '🤖', power: 650 }, { name: 'Starlight Automaton', emoji: '⚙️', power: 830 }, { name: 'Gear Leviathan', emoji: '🛠️', power: 1050 }],
+    boss: { name: 'The Grand Mechanism', emoji: '🌟', power: 1700 },
+  },
+];
+export const realmDef = (id: string) => REALMS.find((r) => r.id === id)!;
+
+export const PLANETS: PlanetDef[] = [
+  { id: 'verd-1', realmId: 'verdance', name: 'Sylvaris', kind: 'Forest World', desc: 'Canopy cities in a single connected forest.', specialty: 'crystals', difficulty: 1, colonizeCost: [c('credits', 200), c('titanium', 100)], exploreReward: [c('credits', 120), c('crystals', 30)], population: 'Friendly arborfolk' },
+  { id: 'verd-2', realmId: 'verdance', name: 'Thornreach', kind: 'Jungle World', desc: 'Everything is edible, including the jungle.', specialty: 'energy', difficulty: 3, colonizeCost: [c('credits', 350), c('energy', 150)], exploreReward: [c('energy', 120), c('credits', 150)], population: 'Thorn clans' },
+  { id: 'verd-3', realmId: 'verdance', name: 'Oldroot Prime', kind: 'Arboreal Superworld', desc: 'One tree. One continent. Zero small talk.', specialty: 'rareMatter', difficulty: 5, colonizeCost: [c('crystals', 200), c('rareMatter', 40)], exploreReward: [c('rareMatter', 35), c('crystals', 80)], population: 'Root wardens' },
+  { id: 'rime-1', realmId: 'rimefall', name: 'Hallowfrost', kind: 'Ice Shelf World', desc: 'Cities adrift on bergs that hum at night.', specialty: 'titanium', difficulty: 3, colonizeCost: [c('credits', 400), c('titanium', 200)], exploreReward: [c('titanium', 120), c('credits', 150)], population: 'Berg-dwellers' },
+  { id: 'rime-2', realmId: 'rimefall', name: 'Aurora Deep', kind: 'Frozen Ocean', desc: 'The sky reflects here, and sometimes waves back.', specialty: 'crystals', difficulty: 5, colonizeCost: [c('titanium', 350), c('crystals', 150)], exploreReward: [c('crystals', 110), c('titanium', 100)], population: 'Ice fisher guilds' },
+  { id: 'rime-3', realmId: 'rimefall', name: 'The Long Night', kind: 'Terminator World', desc: 'Half world in permanent dusk. Lantern laws apply.', specialty: 'darkEnergy', difficulty: 7, colonizeCost: [c('energy', 400), c('darkEnergy', 30)], exploreReward: [c('darkEnergy', 25), c('energy', 200)], population: 'Lantern cities' },
+  { id: 'cind-1', realmId: 'cindermaw', name: 'Emberfall', kind: 'Volcanic Plain', desc: 'Real estate is cheap where the ground argues.', specialty: 'titanium', difficulty: 4, colonizeCost: [c('credits', 450), c('titanium', 250)], exploreReward: [c('titanium', 160), c('credits', 180)], population: 'Forge clans' },
+  { id: 'cind-2', realmId: 'cindermaw', name: 'Obsidian Reach', kind: 'Glass Desert', desc: 'Sand sharp enough to file complaints.', specialty: 'crystals', difficulty: 6, colonizeCost: [c('titanium', 400), c('crystals', 200)], exploreReward: [c('crystals', 150), c('titanium', 150)], population: 'Glass scavengers' },
+  { id: 'cind-3', realmId: 'cindermaw', name: 'The Maw', kind: 'Magma Ocean World', desc: 'Orbit is low and the rent is negotiable.', specialty: 'rareMatter', difficulty: 8, colonizeCost: [c('titanium', 600), c('rareMatter', 80)], exploreReward: [c('rareMatter', 60), c('titanium', 200)], population: 'Unburnt smiths' },
+  { id: 'sund-1', realmId: 'sunder', name: 'Echo Minor', kind: 'Ruin Field', desc: 'Ruins of a planet that ruins other planets.', specialty: 'fragments', difficulty: 6, colonizeCost: [c('crystals', 300), c('fragments', 40)], exploreReward: [c('fragments', 30), c('crystals', 120)], population: 'Echo squatters' },
+  { id: 'sund-2', realmId: 'sunder', name: 'Halfremembered', kind: 'Fractured World', desc: 'Half a planet, fully opinionated.', specialty: 'rareMatter', difficulty: 7, colonizeCost: [c('rareMatter', 70), c('energy', 400)], exploreReward: [c('rareMatter', 55), c('fragments', 25)], population: 'Memory cults' },
+  { id: 'sund-3', realmId: 'sunder', name: 'The Last Archive', kind: 'Library Planet', desc: 'Every book ever written, including tomorrow’s.', specialty: 'darkEnergy', difficulty: 9, colonizeCost: [c('fragments', 90), c('darkEnergy', 60)], exploreReward: [c('darkEnergy', 50), c('fragments', 45)], population: 'Archivist order' },
+  { id: 'pel-1', realmId: 'pelagia', name: 'Coral Throne', kind: 'Ocean Arcology', desc: 'A capital grown, not built, in warm shallow seas.', specialty: 'rareMatter', difficulty: 6, colonizeCost: [c('credits', 600), c('rareMatter', 60)], exploreReward: [c('rareMatter', 50), c('credits', 250)], population: 'Tide houses' },
+  { id: 'pel-2', realmId: 'pelagia', name: 'Leviathan Rest', kind: 'Deep Ocean', desc: 'Please do not wake the geography.', specialty: 'crystals', difficulty: 8, colonizeCost: [c('crystals', 350), c('titanium', 400)], exploreReward: [c('crystals', 200), c('rareMatter', 40)], population: 'Leviathan riders' },
+  { id: 'pel-3', realmId: 'pelagia', name: 'Drowned Crown', kind: 'Sunken Supercontinent', desc: 'The old capital. The current occupants object to visitors.', specialty: 'darkEnergy', difficulty: 10, colonizeCost: [c('darkEnergy', 90), c('rareMatter', 100)], exploreReward: [c('darkEnergy', 70), c('crystals', 180)], population: 'The Drowned' },
+  { id: 'orr-1', realmId: 'orrery', name: 'First Ring', kind: 'Ring Habitat', desc: 'A ring around a star, tidied by monks with very long ladders.', specialty: 'energy', difficulty: 8, colonizeCost: [c('energy', 600), c('titanium', 500)], exploreReward: [c('energy', 350), c('credits', 300)], population: 'Clockwork monks' },
+  { id: 'orr-2', realmId: 'orrery', name: 'Gearfall Station', kind: 'Mechanized World', desc: 'The whole planet is a machine that has opinions about maintenance.', specialty: 'titanium', difficulty: 9, colonizeCost: [c('titanium', 800), c('rareMatter', 120)], exploreReward: [c('titanium', 350), c('energy', 250)], population: 'Engineer-priests' },
+  { id: 'orr-3', realmId: 'orrery', name: 'The Grand Mechanism', kind: 'Celestial Machine', desc: 'Physics, maintained on schedule. No refunds on gravity.', specialty: 'darkEnergy', difficulty: 10, colonizeCost: [c('rareMatter', 180), c('darkEnergy', 140)], exploreReward: [c('darkEnergy', 110), c('rareMatter', 90)], population: 'The Mechanism itself' },
+];
+export const planetDef = (id: string) => PLANETS.find((p) => p.id === id)!;
+
+const m = (partial: Partial<MissionDef> & Pick<MissionDef, 'id' | 'title' | 'stat' | 'target'>): MissionDef => ({
+  kind: 'campaign', desc: '', icon: '🎯', rewards: [], xp: 20, ...partial,
+});
+
+export const CAMPAIGN: MissionDef[] = [
+  m({ id: 'camp-1', title: 'Ch.1 — A Spark Between Stars', desc: 'Commander, your core has lit its first light. Build one more structure to prove this settlement is real.', icon: '🏛️', chapter: 1, stat: 'buildingsBuilt', target: 3, rewards: [c('credits', 200), c('energy', 100)], xp: 40 }),
+  m({ id: 'camp-2', title: 'Ch.1 — First Power', desc: 'Upgrade any building. Empires are built one rivet at a time.', icon: '⚡', chapter: 1, stat: 'buildingsUpgraded', target: 1, rewards: [c('titanium', 150)], xp: 40 }),
+  m({ id: 'camp-3', title: 'Ch.2 — Voices in the Dark', desc: 'Recruit a hero from the Hero Academy pools. You won’t face the void alone.', icon: '🦸', chapter: 2, stat: 'heroesRecruited', target: 2, rewards: [c('crystals', 120), c('credits', 150)], xp: 60 }),
+  m({ id: 'camp-4', title: 'Ch.2 — First Blood', desc: 'Win a battle in Verdance. The trees are watching; make them proud.', icon: '⚔️', chapter: 2, stat: 'battlesWon', target: 1, rewards: [c('credits', 250), c('titanium', 150)], xp: 60 }),
+  m({ id: 'camp-5', title: 'Ch.3 — The Gate Opens', desc: 'Build the Interdimensional Portal and step sideways into infinity.', icon: '🌀', chapter: 3, stat: 'buildingsBuilt', target: 8, rewards: [c('crystals', 200), c('rareMatter', 25)], xp: 90 }),
+  m({ id: 'camp-6', title: 'Ch.3 — Knowledge is Ammunition', desc: 'Complete any research. The multiverse rewards the curious.', icon: '🧪', chapter: 3, kind: 'research', stat: 'researchDone', target: 1, rewards: [c('rareMatter', 40), c('credits', 200)], xp: 90 }),
+  m({ id: 'camp-7', title: 'Ch.4 — Cold Welcome', desc: 'Win 3 battles in any realm beyond Verdance.', icon: '❄️', chapter: 4, kind: 'combat', stat: 'battlesWon', target: 6, rewards: [c('titanium', 350), c('crystals', 150)], xp: 120 }),
+  m({ id: 'camp-8', title: 'Ch.4 — Flags on Strange Shores', desc: 'Found a colony on any planet.', icon: '🚩', chapter: 4, kind: 'exploration', stat: 'coloniesFounded', target: 1, rewards: [c('credits', 500), c('energy', 300)], xp: 120 }),
+  m({ id: 'camp-9', title: 'Ch.5 — Steel Between Stars', desc: 'Build 2 ships at your Spaceport.', icon: '🚀', chapter: 5, kind: 'empire', stat: 'shipsBuilt', target: 2, rewards: [c('titanium', 400), c('crystals', 200)], xp: 150 }),
+  m({ id: 'camp-10', title: 'Ch.5 — Relics of the Fallen', desc: 'Discover an artifact through exploration or battle spoils.', icon: '🏺', chapter: 5, kind: 'exploration', stat: 'artifactsFound', target: 1, rewards: [c('fragments', 60), c('rareMatter', 50)], xp: 150 }),
+  m({ id: 'camp-11', title: 'Ch.6 — The Sundering Deepens', desc: 'Win 12 battles total. Legends are audited by their victories.', icon: '🌑', chapter: 6, kind: 'combat', stat: 'battlesWon', target: 12, rewards: [c('darkEnergy', 40), c('credits', 600)], xp: 200 }),
+  m({ id: 'camp-12', title: 'Finale — Zero to Legendary', desc: 'Research 5 technologies and claim your place among commanders of infinity.', icon: '👑', chapter: 7, kind: 'research', stat: 'researchDone', target: 5, rewards: [c('rareMatter', 120), c('darkEnergy', 60), c('fragments', 80)], xp: 300 }),
+];
+
+/** Daily missions are measured against a per-day baseline snapshot stored in state. */
+export const DAILY_POOL: MissionDef[] = [
+  m({ id: 'daily-build', title: 'Daily — Builder', desc: 'Build or upgrade structures today.', icon: '🔨', kind: 'daily', stat: 'buildingsBuilt', target: 1, rewards: [c('credits', 150)], xp: 25 }),
+  m({ id: 'daily-upgrade', title: 'Daily — Upgrader', desc: 'Upgrade a building today.', icon: '⬆️', kind: 'daily', stat: 'buildingsUpgraded', target: 1, rewards: [c('titanium', 100)], xp: 25 }),
+  m({ id: 'daily-battle', title: 'Daily — Skirmisher', desc: 'Win a battle today.', icon: '⚔️', kind: 'daily', stat: 'battlesWon', target: 2, rewards: [c('credits', 180), c('crystals', 40)], xp: 30 }),
+  m({ id: 'daily-explore', title: 'Daily — Pathfinder', desc: 'Explore a planet today.', icon: '🧭', kind: 'daily', stat: 'planetsExplored', target: 1, rewards: [c('energy', 150), c('credits', 100)], xp: 30 }),
+  m({ id: 'daily-research', title: 'Daily — Scholar', desc: 'Complete research today.', icon: '📚', kind: 'daily', stat: 'researchDone', target: 1, rewards: [c('rareMatter', 25)], xp: 30 }),
+  m({ id: 'daily-recruit', title: 'Daily — Recruiter', desc: 'Recruit a hero today.', icon: '🦸', kind: 'daily', stat: 'heroesRecruited', target: 1, rewards: [c('credits', 200)], xp: 30 }),
+  m({ id: 'daily-ship', title: 'Daily — Shipyard', desc: 'Build a ship today.', icon: '🚀', kind: 'daily', stat: 'shipsBuilt', target: 1, rewards: [c('titanium', 120)], xp: 30 }),
+  m({ id: 'daily-level', title: 'Daily — Mentor', desc: 'Level up a hero today.', icon: '⭐', kind: 'daily', stat: 'heroLevels', target: 1, rewards: [c('credits', 160), c('energy', 80)], xp: 30 }),
+];
+
+export const emptyStats = (): Stats => ({
+  buildingsBuilt: 0, buildingsUpgraded: 0, heroesRecruited: 0, battlesWon: 0, battlesFought: 0,
+  researchDone: 0, shipsBuilt: 0, planetsExplored: 0, coloniesFounded: 0, artifactsFound: 0,
+  resourcesCollected: 0, heroLevels: 0, alliancePoints: 0,
+});
+
+export interface SimCommander { name: string; title: string; base: number; growth: number; }
+/** Clearly-labelled SIMULATED rivals for the local ranking (never presented as real players). */
+export const SIMULATED_RIVALS: SimCommander[] = [
+  { name: 'Commander Vex Halcyon', title: 'Sunder Privateer', base: 1200, growth: 0.16 },
+  { name: 'Queen Nerys of Pelagia', title: 'Tide Sovereign', base: 2100, growth: 0.13 },
+  { name: 'The Clockwork Saint', title: 'Monk of Orrery', base: 1500, growth: 0.14 },
+  { name: 'Captain Yara Flint', title: 'Rift Smuggler Queen', base: 900, growth: 0.18 },
+  { name: 'Lord Aurelion (sim)', title: 'Constellation Warden', base: 3400, growth: 0.11 },
+  { name: 'Dr. Mira Solace', title: 'Void Physicist', base: 700, growth: 0.19 },
+];
+
+export const DYNAMIC_EVENTS = [
+  { id: 'storm', name: 'Dimensional Storm', icon: '⛈️', desc: 'Rifts are tearing open across Verdance. Answer them with victories.', stat: 'battlesWon' as const, target: 5, reward: [c('crystals', 250), c('darkEnergy', 30)] },
+  { id: 'surge', name: 'Resource Surge', icon: '💎', desc: 'A meteor of pure crystal broke over your worlds. Spend the windfall wisely.', stat: 'buildingsUpgraded' as const, target: 3, reward: [c('credits', 400), c('titanium', 250)] },
+  { id: 'awakening', name: 'Ancient Portal Awakening', icon: '🌀', desc: 'Something ancient has noticed you. Explore planets to map its dreams.', stat: 'planetsExplored' as const, target: 3, reward: [c('rareMatter', 60), c('fragments', 40)] },
+  { id: 'invasion', name: 'Cosmic Invasion Drill', icon: '👾', desc: 'Scouts report hostile signatures. Prove the invasion would be a mistake.', stat: 'battlesFought' as const, target: 4, reward: [c('titanium', 300), c('energy', 300)] },
+  { id: 'discovery', name: 'Lost Civilization Discovery', icon: '🏺', desc: 'A forgotten people have re-emerged. Earn their trust through progress.', stat: 'researchDone' as const, target: 2, reward: [c('fragments', 70), c('crystals', 150)] },
+];

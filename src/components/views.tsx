@@ -1,0 +1,524 @@
+import { useState } from 'react';
+import {
+  ARTIFACTS, BUILDINGS, CAMPAIGN, DAILY_POOL, DYNAMIC_EVENTS, HEROES, PLANETS, REALMS, RESOURCE_META,
+  SHIPS, SIMULATED_RIVALS, TECHS, artifactDef, buildingDef, heroDef, planetDef, realmDef, shipDef, techDef,
+} from '../game/data';
+import {
+  SUMMON_COST, SUMMON10_COST, canAfford, defensePower, empirePower, evolutionCost, explorationMultiplier,
+  fleetPower, heroPower, heroStats, planetExploreRewards, productionPerSecond, synergyBonus, xpForLevel,
+} from '../game/engine';
+import { sfx } from '../game/audio';
+import type { GameState, OwnedHero, ResourceId } from '../game/types';
+
+export interface GameActions {
+  summon: (count: 1 | 10) => void;
+  trainHero: (uid: string) => void;
+  evolveHero: (uid: string) => void;
+  upgradeSkill: (uid: string) => void;
+  toggleTeam: (uid: string) => void;
+  equipArtifact: (heroUid: string, artifactId: string | null) => void;
+  upgradeArtifact: (artifactId: string) => void;
+  startResearch: (techId: string) => void;
+  buildShip: (shipId: string) => void;
+  explorePlanet: (planetId: string) => void;
+  colonizePlanet: (planetId: string) => void;
+  fightRealm: (realmId: string) => void;
+  fightBoss: (realmId: string) => void;
+  fightArena: (rivalIdx: number) => void;
+  sellResource: (r: ResourceId, amount: number) => void;
+  claimMission: (id: string) => void;
+  claimEvent: () => void;
+  createAlliance: (name: string) => void;
+  donateAlliance: (amount: number) => void;
+  renamePlayer: (name: string) => void;
+}
+
+export function CostLine({ costs, s }: { costs: { resource: ResourceId; amount: number }[]; s: GameState }) {
+  return (
+    <span className="cost-line">
+      {costs.map((c) => {
+        const have = Math.floor(s.resources[c.resource] ?? 0);
+        const ok = have >= c.amount;
+        return (
+          <span key={c.resource} className={`cost-chip ${ok ? '' : 'cost-chip--poor'}`} title={RESOURCE_META[c.resource].name}>
+            {RESOURCE_META[c.resource].icon} {c.amount.toLocaleString()} <small>({have.toLocaleString()})</small>
+          </span>
+        );
+      })}
+    </span>
+  );
+}
+
+export const fmtTime = (ms: number) => {
+  const sec = Math.max(0, Math.ceil(ms / 1000));
+  if (sec < 60) return `${sec}s`;
+  const m = Math.floor(sec / 60), r = sec % 60;
+  return r ? `${m}m ${r}s` : `${m}m`;
+};
+
+const rarityClass = (r: string) => `rarity-${r.toLowerCase()}`;
+
+/* ================================ HEROES ================================ */
+
+export function HeroesView({ s, act }: { s: GameState; act: GameActions }) {
+  const [selUid, setSelUid] = useState<string | null>(s.heroes[0]?.uid ?? null);
+  const sel: OwnedHero | undefined = s.heroes.find((h) => h.uid === selUid) ?? s.heroes[0];
+  const syn = synergyBonus(s);
+  const teamPower = s.team.reduce((a, uid) => { const h = s.heroes.find((x) => x.uid === uid); return a + (h ? heroPower(s, h) : 0); }, 0);
+  return (
+    <div className="view">
+      <div className="view-head">
+        <div>
+          <h2>🦸 Hero Command</h2>
+          <p>Recruit legends from across the multiverse. Duplicates empower the original hero (+XP).</p>
+        </div>
+        <div className="head-actions">
+          <button className="btn btn-ghost" disabled={!canAfford(s, SUMMON_COST)} onClick={() => act.summon(1)}>
+            Summon ×1<br /><CostLine s={s} costs={SUMMON_COST} />
+          </button>
+          <button className="btn btn-primary" disabled={!canAfford(s, SUMMON10_COST)} onClick={() => act.summon(10)}>
+            Summon ×10 (1 guaranteed Rare+) ✨<br /><CostLine s={s} costs={SUMMON10_COST} />
+          </button>
+        </div>
+      </div>
+
+      <div className="stat-strip">
+        <span>Heroes owned <b>{s.heroes.length} / {HEROES.length}</b></span>
+        <span>Team power <b>{teamPower.toLocaleString()}</b></span>
+        <span>Synergy <b>{syn.pairs ? `+${syn.pct}% (${syn.tags.join(', ')})` : 'none — match tags for +10%'}</b></span>
+        <span>Team slots <b>{s.team.length}/3</b></span>
+      </div>
+
+      <div className="split">
+        <div className="hero-grid">
+          {s.heroes.map((h) => {
+            const d = heroDef(h.heroId);
+            const onTeam = s.team.includes(h.uid);
+            return (
+              <button key={h.uid} className={`hero-card ${rarityClass(d.rarity)} ${sel?.uid === h.uid ? 'selected' : ''}`} onClick={() => { setSelUid(h.uid); sfx.click(); }}>
+                <div className="hero-portrait" style={{ background: `linear-gradient(150deg, ${d.color}55, #0b1030 75%)`, borderColor: d.color }}>
+                  <span className="hero-emoji">{d.emoji}</span>
+                  {onTeam && <span className="hero-onteam">TEAM</span>}
+                </div>
+                <div className="hero-meta">
+                  <b>{d.name}</b>
+                  <small>{d.title}</small>
+                  <span className={`rarity-tag ${rarityClass(d.rarity)}`}>{d.rarity} · {d.heroClass}</span>
+                  <small>Lv.{h.level} · {'★'.repeat(h.stars)}{'☆'.repeat(5 - h.stars)} · Pwr {heroPower(s, h).toLocaleString()}</small>
+                </div>
+              </button>
+            );
+          })}
+          {s.heroes.length === 0 && <p className="empty">No heroes yet — summon your first legend above.</p>}
+        </div>
+
+        {sel && (() => {
+          const d = heroDef(sel.heroId);
+          const st = heroStats(s, sel);
+          const evoCost = evolutionCost(sel);
+          const onTeam = s.team.includes(sel.uid);
+          const skillCost = [{ resource: 'rareMatter' as ResourceId, amount: 20 * sel.skillLevel }, { resource: 'credits' as ResourceId, amount: 250 * sel.skillLevel }];
+          const trainCost = [{ resource: 'credits' as ResourceId, amount: 120 + sel.level * 45 }];
+          return (
+            <aside className="panel detail-panel">
+              <div className="detail-hero" style={{ background: `linear-gradient(150deg, ${d.color}66, transparent)` }}>
+                <span className="detail-emoji">{d.emoji}</span>
+                <div>
+                  <h3>{d.name}</h3>
+                  <small>{d.title} · {d.heroClass}</small>
+                  <div><span className={`rarity-tag ${rarityClass(d.rarity)}`}>{d.rarity}</span> <span className="tag">Lv.{sel.level}</span> <span className="tag">{'★'.repeat(sel.stars)}</span></div>
+                </div>
+              </div>
+              <p className="lore">{d.backstory}</p>
+              <div className="xpbar"><div style={{ width: `${Math.min(100, (sel.xp / xpForLevel(sel.level)) * 100)}%` }} /></div>
+              <small>{sel.xp} / {xpForLevel(sel.level)} XP to next level</small>
+              <div className="stat-grid">
+                <span>❤️ HP <b>{st.hp.toLocaleString()}</b></span><span>⚔️ ATK <b>{st.atk}</b></span>
+                <span>🛡️ DEF <b>{st.def}</b></span><span>💨 SPD <b>{st.spd}</b></span>
+                <span>🎯 Skill <b>{d.skillName} Lv.{sel.skillLevel}</b></span><span>🧬 Synergy <b>{d.synergyTag}</b></span>
+              </div>
+              <p className="muted">{d.skillText} Skill upgrade: +damage/healing per level (real effect in combat).</p>
+
+              <label className="field">Equipped artifact
+                <select value={sel.artifactId ?? ''} onChange={(e) => act.equipArtifact(sel.uid, e.target.value || null)}>
+                  <option value="">— none —</option>
+                  {s.artifacts.map((a) => <option key={a.artifactId} value={a.artifactId}>{artifactDef(a.artifactId).icon} {artifactDef(a.artifactId).name} Lv.{a.level}</option>)}
+                </select>
+              </label>
+
+              <div className="btn-col">
+                <button className="btn btn-primary" onClick={() => act.toggleTeam(sel.uid)}>{onTeam ? 'Remove from team' : 'Add to team (max 3)'}</button>
+                <button className="btn" disabled={!canAfford(s, trainCost)} onClick={() => act.trainHero(sel.uid)}>Train (+70 XP) · <CostLine s={s} costs={trainCost} /></button>
+                <button className="btn" disabled={sel.skillLevel >= 5 || !canAfford(s, skillCost)} onClick={() => act.upgradeSkill(sel.uid)}>Upgrade skill{sel.skillLevel >= 5 ? ' (MAX)' : ''} · <CostLine s={s} costs={skillCost} /></button>
+                <button className="btn btn-gold" disabled={sel.stars >= 5 || !canAfford(s, evoCost)} onClick={() => act.evolveHero(sel.uid)}>Evolve to ★{sel.stars + 1}{sel.stars >= 5 ? ' (MAX)' : ''} · <CostLine s={s} costs={evoCost} /></button>
+              </div>
+              <p className="muted tiny">Equipment &amp; skill levels genuinely change combat stats. Evolution needs its printed cost.</p>
+            </aside>
+          );
+        })()}
+      </div>
+    </div>
+  );
+}
+
+/* ================================ GALAXY ================================ */
+
+export function GalaxyView({ s, act }: { s: GameState; act: GameActions }) {
+  const [realmId, setRealmId] = useState('verdance');
+  const realm = realmDef(realmId);
+  const unlocked = s.unlockedRealms.includes(realmId);
+  const progress = s.realmProgress[realmId] ?? 0;
+  const pps = productionPerSecond(s);
+  void pps;
+  return (
+    <div className="view">
+      <div className="view-head">
+        <div><h2>🌌 Galaxy &amp; Realms</h2><p>Travel through portals, clear campaign nodes, defeat realm bosses, explore and colonize planets.</p></div>
+        <div className="stat-strip inline">
+          <span>Fleet power <b>{fleetPower(s).toLocaleString()}</b></span>
+          <span>Empire power <b>{empirePower(s).toLocaleString()}</b></span>
+          <span>Exploration ×<b>{explorationMultiplier(s).toFixed(2)}</b></span>
+        </div>
+      </div>
+
+      <div className="realm-tabs">
+        {REALMS.map((r) => {
+          const isUn = s.unlockedRealms.includes(r.id);
+          return (
+            <button key={r.id} className={`realm-tab ${realmId === r.id ? 'active' : ''} ${isUn ? '' : 'locked'}`} onClick={() => { setRealmId(r.id); sfx.click(); }} style={{ '--accent': r.accent } as React.CSSProperties}>
+              <span className="realm-icon">{isUn ? r.icon : '🔒'}</span> <b>{r.name}</b>
+              <small>{isUn ? r.tagline : r.unlockText}</small>
+            </button>
+          );
+        })}
+      </div>
+
+      <div className="realm-banner" style={{ background: `linear-gradient(120deg, ${realm.sky[0]}, ${realm.sky[1]} 60%, ${realm.accent}44)` }}>
+        <div>
+          <h3>{realm.icon} {realm.name} — <span className="muted">{realm.tagline}</span></h3>
+          <p>{realm.desc}</p>
+          <small>Specialty resource yield at planets: {RESOURCE_META[realm.specialty].icon} {RESOURCE_META[realm.specialty].name} · Campaign progress {Math.min(progress, 5)}/5 nodes {progress >= 6 ? '· BOSS ✓' : ''}</small>
+        </div>
+        {unlocked ? (
+          <div className="realm-actions">
+            <div className="node-pips">{[0, 1, 2, 3, 4].map((i) => <span key={i} className={progress > i ? 'done' : ''}>{progress > i ? '✓' : i + 1}</span>)}<span className={`boss-pip ${progress >= 6 ? 'done' : ''}`}>{progress >= 6 ? '✓' : '👑'}</span></div>
+            <button className="btn btn-primary" disabled={progress >= 5} onClick={() => act.fightRealm(realmId)}>{progress >= 5 ? 'Nodes cleared' : `⚔️ Battle node ${progress + 1}`}</button>
+            <button className="btn btn-gold" disabled={progress < 5 || progress >= 6} onClick={() => act.fightBoss(realmId)}>{progress >= 6 ? 'Boss defeated ✓' : progress < 5 ? `👑 Boss locked (clear 5 nodes)` : `👑 FIGHT ${realm.boss.name}`}</button>
+          </div>
+        ) : <div className="lock-box">🔒 Locked — {realm.unlockText}. Build, research and conquer to open this gate.</div>}
+      </div>
+
+      {unlocked && (
+        <>
+          <h3 className="section-title">Realm enemies</h3>
+          <div className="chip-row">
+            {realm.enemies.map((e) => <span key={e.name} className="enemy-chip">{e.emoji} {e.name} <b>pwr ~{e.power}</b></span>)}
+            <span className="enemy-chip boss">{realm.boss.emoji} {realm.boss.name} <b>pwr ~{realm.boss.power}</b></span>
+          </div>
+          <h3 className="section-title">Planets ({PLANETS.filter((p) => p.realmId === realmId).length})</h3>
+          <div className="cards-grid">
+            {PLANETS.filter((p) => p.realmId === realmId).map((p) => {
+              const colonized = s.colonies.includes(p.id);
+              const explored = s.exploredPlanets.includes(p.id);
+              const fleetReady = fleetPower(s) >= p.difficulty * 25;
+              return (
+                <article key={p.id} className="card planet-card">
+                  <h4>{explored || colonized ? '🪐' : '❓'} {p.name}</h4>
+                  <small className="muted">{p.kind} · Difficulty {p.difficulty}/10 · {p.population}</small>
+                  <p>{p.desc}</p>
+                  <div className="reward-line">Specialty: {RESOURCE_META[p.specialty].icon} {RESOURCE_META[p.specialty].name} · Explore yields <CostLine s={s} costs={planetExploreRewards(s, p.id)} /></div>
+                  <div className="btn-row">
+                    <button className="btn" onClick={() => act.explorePlanet(p.id)}>🧭 Explore (50⚡)</button>
+                    <button className="btn btn-primary" disabled={colonized || !fleetReady} onClick={() => act.colonizePlanet(p.id)} title={!fleetReady ? `Needs fleet power ≥ ${p.difficulty * 25}` : ''}>
+                      {colonized ? '✓ Colony founded' : '🚩 Colonize'} {!colonized && <><br /><CostLine s={s} costs={p.colonizeCost} />{!fleetReady && <small> (needs fleet {p.difficulty * 25}+)</small>}</>}
+                    </button>
+                  </div>
+                  {colonized && <small className="good">Colony trickling {RESOURCE_META[p.specialty].icon} + credits every second.</small>}
+                </article>
+              );
+            })}
+          </div>
+        </>
+      )}
+    </div>
+  );
+}
+
+/* ================================= FLEET ================================= */
+
+export function FleetView({ s, act }: { s: GameState; act: GameActions }) {
+  const hasPort = s.buildings.some((b) => b.typeId === 'spaceport' && b.status === 'active');
+  const q = s.shipyardQueue;
+  return (
+    <div className="view">
+      <div className="view-head">
+        <div><h2>🚀 Space Fleet</h2><p>Build ships at your Spaceport. Fleet power gates colonization and boosts expeditions.</p></div>
+        <div className="stat-strip inline"><span>Fleet power <b>{fleetPower(s).toLocaleString()}</b></span><span>Ships <b>{Object.values(s.ships).reduce((a, b) => a + b, 0)}</b></span></div>
+      </div>
+      {!hasPort && <div className="notice warn">⚠️ Build an active <b>Spaceport</b> on the Empire map before shipbuilding unlocks.</div>}
+      {q && <div className="notice">🛠️ Building <b>{shipDef(q.shipId).name}</b> — ready in <b>{fmtTime(q.endsAt - Date.now())}</b></div>}
+      <div className="cards-grid">
+        {SHIPS.map((sh) => (
+          <article key={sh.id} className="card">
+            <h4>{sh.icon} {sh.name} <span className="tag">{sh.kind}</span></h4>
+            <p>{sh.desc}</p>
+            <small className="muted">Power {sh.power}/ship · {sh.role} · Build {fmtTime(sh.seconds * 1000)}</small>
+            <div className="card-foot">
+              <CostLine s={s} costs={sh.cost} />
+              <span className="owned-badge">Owned ×{s.ships[sh.id] ?? 0}</span>
+              <button className="btn btn-primary" disabled={!hasPort || !!q || !canAfford(s, sh.cost)} onClick={() => act.buildShip(sh.id)}>Build</button>
+            </div>
+          </article>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+/* =============================== RESEARCH ================================ */
+
+export function ResearchView({ s, act }: { s: GameState; act: GameActions }) {
+  const q = s.researchQueue;
+  const categories = [...new Set(TECHS.map((t) => t.category))];
+  const costFor = (t: (typeof TECHS)[number], lvl: number) => t.cost.map((c) => ({ resource: c.resource, amount: Math.round(c.amount * (1 + lvl * 0.6)) }));
+  return (
+    <div className="view">
+      <div className="view-head">
+        <div><h2>🧪 Research</h2><p>Eight disciplines. Every level is a real, permanent bonus applied across the game.</p></div>
+      </div>
+      {q ? (
+        <div className="notice">🔬 Researching <b>{techDef(q.techId).name}</b> — completes in <b>{fmtTime(q.endsAt - Date.now())}</b></div>
+      ) : <div className="notice dim">Laboratory idle — choose a technology below.</div>}
+      {categories.map((cat) => (
+        <div key={cat}>
+          <h3 className="section-title">{cat}</h3>
+          <div className="cards-grid">
+            {TECHS.filter((t) => t.category === cat).map((t) => {
+              const lvl = s.tech[t.id] ?? 0;
+              const maxed = lvl >= t.maxLevel;
+              const locked = t.requires ? (s.tech[t.requires] ?? 0) < 1 : false;
+              const costs = costFor(t, lvl);
+              return (
+                <article key={t.id} className={`card ${locked ? 'card-locked' : ''}`}>
+                  <h4>{t.icon} {t.name}</h4>
+                  <p>{t.desc}</p>
+                  <small className="good">{t.effectText}</small>
+                  <div className="level-pips">{Array.from({ length: t.maxLevel }).map((_, i) => <span key={i} className={i < lvl ? 'on' : ''} />)}</div>
+                  <small className="muted">{locked ? `🔒 Requires ${techDef(t.requires!).name}` : maxed ? 'MAX level' : `Next level ${lvl + 1} · ${fmtTime(t.seconds * (1 + lvl * 0.5) * 1000)}`}</small>
+                  {!maxed && !locked && (
+                    <div className="card-foot"><CostLine s={s} costs={costs} />
+                      <button className="btn btn-primary" disabled={!!q || !canAfford(s, costs)} onClick={() => act.startResearch(t.id)}>Research</button></div>
+                  )}
+                </article>
+              );
+            })}
+          </div>
+        </div>
+      ))}
+    </div>
+  );
+}
+
+/* ================================ MISSIONS ================================ */
+
+function missionProgress(s: GameState, md: (typeof DAILY_POOL)[number]) {
+  const isDaily = md.kind === 'daily';
+  const cur = isDaily ? Math.max(0, s.stats[md.stat] - (s.dailyClaimBaseline[md.stat] ?? 0)) : s.stats[md.stat];
+  return { cur, done: cur >= md.target };
+}
+
+export function MissionsView({ s, act }: { s: GameState; act: GameActions }) {
+  const today = new Date();
+  const daySeed = Math.floor(today.getTime() / 86400000);
+  const ev = DYNAMIC_EVENTS[daySeed % DYNAMIC_EVENTS.length];
+  const evProgress = Math.max(0, (s.stats[ev.stat] ?? 0) - (s.dailyClaimBaseline[ev.stat] ?? 0));
+  const evDone = evProgress >= ev.target;
+  const evKey = `${today.toISOString().slice(0, 10)}-${ev.id}`;
+  const evClaimed = s.eventClaimedKey === evKey;
+  const dailyToday = DAILY_POOL.filter((_, i) => (daySeed + i * 2) % 3 !== 0).slice(0, 4);
+  // Deterministic 4-of-pool rotation by day:
+  const rotated = DAILY_POOL.slice(daySeed % DAILY_POOL.length).concat(DAILY_POOL.slice(0, daySeed % DAILY_POOL.length)).slice(0, 4);
+  void dailyToday;
+  return (
+    <div className="view">
+      <div className="view-head"><div><h2>🎯 Missions &amp; Campaign</h2><p>Story chapters, today's contracts and the live dimensional event. Progress is measured from your real stats.</p></div></div>
+
+      <section className="panel event-panel">
+        <h3>{ev.icon} Live Event — {ev.name}</h3>
+        <p>{ev.desc}</p>
+        <div className="progress-line"><div className="progress-track"><div style={{ width: `${Math.min(100, (evProgress / ev.target) * 100)}%` }} /></div><span>{evProgress} / {ev.target}</span></div>
+        <div className="btn-row"><span className="muted">Reward: <CostLine s={s} costs={ev.reward} /></span>
+          <button className="btn btn-gold" disabled={!evDone || evClaimed} onClick={act.claimEvent}>{evClaimed ? 'Claimed ✓' : evDone ? 'Claim reward' : 'In progress'}</button></div>
+      </section>
+
+      <h3 className="section-title">☀️ Daily missions (reset at midnight UTC)</h3>
+      <div className="cards-grid">
+        {rotated.map((md) => {
+          const { cur, done } = missionProgress(s, md);
+          const claimed = s.claimedMissions.includes(`${s.dailyKey}:${md.id}`);
+          return (
+            <article key={md.id} className="card">
+              <h4>{md.icon} {md.title}</h4><p>{md.desc}</p>
+              <div className="progress-line"><div className="progress-track"><div style={{ width: `${Math.min(100, (cur / md.target) * 100)}%` }} /></div><span>{Math.min(cur, md.target)} / {md.target}</span></div>
+              <small className="muted">Reward <CostLine s={s} costs={md.rewards} /> · +{md.xp} XP</small>
+              <button className="btn btn-primary" disabled={!done || claimed} onClick={() => act.claimMission(md.id)}>{claimed ? 'Claimed ✓' : done ? 'Claim' : 'In progress'}</button>
+            </article>
+          );
+        })}
+      </div>
+
+      <h3 className="section-title">📖 Main campaign — Zero to Legendary</h3>
+      <div className="campaign-list">
+        {CAMPAIGN.map((md, i) => {
+          const { cur, done } = missionProgress(s, md);
+          const claimed = s.claimedMissions.includes(md.id);
+          const prevClaimed = i === 0 || s.claimedMissions.includes(CAMPAIGN[i - 1].id);
+          return (
+            <article key={md.id} className={`mission-row ${claimed ? 'claimed' : ''} ${done && !claimed ? 'ready' : ''}`}>
+              <span className="mission-icon">{md.icon}</span>
+              <div className="mission-body">
+                <b>{md.title}</b><small>{md.desc}</small>
+                <div className="progress-track"><div style={{ width: `${Math.min(100, (cur / md.target) * 100)}%` }} /></div>
+                <small className="muted">{Math.min(cur, md.target)} / {md.target} · Reward <CostLine s={s} costs={md.rewards} /> · +{md.xp} commander XP</small>
+              </div>
+              <button className="btn btn-primary" disabled={!done || claimed || !prevClaimed} onClick={() => act.claimMission(md.id)} title={!prevClaimed ? 'Complete the previous chapter first' : ''}>
+                {claimed ? '✓ Done' : done ? (prevClaimed ? 'Claim' : 'Locked') : '…'}
+              </button>
+            </article>
+          );
+        })}
+      </div>
+    </div>
+  );
+}
+
+/* ================================ INVENTORY ================================ */
+
+export function InventoryView({ s, act }: { s: GameState; act: GameActions }) {
+  const [selRes, setSelRes] = useState<ResourceId>('crystals');
+  const [amt, setAmt] = useState(25);
+  const resList = (Object.keys(RESOURCE_META) as ResourceId[]).filter((r) => r !== 'credits');
+  const pps = productionPerSecond(s);
+  return (
+    <div className="view">
+      <div className="view-head"><div><h2>🎒 Inventory &amp; Artifacts</h2><p>Relics found in realms and bosses. Equip them to heroes; power scales their bonuses.</p></div></div>
+
+      <section className="panel">
+        <h3>⚖️ Grand Exchange — sell surplus for credits</h3>
+        <p className="muted">Fixed published rates. Energy 0.5 · Titanium 2 · Crystals 4 · Fragments 8 · Rare Matter 12 · Dark Energy 20 credits per unit.</p>
+        <div className="trade-row">
+          <select value={selRes} onChange={(e) => setSelRes(e.target.value as ResourceId)}>
+            {resList.map((r) => <option key={r} value={r}>{RESOURCE_META[r].icon} {RESOURCE_META[r].name} (have {Math.floor(s.resources[r])})</option>)}
+          </select>
+          <select value={amt} onChange={(e) => setAmt(Number(e.target.value))}>
+            <option value={10}>10</option><option value={25}>25</option><option value={50}>50</option><option value={100}>100</option><option value={99999}>Max</option>
+          </select>
+          <button className="btn btn-gold" onClick={() => act.sellResource(selRes, amt)}>Sell for credits</button>
+        </div>
+        <small className="muted">Current income/s: {(Object.entries(pps) as [ResourceId, number][]).map(([r, v]) => `${RESOURCE_META[r].icon} ${v.toFixed(2)}`).join(' · ') || '—'} (before storage caps)</small>
+      </section>
+
+      <h3 className="section-title">🏺 Artifacts ({s.artifacts.length} / {ARTIFACTS.length})</h3>
+      <div className="cards-grid">
+        {ARTIFACTS.map((a) => {
+          const owned = s.artifacts.find((o) => o.artifactId === a.id);
+          const upgradeCost = owned ? [{ resource: 'fragments' as ResourceId, amount: 25 * owned.level }, { resource: 'credits' as ResourceId, amount: 300 * owned.level }] : [];
+          const equippedHero = owned?.equippedTo ? s.heroes.find((h) => h.uid === owned.equippedTo) : null;
+          return (
+            <article key={a.id} className={`card artifact-card rarity-${a.rarity.toLowerCase()} ${owned ? '' : 'card-locked'}`}>
+              <h4>{a.icon} {a.name}</h4>
+              <span className={`rarity-tag rarity-${a.rarity.toLowerCase()}`}>{a.rarity}</span>
+              <p>{a.desc}</p>
+              <small className="good">{a.bonusText}{owned ? ` · Lv.${owned.level}` : ''}</small>
+              {owned ? (
+                <>
+                  <small className="muted">{equippedHero ? `Equipped to ${heroDef(equippedHero.heroId).name}` : 'In vault — equip from the Heroes tab.'}</small>
+                  <div className="card-foot"><CostLine s={s} costs={upgradeCost} />
+                    <button className="btn btn-primary" disabled={!canAfford(s, upgradeCost)} onClick={() => act.upgradeArtifact(a.id)}>Upgrade</button></div>
+                </>
+              ) : <small className="muted">Undiscovered — explore planets &amp; defeat bosses (bosses have the best odds).</small>}
+            </article>
+          );
+        })}
+      </div>
+
+      <h3 className="section-title">🏛️ Building catalogue ({BUILDINGS.length} structures)</h3>
+      <div className="cards-grid">
+        {BUILDINGS.map((b) => {
+          const placed = s.buildings.filter((x) => x.typeId === b.id);
+          const maxLvl = placed.reduce((mx, x) => Math.max(mx, x.level), 0);
+          return (
+            <article key={b.id} className="card compact-card">
+              <h4>{b.icon} {b.name} {placed.length ? <span className="tag">×{placed.length} · max Lv.{maxLvl}</span> : <span className="tag tag-dim">not built</span>}</h4>
+              <p>{b.desc}</p><small className="good">{b.bonusText}</small>
+            </article>
+          );
+        })}
+      </div>
+    </div>
+  );
+}
+
+/* ================================ ALLIANCE + RANKING ================================ */
+
+export function AllianceView({ s, act }: { s: GameState; act: GameActions }) {
+  const [name, setName] = useState('Starforge Pact');
+  const al = s.alliance;
+  return (
+    <div className="view">
+      <div className="view-head"><div><h2>🤝 Alliance</h2><p>Chapter/embassy organization for this device. Donations and victories earn alliance points.</p></div></div>
+      <div className="notice warn">🌐 <b>Local alliance (this device only).</b> In this single-player build your alliance roster is stored locally and members shown below are <b>simulated envoys</b> for flavor — they are not real shared players. True shared multiplayer requires the Cloudflare Worker backend described in <code>server/worker.ts</code>; the game never pretends local data is global.</div>
+      {!al ? (
+        <section className="panel">
+          <h3>Found an alliance</h3>
+          <div className="btn-row">
+            <input value={name} maxLength={28} onChange={(e) => setName(e.target.value)} placeholder="Alliance name" />
+            <button className="btn btn-primary" onClick={() => act.createAlliance(name.trim() || 'Starforge Pact')}>Create alliance (500⬢)</button>
+          </div>
+        </section>
+      ) : (
+        <section className="panel">
+          <h3>🏰 {al.name} <span className="tag">Level {al.level}</span></h3>
+          <p>Alliance points: <b>{al.points.toLocaleString()}</b> · Commander <b>{s.playerName}</b> (Founder)</p>
+          <div className="btn-row">
+            <button className="btn" disabled={!canAfford(s, [{ resource: 'credits', amount: 300 }])} onClick={() => act.donateAlliance(300)}>Donate 300⬢ → +30 pts</button>
+            <button className="btn" disabled={!canAfford(s, [{ resource: 'credits', amount: 1000 }])} onClick={() => act.donateAlliance(1000)}>Donate 1,000⬢ → +110 pts</button>
+          </div>
+          <small className="muted">Level up at 100 / 500 / 1,500 pts. Battle victories also add points. Alliance level boosts your Embassy credibility (flavor stat shown in Empire).</small>
+          <h4 className="section-title">Members</h4>
+          <div className="member-list">
+            <div className="member-row you"><span>👑 {s.playerName}</span><span>Founder · Lv.{s.commanderLevel}</span><span>{al.points.toLocaleString()} pts</span></div>
+            {SIMULATED_RIVALS.map((r, i) => (
+              <div key={r.name} className="member-row"><span>🛰️ {r.name}</span><span className="muted">{r.title} (simulated envoy)</span><span>{Math.round((1200 - i * 150 + al.points * 0.3) * (1 + al.level * 0.05)).toLocaleString()} pts</span></div>
+            ))}
+          </div>
+        </section>
+      )}
+    </div>
+  );
+}
+
+export function RankingView({ s, act }: { s: GameState; act: GameActions }) {
+  const mine = empirePower(s);
+  const rows = SIMULATED_RIVALS.map((r, i) => ({ name: r.name, title: r.title, score: Math.round((r.base + s.commanderLevel * 90 + s.stats.battlesWon * 25) * (1 + r.growth * Math.min(10, s.commanderLevel))), idx: i, sim: true }));
+  const all = [...rows, { name: `${s.playerName} (YOU)`, title: `Commander Lv.${s.commanderLevel}`, score: mine, idx: -1, sim: false }].sort((a, b) => b.score - a.score);
+  return (
+    <div className="view">
+      <div className="view-head"><div><h2>🏆 Ranking &amp; Arena</h2><p>Your empire power against the sector board. Arena opponents are <b>simulated</b> in local mode — clearly labeled, never disguised as real players.</p></div></div>
+      <div className="stat-strip">
+        <span>Empire power <b>{mine.toLocaleString()}</b></span><span>Defense <b>{defensePower(s).toLocaleString()}</b></span><span>Fleet <b>{fleetPower(s).toLocaleString()}</b></span><span>Buildings <b>{s.buildings.length}</b></span><span>Colonies <b>{s.colonies.length}/{PLANETS.length}</b></span>
+      </div>
+      <div className="ranking-list">
+        {all.map((r, i) => (
+          <div key={r.name} className={`rank-row ${r.sim ? '' : 'rank-you'}`}>
+            <span className="rank-num">#{i + 1}</span>
+            <span className="rank-name">{i === 0 ? '👑' : '🎖️'} {r.name} <small className="muted">{r.title}</small> {r.sim && <span className="tag tag-sim">SIMULATED</span>}</span>
+            <span className="rank-score">{r.score.toLocaleString()}</span>
+            {r.sim && <button className="btn btn-small btn-primary" onClick={() => act.fightArena(r.idx)}>⚔️ Arena battle</button>}
+          </div>
+        ))}
+      </div>
+      <p className="muted">Win arena battles to climb the local board and earn credits, titanium and commander XP. A real shared leaderboard plugs into the Worker backend later (see HANDOVER.md).</p>
+    </div>
+  );
+}

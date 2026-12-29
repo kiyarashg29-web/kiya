@@ -1,0 +1,86 @@
+# MULTIVERSE WAR — Project Status
+
+_Generated at v1.0 delivery. This document describes what actually exists and
+what was actually verified — no aspirational claims._
+
+## ✅ Completed & implemented
+
+### Core loop (all real, state-driven)
+- [x] New-game state with starter island (Core, Reactor, Vault, Habitat), 2 starting heroes, starting resources
+- [x] 1-second game tick: production accrual (buildings × tech × artifacts × colonies × ships), construction/research/shipyard completion, realm-unlock checks, daily rollover, commander XP/levels
+- [x] Offline production on load, capped at 8 hours, summarized in a welcome toast
+- [x] Autosave to `localStorage` (400 ms debounce) + manual save + JSON export/import + safe reset
+
+### Empire / map
+- [x] Isometric Canvas map (16×16), 9 terrain types, seeded generation, buildable-tile rules
+- [x] Camera pan (drag/touch), zoom (wheel + buttons), tile hover/placement ghost (green/red), selection ring
+- [x] All 18 specified buildings with costs, timers, Lv.1–10 upgrades, production/capacity/housing/defense effects, demolish+salvage, expedite
+- [x] Living world: walking citizens/workers/scientists/soldiers (count scales with housing), drones, starship flybys, portal swirl, shield bubble, smoke/flames, fireflies, rain bands, day/night cycle (90 s), construction scaffolds with progress bars
+
+### Heroes / artifacts / tech / fleet
+- [x] 18 original heroes, 7 rarities, 8 classes; weighted summon ×1/×10 (×10 guarantees Rare+ on the last pull; duplicates grant +120 XP); train (+XP), evolve ★1–5, skill upgrade (real +6%/level combat effect), artifact equipment, 3-hero team + synergy tags (+10% per matched pair, applied in stats UI and combat)
+- [x] 12 artifacts with rarity, equip-to-hero, per-level upgrades, global production/combat bonuses actually applied in `productionPerSecond`/`heroStats`
+- [x] 16 technologies across 8 categories with prerequisites, scaling costs/timers, permanent level bonuses applied across the game
+- [x] 8 ship classes, spaceport-gated shipyard queue, fleet power (tech + Fleet Command multipliers) gating colonization and boosting exploration
+
+### Realms / planets / combat
+- [x] 6 realms with distinct palettes, enemies, bosses, spotlight resources and unlock conditions; 18 planets (3/realm) with explore rewards and colonization costs
+- [x] Turn-based auto-combat engine: speed order, focus-fire weakest, crits, 3rd-round ultimates, support heals, deterministic per seed; streamed battle log modal with survivors/HP and Skip; rewards/XP/artifact drops applied to real state; campaign node progression + boss gates
+- [x] Arena battles vs. rivals **labeled SIMULATED** in UI
+
+### Progression & social (local, honestly labeled)
+- [x] 12-chapter story campaign with sequential claiming; 4 rotating daily missions (midnight-UTC reset via baseline snapshot); 1 live daily event rotating among 5 event types with objectives/rewards
+- [x] Local alliance: create (500⬢), donate for points/levels, member list with **simulated envoys explicitly labeled**; ranking board with the player's real empire power vs. labeled simulated rivals
+
+### UI / audio / Telegram
+- [x] 10 sections: Empire, Heroes, Galaxy, Missions, Fleet, Research, Inventory, Alliance, Ranking, Settings; toasts, confirm dialogs, tooltips/titles, loading-free instant UI, mobile bottom nav
+- [x] WebAudio synthesized SFX + optional ambient drone; toggles in Settings; created lazily after user gesture
+- [x] Telegram Mini App detection/init/expand/haptics (`src/game/telegram.ts`); works standalone; greeting when launched from Telegram
+- [x] Zero-dependency Telegram bot (`bot/telegram-bot.mjs`) with `/start` PLAY GAME web_app button
+- [x] Cloudflare Worker (`server/worker.ts`): `initData` HMAC validation (Telegram spec), `/health`, `/telegram/validate`, `/save`, `/leaderboard`; honest 503 "local-only" responses without D1
+- [x] D1 schema (`db/schema.sql`), `wrangler.toml.example`, `netlify.toml`, `.env.example` (no secrets anywhere in repo)
+
+## 🧪 Testing results (this delivery)
+
+| Check | Result |
+|---|---|
+| `npm install` | ✅ 106 packages |
+| `npm run build` (tsc + Vite) | ✅ passes; JS ≈347 KB (109 KB gz), CSS ≈20 KB |
+| `npm test` (Vitest) | ✅ **19/19 tests pass** — terrain determinism, production derivation, tick accrual + construction completion, capacity, spend guards, cost scaling, trading, hero stat scaling, summon pool validity, battle determinism, strong-beats-weak, boss > node strength, fleet power, mission stat logic, research completion, save round-trip + corruption rejection, content integrity (6 realms/18 planets/18 heroes) |
+| `node --check bot/telegram-bot.mjs` | ✅ valid syntax |
+| `tsc server/worker.ts` (WebWorker lib) | ✅ clean |
+| Production preview server | ✅ HTTP 200 for `/`, correct asset serving; preview host allowlist fixed (`allowedHosts: true`) |
+| Manual browser playthrough | ⚠️ Not performed in this sandbox (no browser available) — see Limitations |
+
+## ⚠️ Limitations / not tested
+
+- **No live browser playthrough in the sandbox** (no headless browser available). The build, unit tests and HTTP serving were verified; UX/visual fine-tuning on real devices remains for the owner.
+- **Bot & Worker not run against live Telegram/Cloudflare** — no credentials exist in this environment. Both are syntax/type-verified and follow official patterns, but first real deployment should smoke-test `/start` and `/telegram/validate`.
+- **Real shared multiplayer is not wired into the client** (by design for v1): saves are local; ranked opponents/alliance members are simulated and labeled. The Worker + D1 foundation exists; client integration steps are in `HANDOVER.md`.
+- **Art is procedural** (Canvas-drawn buildings/creatures + emoji/CSS UI), original but not bespoke sprite-sheet production art.
+- Timers are demo-friendly (seconds–minutes) rather than long-haul mobile pacing.
+
+## 🏗️ Architecture (current)
+
+```
+React shell (App.tsx: game loop + actions)
+ ├─ views.tsx        Heroes/Galaxy/Fleet/Research/Missions/Inventory/Alliance/Ranking/Settings
+ ├─ MapCanvas.tsx    Canvas isometric renderer (reads GameState ref each frame)
+ └─ game/
+     ├─ types.ts     GameState & all domain types (single source of truth)
+     ├─ data.ts      ALL content: 18 buildings, 18 heroes, 12 artifacts, 16 techs,
+     │               8 ships, 6 realms, 18 planets, campaign/dailies/events, rivals
+     ├─ engine.ts    PURE rules: economy, tick, heroes, combat, rewards, saves
+     ├─ audio.ts     WebAudio synth SFX + ambient drone
+     └─ telegram.ts  Mini App SDK (init, haptics) — no identity trusted client-side
+Persistence: localStorage `multiverse-war-save-v1` (versioned; deserialize() backfills fields)
+Optional server: server/worker.ts + db/schema.sql (not in the Vite build)
+```
+
+## 🔜 Remaining work (priority order)
+
+1. Browser/device QA pass (see HANDOVER checklist).
+2. Deploy `dist/` to HTTPS; connect `@BotFather` token to `bot/telegram-bot.mjs`; set the bot's Mini App URL.
+3. Deploy the Worker + D1; wire the client to `VITE_API_BASE_URL` (validate initData → load/save shared save → shared leaderboard) per HANDOVER.
+4. Server-authoritative economy/combat validation before any ranked rewards matter.
+5. Content/art expansion: sprite art, more realms/planets (data-only additions), alliance wars on shared data.

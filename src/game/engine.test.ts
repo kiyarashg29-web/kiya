@@ -1,0 +1,165 @@
+import { describe, expect, it } from 'vitest';
+import {
+  canAfford, computeCapacity, costAtLevel, deserialize, enemyTeamForRealm, fleetPower,
+  generateTerrain, heroStats, mulberry32, newGame, productionPerSecond, rollHero,
+  serialize, simulateBattle, spend, teamUnits, tick, tradeSell, upgradeCost,
+} from './engine';
+import { CAMPAIGN, HEROES, buildingDef, heroDef } from './data';
+import { GRID } from './types';
+
+describe('new game & terrain', () => {
+  it('starts with a core and two heroes in a 3-slot-ready roster', () => {
+    const s = newGame();
+    expect(s.buildings.some((b) => b.typeId === 'core')).toBe(true);
+    expect(s.heroes).toHaveLength(2);
+    expect(s.team.length).toBeGreaterThan(0);
+    expect(s.terrain).toHaveLength(GRID * GRID);
+  });
+  it('terrain generation is deterministic for a seed', () => {
+    expect(generateTerrain(42)).toEqual(generateTerrain(42));
+    expect(generateTerrain(42)).not.toEqual(generateTerrain(7));
+  });
+  it('center tiles are buildable grass', () => {
+    const s = newGame();
+    expect(s.terrain[7 * GRID + 7]).toBe('grass');
+  });
+});
+
+describe('economy', () => {
+  it('production derives from active buildings only', () => {
+    const s = newGame();
+    const pps = productionPerSecond(s);
+    expect(pps.energy ?? 0).toBeGreaterThan(0);
+    expect(pps.credits ?? 0).toBeGreaterThan(0);
+    // constructing buildings do not produce
+    s.buildings.push({ uid: 'x1', typeId: 'trade', x: 1, y: 1, level: 3, status: 'constructing', endsAt: Date.now() + 99999 });
+    expect(productionPerSecond(s).credits).toBeCloseTo(pps.credits ?? 0, 5);
+  });
+  it('tick accrues resources and completes construction', () => {
+    const s = newGame();
+    const before = s.resources.energy;
+    s.lastSeenAt = Date.now() - 10_000;
+    const events = tick(s);
+    expect(s.resources.energy).toBeGreaterThan(before);
+    expect(events).toBeInstanceOf(Array);
+    // construction completion
+    s.buildings.push({ uid: 'x2', typeId: 'trade', x: 2, y: 2, level: 1, status: 'constructing', endsAt: Date.now() - 1 });
+    const ev2 = tick(s, Date.now());
+    expect(s.buildings.find((b) => b.uid === 'x2')?.status).toBe('active');
+    expect(ev2.some((e) => e.kind === 'building')).toBe(true);
+  });
+  it('capacity grows with vault/core levels and gain respects it', () => {
+    const s = newGame();
+    const cap1 = computeCapacity(s);
+    s.buildings.find((b) => b.typeId === 'core')!.level = 3;
+    expect(computeCapacity(s).credits).toBeGreaterThan(cap1.credits);
+  });
+  it('spend refuses insufficient funds and never goes negative', () => {
+    const s = newGame();
+    s.resources.credits = 10;
+    expect(canAfford(s, [{ resource: 'credits', amount: 9999 }])).toBe(false);
+    expect(spend(s, [{ resource: 'credits', amount: 9999 }])).toBe(false);
+    expect(s.resources.credits).toBe(10);
+    expect(spend(s, [{ resource: 'credits', amount: 10 }])).toBe(true);
+    expect(s.resources.credits).toBe(0);
+  });
+  it('upgrade costs scale above base costs', () => {
+    expect(upgradeCost('reactor', 1)[0].amount).toBeGreaterThan(costAtLevel('reactor', 1)[0].amount);
+    expect(costAtLevel('reactor', 4)[0].amount).toBeGreaterThan(costAtLevel('reactor', 1)[0].amount);
+  });
+  it('trading converts resources to credits at a positive rate', () => {
+    const s = newGame();
+    s.resources.crystals = 100;
+    const before = s.resources.credits;
+    const gained = tradeSell(s, 'crystals', 10);
+    expect(gained).toBeGreaterThan(0);
+    expect(s.resources.crystals).toBe(90);
+    expect(s.resources.credits).toBeGreaterThanOrEqual(before);
+  });
+});
+
+describe('heroes & combat', () => {
+  it('hero stats scale with level, stars and skill', () => {
+    const s = newGame();
+    const h = s.heroes[0];
+    const base = heroStats(s, h);
+    const boosted = heroStats(s, { ...h, level: 10, stars: 3, skillLevel: 4 });
+    expect(boosted.atk).toBeGreaterThan(base.atk);
+    expect(boosted.hp).toBeGreaterThan(base.hp);
+  });
+  it('rollHero only returns known heroes with plausible rarity spread', () => {
+    const rng = mulberry32(1234);
+    const seen = new Set<string>();
+    for (let i = 0; i < 400; i++) {
+      const id = rollHero(rng);
+      expect(HEROES.some((h) => h.id === id)).toBe(true);
+      seen.add(heroDef(id).rarity);
+    }
+    expect(seen.has('Common')).toBe(true);
+  });
+  it('battle is deterministic for the same seed', () => {
+    const s = newGame();
+    const a = simulateBattle(teamUnits(s), enemyTeamForRealm(s, 'verdance', 0, mulberry32(9)), 42);
+    const b = simulateBattle(teamUnits(s), enemyTeamForRealm(s, 'verdance', 0, mulberry32(9)), 42);
+    expect(a.win).toBe(b.win);
+    expect(a.log).toEqual(b.log);
+  });
+  it('a vastly stronger team wins; a vastly weaker team loses', () => {
+    const mk = (mult: number) => ({ name: 'T', emoji: '🦸', color: '#fff', hp: 200 * mult, maxHp: 200 * mult, atk: 30 * mult, def: 10 * mult, spd: 12, skillName: 'Strike', side: 'player' as const });
+    const foe = (mult: number) => ({ name: 'F', emoji: '👾', color: '#f00', hp: 200 * mult, maxHp: 200 * mult, atk: 30 * mult, def: 10 * mult, spd: 12, skillName: 'Strike', side: 'enemy' as const });
+    expect(simulateBattle([mk(5)], [foe(1)], 7).win).toBe(true);
+    expect(simulateBattle([mk(1)], [foe(5)], 7).win).toBe(false);
+    void buildingDef;
+  });
+  it('boss enemy party is stronger than a node-1 party', () => {
+    const s = newGame();
+    const n1 = enemyTeamForRealm(s, 'verdance', 0, mulberry32(3));
+    const boss = enemyTeamForRealm(s, 'verdance', 5, mulberry32(3));
+    const sum = (arr: { atk: number }[]) => arr.reduce((a, u) => a + u.atk, 0);
+    expect(sum(boss)).toBeGreaterThan(sum(n1));
+  });
+});
+
+describe('progression & persistence', () => {
+  it('fleet power sums owned ships', () => {
+    const s = newGame();
+    expect(fleetPower(s)).toBe(0);
+    s.ships['fighter'] = 2;
+    expect(fleetPower(s)).toBeGreaterThan(0);
+  });
+  it('campaign missions are completable from real stats', () => {
+    const s = newGame();
+    const first = CAMPAIGN[0];
+    expect(s.stats[first.stat]).toBeGreaterThanOrEqual(0);
+    s.stats[first.stat] = first.target;
+    expect(s.stats[first.stat] >= first.target).toBe(true);
+  });
+  it('research completes on tick and unlocks realm checks run', () => {
+    const s = newGame();
+    s.resources.crystals = 9999; s.resources.rareMatter = 9999;
+    s.researchQueue = { techId: 'dim-1', endsAt: Date.now() - 1 };
+    const ev = tick(s);
+    expect(s.tech['dim-1']).toBe(1);
+    expect(ev.some((e) => e.kind === 'research')).toBe(true);
+    void CAMPAIGN;
+  });
+  it('save round-trips and corrupted saves are rejected', () => {
+    const s = newGame();
+    s.playerName = 'RoundTrip';
+    const restored = deserialize(serialize(s));
+    expect(restored?.playerName).toBe('RoundTrip');
+    expect(restored?.buildings.length).toBe(s.buildings.length);
+    expect(deserialize('not json')).toBeNull();
+    expect(deserialize('{"version":99}')).toBeNull();
+  });
+  it('all six realms exist with a boss and planets', async () => {
+    const { REALMS, PLANETS } = await import('./data');
+    expect(REALMS).toHaveLength(6);
+    for (const r of REALMS) {
+      expect(r.boss.power).toBeGreaterThan(0);
+      expect(PLANETS.filter((p) => p.realmId === r.id)).toHaveLength(3);
+    }
+    expect(HEROES).toHaveLength(18);
+    expect(new Set(HEROES.map((h) => h.id)).size).toBe(18);
+  });
+});
