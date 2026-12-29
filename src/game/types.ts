@@ -94,6 +94,30 @@ export interface OwnedHero {
   questsDone?: number;
 }
 export interface HeroNemesisTrack { name: string; emoji: string; battles: number; wins: number; losses: number; intensity: number; defeated: boolean; }
+// ---- Supreme combat kits (v25): every character's full 10-slot kit ----
+export type SecondaryKind = 'execute' | 'mark' | 'shred' | 'leech' | 'double-strike' | 'barrage' | 'shield-ally' | 'weaken' | 'siphon-energy' | 'guaranteed-crit';
+export type Special2Kind = 'aoe' | 'heal-all' | 'shield-all' | 'debuff-all' | 'poison' | 'single-nuke' | 'strip-shield';
+export type Special3Kind = 'burst' | 'rain' | 'drain' | 'guardian' | 'haste-energy' | 'execute-burst' | 'repair';
+export type UltimateKind = 'nova-all' | 'apex-single' | 'storm-hits' | 'heal-nova' | 'doom-dot' | 'barrage-guard';
+export type DefensiveKind = 'barrier' | 'second-wind' | 'phase' | 'counter' | 'aegis' | 'venom-ward';
+export type SignatureKind = 'opener-nuke' | 'ambush' | 'ward-opener' | 'mark-opener';
+export type MechanicKind = 'momentum' | 'executioner' | 'bulwark-regen' | 'glass-cannon' | 'swift' | 'leech-kill' | 'thorns' | 'vampire' | 'aegis-aura' | 'combo-master' | 'berserker' | 'sniper' | 'ignite' | 'shadowbane' | 'def-strip' | 'death-phase' | 'overcharge';
+export type Special1Kind = 'heavy' | 'pierce' | 'drain' | 'mend' | 'mend-all' | 'mend-cleanse' | 'cleave' | 'execute' | 'scaling' | 'reckless' | 'rally' | 'rally-strike' | 'mark' | 'shield-self' | 'shield-all' | 'haste-ally' | 'revive' | 'decimate-heal' | 'repair' | 'aoe';
+export interface KitForm { name: string; emoji: string; trigger: 'start' | 'lowhp'; atkPct: number; hpPct: number; defPct: number; spdPct: number; }
+export interface KitDef {
+  heroId: string;
+  basicName: string;
+  secondary: { name: string; kind: SecondaryKind };
+  special1Kind: Special1Kind;
+  special2: { name: string; kind: Special2Kind };
+  special3: { name: string; kind: Special3Kind };
+  defensive: { name: string; kind: DefensiveKind };
+  signature: { name: string; kind: SignatureKind };
+  mechanic: MechanicKind;
+  ultimate?: { name?: string; kind: UltimateKind };
+  passiveKind?: string;
+  forms: KitForm[];
+}
 export interface AcademyActivity { id: string; name: string; icon: string; cost: Cost[]; cooldownSec: number; masteryXp: number; heroXp: number; bondTeamXp?: number; needsMentor?: boolean; desc: string; }
 export interface CouncilRoleDef { id: string; name: string; icon: string; desc: string; bonusText: string; }
 export interface OwnedItem { uid: string; itemDefId: string; level: number; equippedTo: string | null; }
@@ -215,6 +239,15 @@ export interface CombatUnit {
   heroUid?: string;
   comboWith?: string; // heroUid of combo partner (Infinite Multiverse M3)
   comboName?: string;
+  // Supreme combat kit runtime state (v25) — absent on kit-less units (legacy behavior)
+  kit?: KitDef;
+  kitS2?: boolean; kitS3?: boolean; kitUlt?: boolean; ultEmpowered?: boolean;
+  energy?: number; shield?: number;
+  vulnRounds?: number; weakRounds?: number; dotAmt?: number; dotRounds?: number;
+  dodgeBuff?: number; counterFlag?: number; buffRounds?: number; buffPct?: number;
+  usedSignature?: boolean; usedDefensive?: boolean; usedUlt?: boolean; usedRevive?: boolean;
+  formActive?: boolean; formName?: string; deathCheated?: boolean; mechStacks?: number; atkCount?: number;
+  dna?: string[];
 }
 
 export interface BattleLogLine { round: number; text: string; }

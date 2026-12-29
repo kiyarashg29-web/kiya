@@ -275,7 +275,8 @@ export default function App() {
     d.stats.battlesFought += 1;
     if (result.win) {
       d.stats.battlesWon += 1;
-      const scaledLoot = winRewards.map((c) => ({ ...c, amount: Math.round(c.amount * (1 + 0.08 * councilBonusScale(d, 'strategist'))) }));
+      const drexBonus = d.heroes.some((x) => x.heroId === 'drex' && d.team.includes(x.uid)) ? 1.15 : 1;
+      const scaledLoot = winRewards.map((c) => ({ ...c, amount: Math.round(c.amount * (1 + 0.08 * councilBonusScale(d, 'strategist')) * drexBonus) }));
       applyRewards(d, scaledLoot);
       (result.playerSurvivors.length ? d.team : d.team).forEach((uid) => {
         const h = d.heroes.find((x) => x.uid === uid);
@@ -409,7 +410,8 @@ export default function App() {
     trainHero: (uid) => {
       const h = state.heroes.find((x) => x.uid === uid);
       if (!h) return;
-      const cost: Cost[] = [{ resource: 'credits', amount: 120 + h.level * 45 }];
+      const tovaDisc = h.heroId === 'tova' ? 0.8 : 1;
+      const cost: Cost[] = [{ resource: 'credits', amount: Math.round((120 + h.level * 45) * tovaDisc) }];
       const r = mutate((d) => {
         if (!spend(d, cost)) return false;
         const hh = d.heroes.find((x) => x.uid === uid)!;
@@ -1354,6 +1356,7 @@ function BattleModal({ data, onClose }: { data: BattleModalData; onClose: () => 
     const v = side === 'p' ? snap.p[i] : snap.e[i];
     return typeof v === 'number' ? v : max;
   };
+  useEffect(() => { if (currentLine.includes('ULTIMATE')) sfx.ultimate(); }, [revealed]);
   useEffect(() => {
     if (done) { if (data.result.win) sfx.victory(); return; }
     if (!playing) return;

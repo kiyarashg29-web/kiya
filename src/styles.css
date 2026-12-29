@@ -1027,3 +1027,6 @@ input[type="range"] { width: 100%; accent-color: #22d3ee; padding: 4px 0; }
 .ring-chip small { color: #9fb4d8; }
 .counter-good { color: #4ade80; font-weight: 700; }
 .counter-bad { color: #f87171; font-weight: 700; }
+
+/* ---- Supreme combat kits (v25) ---- */
+.kit-box { display: grid; gap: 3px; background: rgba(8,15,36,.55); border: 1px solid rgba(251,191,36,.28); border-radius: 10px; padding: 10px 12px; margin: 4px 0; }

@@ -1,11 +1,11 @@
 import { useState } from 'react';
 import {
   ACHIEVEMENTS, ALL_HEROES, ARTIFACTS, BUILDINGS, CAMPAIGN, DAILY_POOL, DYNAMIC_EVENTS, HEROES, LEGEND_CAMPAIGN, LEGEND_HEROES, MEGASTRUCTURE, PLANETS, REALMS, RESOURCE_META,
-  ACADEMY, COMMANDERS, COMMANDER_RECRUIT_COST, COUNCIL_ROLES, FUSIONS, SAGA_CHAPTERS, VARIANTS, SHIPS, SIMULATED_RIVALS, TECHS, artifactDef, equipmentById, sagaBossDef, buildingDef, heroDef, planetDef, realmDef, shipDef, talentsForClass, techDef,
+  ACADEMY, COMMANDERS, COMMANDER_RECRUIT_COST, COUNCIL_ROLES, FUSIONS, SAGA_CHAPTERS, VARIANTS, SHIPS, SIMULATED_RIVALS, TECHS, artifactDef, equipmentById, kitOf, sagaBossDef, buildingDef, heroDef, planetDef, realmDef, shipDef, talentsForClass, techDef, ultimateNameOf,
 } from '../game/data';
 import {
   LEGEND_SUMMON_COST, SUMMON_COST, SUMMON10_COST, advise, bondSummary, canAfford, civicPulse, districtsOf, FORMATIONS, FORGE_COST, galacticNews, isDiscovered, shipUpgradeCost, npcCivilizations, realmStanding, defensePower, empirePower, evolutionCost, explorationMultiplier,
-  alliedSupportPower, commanderLevelOf, sagaObjectiveStatus, fusionStatus, heroRankOf, isFavorite, nextLevelPreview, dnaOf, personalityOf, variantStatus, masteryRankOf, masteryTitle, MASTERY_THRESHOLDS, awakeningOptionsFor, awakeningStatus, equipmentUpgradeCost, talentRespecCost, FORGE_TIERS, bondRelation, bestBondsFor, heroNemesisFor, legacyScore, councilFit, questChapterFor, hallOfFame, CLASS_RING, classAdvantage, DEV_TIERS, DEV_UPGRADE_COSTS, PLANET_SURVEY_COST, devTierName, planetDefenseCost, planetDevOf, fleetPower, fleetUpkeepPerSecond, groupPower, CONQUEST_TIERS, conquestStatus, heroPower, heroStats, maintainFleetCost, planetExploreRewards, productionPerSecond, synergyBonus, xpForLevel,
+  alliedSupportPower, commanderLevelOf, sagaObjectiveStatus, fusionStatus, heroRankOf, isFavorite, nextLevelPreview, dnaOf, personalityOf, variantStatus, masteryRankOf, masteryTitle, MASTERY_THRESHOLDS, awakeningOptionsFor, awakeningStatus, equipmentUpgradeCost, talentRespecCost, FORGE_TIERS, bondRelation, bestBondsFor, heroNemesisFor, legacyScore, councilFit, questChapterFor, hallOfFame, CLASS_RING, classAdvantage, kitUnlocksFor, DEV_TIERS, DEV_UPGRADE_COSTS, PLANET_SURVEY_COST, devTierName, planetDefenseCost, planetDevOf, fleetPower, fleetUpkeepPerSecond, groupPower, CONQUEST_TIERS, conquestStatus, heroPower, heroStats, maintainFleetCost, planetExploreRewards, productionPerSecond, synergyBonus, xpForLevel,
 } from '../game/engine';
 import { sfx } from '../game/audio';
 import HeroPortrait from './HeroPortrait';
@@ -356,6 +356,41 @@ export function HeroesView({ s, act }: { s: GameState; act: GameActions }) {
                 <span className="talent-row"><i>🤺 Mirror duels <small className="muted">(1v1 vs a scaling copy of {d.name}; wins make the Mirror stronger)</small></i>
                   <button className="btn btn-small" onClick={() => act.duel(sel.uid)}>⚔️ Duel ({sel.duelWins ?? 0}W)</button></span>
               </div>
+              {(() => {
+                const kit = kitOf(d.id);
+                if (!kit) return null;
+                const unl = kitUnlocksFor(sel);
+                const SEC: Record<string, string> = { execute: 'bonus strike vs enemies under 30% HP', mark: 'marks target (+20% damage taken)', shred: 'shreds defenses (vulnerability)', leech: 'damage that heals the user', 'double-strike': 'two hits on alternating rounds', barrage: 'splashes a second enemy', 'shield-ally': 'shields the weakest ally', weaken: 'weakens enemy attacks', 'siphon-energy': 'steals energy for the Ultimate', 'guaranteed-crit': 'auto-critical strike' };
+                const S2D: Record<string, string> = { aoe: 'hits every enemy', 'heal-all': 'heals the whole team', 'shield-all': 'shields the whole team', 'debuff-all': 'vulnerability + weakness on all enemies', poison: 'lingering damage over time', 'single-nuke': 'huge hit on the strongest enemy', 'strip-shield': 'removes shields, then strikes' };
+                const S3D: Record<string, string> = { burst: 'heavy burst + vulnerability', rain: 'hits every enemy, hard', drain: 'heavy hit that heals the user', guardian: 'huge self-guard + mend', 'haste-energy': 'team +30 energy, +2 SPD', 'execute-burst': 'massive vs wounded targets', repair: 'full self-repair' };
+                const ULTD: Record<string, string> = { 'nova-all': 'cataclysm over the whole enemy team', 'apex-single': 'annihilating strike on the strongest foe', 'storm-hits': 'five hammering strikes at random enemies', 'heal-nova': 'restores the team and breaks the enemy line', 'doom-dot': 'lingering doom over every enemy', 'barrage-guard': 'barrage plus a personal guard' };
+                const DEFD: Record<string, string> = { barrier: 'barrier absorbs 30% max HP (under 40% HP)', 'second-wind': 'recover 35% HP (under 40% HP)', phase: 'phase-dodge the next attacks', counter: 'reflects the next hits', aegis: 'shields the whole team', 'venom-ward': 'weakens every enemy attack' };
+                const SIGD: Record<string, string> = { 'opener-nuke': 'devastating first strike', ambush: 'lethal first strike on the unwary', 'ward-opener': 'wards the team, then strikes', 'mark-opener': 'strike that marks the target' };
+                const MECHD: Record<string, string> = { momentum: '+2% ATK per round survived (max +30%)', executioner: '+25% damage vs enemies under 30% HP', 'bulwark-regen': 'regenerates a shield every round', 'glass-cannon': '+20% ATK, −15% HP', swift: '+1 SPD every round', 'leech-kill': 'heals 10% max HP on a killing blow', thorns: 'reflects 15% of damage taken', vampire: 'lifesteal 10% on kit strikes', 'aegis-aura': 'team shield at battle start', 'combo-master': 'energy gains doubled', berserker: '+30% ATK under half HP', sniper: '+15% damage vs untouched enemies', ignite: 'every 3rd attack ignites (damage over time)', shadowbane: '+20% vs Shadow DNA and Cosmic Entities', 'def-strip': 'skills permanently shred enemy DEF', 'death-phase': 'chance to phase out of a killing blow', overcharge: 'energy gains +50%' };
+                const ringI = (CLASS_RING as readonly string[]).indexOf(d.heroClass);
+                const beats = ringI >= 0 ? CLASS_RING[(ringI + 1) % CLASS_RING.length] : null;
+                const losesTo = ringI >= 0 ? CLASS_RING[(ringI + CLASS_RING.length - 1) % CLASS_RING.length] : null;
+                const row = (icon: string, label: string, name: string, desc: string, locked?: string) => (
+                  <span key={label} className="talent-row"><i>{icon} <b>{label}</b> — {locked ? '🔒' : name} <small className="muted">{locked ?? desc}</small></i></span>
+                );
+                return (
+                  <div className="kit-box">
+                    <b>⚔️ Combat Kit — {d.name}</b>
+                    {row('🥊', 'Basic Attack', kit.basicName, 'the reliable strike every round')}
+                    {row('🎯', 'Secondary', kit.secondary.name, SEC[kit.secondary.kind] ?? kit.secondary.kind)}
+                    {row('✨', 'Special 1 (Signature)', d.skillName, d.skillText ?? '', undefined)}
+                    {row('🌊', 'Special 2', kit.special2.name, S2D[kit.special2.kind] ?? kit.special2.kind, unl.s2 ? undefined : `unlocks at Skill Lv2 (now ${sel.skillLevel})`)}
+                    {row('🔮', 'Special 3 (40 energy)', kit.special3.name, S3D[kit.special3.kind] ?? kit.special3.kind, unl.s3 ? undefined : `unlocks at Mastery rank 3 (now ${masteryRankOf(sel)})`)}
+                    {row('🛡️', 'Defensive', kit.defensive.name, DEFD[kit.defensive.kind] ?? kit.defensive.kind)}
+                    {row('🌟', 'Passive', d.passiveName ?? kit.passiveKind ?? 'Instinct', d.passiveText ?? 'unique battlefield instinct', undefined)}
+                    {row('💥', 'Ultimate (100 energy)', ultimateNameOf(d), ULTD[kit.ultimate?.kind ?? 'nova-all'] ?? '', unl.ult ? undefined : `unlocks at Mastery rank 2 or by Awakening (now rank ${masteryRankOf(sel)})`)}
+                    {row('⚡', 'Signature Opener', kit.signature.name, SIGD[kit.signature.kind] ?? kit.signature.kind)}
+                    {row('🧬', 'Unique Mechanic', kit.mechanic, MECHD[kit.mechanic] ?? kit.mechanic)}
+                    {kit.forms.length > 0 && kit.forms.map((f) => row(f.emoji, 'Form', f.name, `${f.trigger === 'start' ? 'active from battle start' : 'triggers under 45% HP'} · ATK ${f.atkPct >= 0 ? '+' : ''}${f.atkPct}% HP ${f.hpPct >= 0 ? '+' : ''}${f.hpPct}% DEF ${f.defPct >= 0 ? '+' : ''}${f.defPct}% SPD ${f.spdPct >= 0 ? '+' : ''}${f.spdPct}% · empowered Ultimate while active`))}
+                    <small className="muted">Strengths: {beats ? `+15% damage vs ${beats}` : 'neutral in the counter ring'} · {dnaOf(d)[0]} DNA resonance{losesTo ? ` · Weakness: takes +15% from ${losesTo}` : ' · Weakness: none in the ring (outside it)'} · Power {heroPower(s, sel)} · Skill Lv{sel.skillLevel}/5 · Mastery {masteryTitle(sel)} ({sel.masteryXp ?? 0} XP){sel.awakened ? ' · Awakened — Ultimate empowered ×1.25' : ''}</small>
+                  </div>
+                );
+              })()}
               {d.universe && (
                 <div className="legend-lore">
                   <div className="ability-block"><b>🌌 Universe</b><span>{d.universe} · Synergy tag: {d.synergyTag}</span></div>

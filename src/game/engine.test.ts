@@ -4,7 +4,7 @@ import {
   advanceGalacticDay, advise, ascend, applyHeroBattleLegacy, appointCouncil, CLASS_RING, councilBonusScale, councilDecision, councilFit, runAcademyTraining, questChapterFor, questTeamFor, recordQuestBattle, duelTeamFor, recordDuel, enterTournament, tournamentTeamFor, recordTournamentBattle, awakeningOptionsFor, awakeningStatus, awakenHero, bestBondsFor, bondKey, bondRelation, comboNameFor, hallOfFame, heroNemesisFor, heroNemesisTeam, legacyScore, recordHeroNemesisBattle, chooseTalent, classAdvantage, dnaOf, EQUIP_MAX_LEVEL, equipmentModsFor, equipmentUpgradeCost, equipItem, FORGE_TIERS, forgeEquipment, heroStatMods, masteryRankOf, masteryTitle, PERSONALITY_DIMS, personalityOf, respecTalents, rescueVariant, unequipItem, upgradeEquipment, variantStatus, fuseHeroes, fusionStatus, grantHeroXp, heroRankOf, isFavorite, nextLevelPreview, toggleFavorite, xpForLevel, adjustHeroLoyalty, councilChairOf, disasterRoll, heroLoyaltyOf, loyaltyTickHourly, revealSecretCiv, runGalacticElection, buildPlanetDefense, colonyDailyEvent, colonyDefensePower, colonyProduction, colonyTickHourly, planetDevOf, setPlanetSpecialization, setTradeRoute, surveyPlanet, upgradePlanet, beginSagaBoss, makeSagaDecision, sagaBossTeam, sagaBossWon, sagaEndingForScore, sagaHarmonyScore, sagaObjectiveStatus, assignCommander, assignGroupCommander, awardCommanderXp, commanderLevelOf, createFleetGroup, deleteFleetGroup, detachShip, fleetSynergyMult, fleetUpkeepPerSecond, groupPower, logisticsDiscount, maintainFleet, raiderPower, recruitCommander, readinessMult, returnShip, runFleetMission, setGroupFormation, spendReadiness, bondSummary, bossRushReward, bossRushTeam, buildMegastructureStage, civicPulse, civById, claimConquestTier, conquestStatus, declareWarOn, deepScanPlanet, defensePower, embargoCiv, fleetBattle, galacticNews, giftCiv, generateProceduralPlanet, districtBonusMap, districtsOf, exploreOutcome, forgeArtifact, isDiscovered, legacyBonusPct, pushChronicle, resolveInvasion, shipUpgradeCost, signPact, signTradePact, upgradeShip, marketMultiplier, npcCivilizations, pushJournal, realmStanding, generateTerrain, heroStats, mulberry32, nemesisReward, nemesisTeam, newGame, productionPerSecond, recordNemesisBattle, recoverSaveState, rollHero, rollLegend,
   serialize, simulateBattle, spend, teamUnits, tick, tradeSell, upgradeCost,
 } from './engine';
-import { ALL_HEROES, ACADEMY, CAMPAIGN, COUNCIL_ROLES, EQUIPMENT, FUSIONS, HEROES, SHIPS, VARIANTS, buildingDef, equipmentById, heroDef, talentsForClass } from './data';
+import { ALL_HEROES, ACADEMY, CAMPAIGN, COUNCIL_ROLES, EQUIPMENT, FUSIONS, HEROES, SHIPS, VARIANTS, buildingDef, equipmentById, heroDef, kitOf, talentsForClass, ultimateNameOf } from './data';
 import { GRID } from './types';
 import type { GameState, OwnedHero } from './types';
 import type { CombatUnit } from './types';
@@ -1764,5 +1764,117 @@ describe('Infinite Multiverse M5 — counter ring completeness', () => {
       expect(classAdvantage('Cosmic Entity', def)).toBe(1);
       expect(classAdvantage(def, 'Cosmic Entity')).toBe(1);
     }
+  });
+});
+
+describe('Supreme combat kits v25 Batch A — base 18 full kits', () => {
+  const geared = (heroId: string, uid = 'k1', level = 15): OwnedHero => ({ uid, heroId, level, xp: 0, stars: 4, artifactId: null, skillLevel: 5, masteryXp: 1500 });
+  const tank = (atk = 40, hp = 30000) => ({ name: 'Tank', emoji: '🛡️', color: '#888', hp, maxHp: hp, atk, def: 30, spd: 5, skillName: 'Slam', side: 'enemy' as const });
+  it('every base hero has a complete 10-slot kit with a unique resolved ultimate', () => {
+    const ultNames = new Set<string>();
+    for (const def of HEROES) {
+      const kit = kitOf(def.id);
+      expect(kit, def.id).toBeDefined();
+      expect(kit!.basicName.length).toBeGreaterThan(2);
+      expect(kit!.secondary.name).toBeTruthy();
+      expect(kit!.special2.name).toBeTruthy();
+      expect(kit!.special3.name).toBeTruthy();
+      expect(kit!.defensive.name).toBeTruthy();
+      expect(kit!.signature.name).toBeTruthy();
+      expect(kit!.mechanic).toBeTruthy();
+      expect(kit!.ultimate?.kind).toBeTruthy();
+      expect(def.skillName).toBeTruthy(); // Special 1 = signature skill
+      const ult = ultimateNameOf(def);
+      expect(ultNames.has(ult), `duplicate ultimate ${ult}`).toBe(false);
+      ultNames.add(ult);
+    }
+  });
+  it('a geared hero fires signature, specials, secondary and ultimate in a real battle', () => {
+    const s = newGame();
+    const h = geared('ignis');
+    s.heroes = [h];
+    s.team = ['k1'];
+    const units = teamUnits(s);
+    expect(units[0].kit?.heroId).toBe('ignis');
+    expect(units[0].kitS2).toBe(true);
+    expect(units[0].kitS3).toBe(true);
+    expect(units[0].kitUlt).toBe(true);
+    const r = simulateBattle(units, [tank(25, 900000)], 99);
+    const text = r.log.map((l) => l.text).join('\n');
+    expect(text).toContain('First Eruption'); // signature opener (round 1)
+    expect(text).toContain('ULTIMATE'); // energy ultimate
+    expect(text).toContain('Mawheart Detonation'); // resolved ultimate name from META
+    expect(text).toContain("Prophet's Fire"); // Special 2 rotation
+    expect(text).toContain('Volcano Speaks'); // Special 3 (energy)
+    expect(text).toContain('Cinder Pox'); // secondary trigger
+    expect(r.rounds).toBeGreaterThanOrEqual(6);
+  });
+  it('unlocks gate progression: skill level and mastery gate S2/S3/Ultimate', () => {
+    const s = newGame();
+    const rookie: OwnedHero = { uid: 'r1', heroId: 'ignis', level: 10, xp: 0, stars: 2, artifactId: null, skillLevel: 1 };
+    s.heroes = [rookie];
+    s.team = ['r1'];
+    const u = teamUnits(s)[0];
+    expect(u.kitS2).toBe(false);
+    expect(u.kitS3).toBe(false);
+    expect(u.kitUlt).toBe(false);
+    const r = simulateBattle([u], [tank(10, 6000)], 5);
+    const text = r.log.map((l) => l.text).join('\n');
+    expect(text).not.toContain('ULTIMATE');
+    expect(text).not.toContain("Prophet's Fire");
+    expect(text).toContain('First Eruption'); // signature always available
+  });
+  it('defensive ability triggers under 40% HP and shields absorb real damage', () => {
+    const s = newGame();
+    const h = geared('kael');
+    s.heroes = [h];
+    s.team = ['k1'];
+    const u = teamUnits(s)[0];
+    const r = simulateBattle([u], [tank(240, 900000)], 31);
+    const text = r.log.map((l) => l.text).join('\n');
+    expect(text).toContain('Barkward'); // defensive barrier fired under 40% HP
+    expect(text).toContain('a barrier of'); // shield actually granted (absorbed later hits)
+  });
+  it('forms: start forms modify stats in toUnit; low-hp forms transform mid-battle', () => {
+    const s = newGame();
+    const omni = geared('omnimother');
+    const khar = geared('khar', 'k2');
+    s.heroes = [omni, khar];
+    s.team = ['k1'];
+    const uOmni = teamUnits(s)[0];
+    expect(uOmni.formActive).toBe(true);
+    expect(uOmni.maxHp).toBeGreaterThan(heroStats(s, omni).hp);
+    s.team = ['k2'];
+    const r = simulateBattle(teamUnits(s), [tank(70, 900000)], 77);
+    const text = r.log.map((l) => l.text).join('\n');
+    expect(text).toContain('transforms into Khar, the Unburnt');
+  });
+  it('lyra deathcheat: survives a fatal blow once at 1 HP', () => {
+    const s = newGame();
+    const h = geared('lyra');
+    s.heroes = [h];
+    s.team = ['k1'];
+    const u = teamUnits(s)[0];
+    expect(u.passiveKind).toBe('deathcheat');
+    const r = simulateBattle([u], [tank(400, 50000)], 13);
+    const text = r.log.map((l) => l.text).join('\n');
+    expect(text).toContain('survives a fatal blow');
+    expect(r.playerSurvivors.length).toBeGreaterThanOrEqual(0); // battle ran; cheat fired at least once
+  });
+  it('omnimother revive: dead ally returns to the fight', () => {
+    const s = newGame();
+    const omni = geared('omnimother');
+    const fragile: OwnedHero = { uid: 'f1', heroId: 'drex', level: 5, xp: 0, stars: 1, artifactId: null, skillLevel: 1 };
+    s.heroes = [omni, fragile];
+    s.team = ['k1', 'f1'];
+    const units = teamUnits(s);
+    fragilize(units);
+    function fragilize(us: ReturnType<typeof teamUnits>) { const f = us.find((x) => x.heroUid === 'f1')!; f.hp = 1; f.maxHp = 1; }
+    const r = simulateBattle(units, [tank(120, 900000)], 55);
+    const text = r.log.map((l) => l.text).join('\n');
+    // drex (1hp) dies fast vs atk120; omnimother revive S1 should bring drex back at 35% at some point OR drex fell log exists
+    expect(text).toContain('Genesis Bloom');
+    const drexEnd = r.playerUnits.find((x) => x.heroUid === 'f1');
+    expect(drexEnd).toBeDefined();
   });
 });

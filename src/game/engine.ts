@@ -1,5 +1,5 @@
 import {
-  ACADEMY, ARTIFACTS, AWAKENING_BY_DNA, AWAKENINGS, BUILDINGS, COMMANDER_RECRUIT_COST, COMMANDERS, COUNCIL_ROLES, EQUIPMENT, EQUIPMENT_SETS, FUSIONS, HEROES, LEGEND_HEROES, PLANETS, QUEST_CHAPTER_TITLES, RARITY_WEIGHT, REALMS, SAGA_BOSSES, SAGA_CHAPTERS, SHIPS, TALENTS, TECHS, VARIANTS, awakeningById, equipmentById, talentById, talentsForClass,
+  ACADEMY, ARTIFACTS, AWAKENING_BY_DNA, AWAKENINGS, BUILDINGS, COMMANDER_RECRUIT_COST, COMMANDERS, COUNCIL_ROLES, EQUIPMENT, EQUIPMENT_SETS, FUSIONS, HEROES, kitOf, LEGEND_HEROES, PLANETS, QUEST_CHAPTER_TITLES, RARITY_WEIGHT, REALMS, SAGA_BOSSES, SAGA_CHAPTERS, SHIPS, TALENTS, TECHS, VARIANTS, awakeningById, equipmentById, talentById, talentsForClass, ultimateNameOf,
   artifactDef, buildingDef, commanderDef, heroDef, planetDef, realmDef, sagaBossDef, shipDef, techDef,
 } from './data';
 import type {
@@ -444,10 +444,43 @@ export function synergyBonus(s: GameState): { pairs: number; pct: number; tags: 
 
 /* ------------------------------- Combat ---------------------------------- */
 
+export function kitUnlocksFor(h: OwnedHero): { s2: boolean; s3: boolean; ult: boolean } {
+  return { s2: h.skillLevel >= 2, s3: masteryRankOf(h) >= 3, ult: masteryRankOf(h) >= 2 || !!h.awakened };
+}
 function toUnit(s: GameState, h: OwnedHero): CombatUnit {
   const def = heroDef(h.heroId);
-  const st = heroStats(s, h);
-  return { name: def.name, emoji: def.emoji, color: def.color, hp: st.hp, maxHp: st.hp, atk: st.atk, def: st.def, spd: st.spd, skillName: def.skillName, passiveKind: def.passiveKind, quip: def.quip, heroClass: def.heroClass, side: 'player', heroUid: h.uid };
+  const base = heroStats(s, h);
+  const kit = kitOf(h.heroId);
+  let st = { ...base };
+  let emoji = def.emoji;
+  let formName: string | undefined;
+  let formActive = false;
+  if (kit) {
+    const startForm = kit.forms.find((f) => f.trigger === 'start');
+    if (startForm) {
+      st = {
+        hp: Math.max(1, Math.round(st.hp * (1 + startForm.hpPct / 100))),
+        atk: Math.max(1, Math.round(st.atk * (1 + startForm.atkPct / 100))),
+        def: Math.max(1, Math.round(st.def * (1 + startForm.defPct / 100))),
+        spd: Math.max(1, Math.round(st.spd * (1 + startForm.spdPct / 100))),
+      };
+      emoji = startForm.emoji;
+      formName = startForm.name;
+      formActive = true;
+    }
+    if (kit.mechanic === 'glass-cannon') {
+      st = { ...st, atk: Math.round(st.atk * 1.2), hp: Math.max(1, Math.round(st.hp * 0.85)) };
+    }
+  }
+  const unlocks = kitUnlocksFor(h);
+  return {
+    name: def.name, emoji, color: def.color, hp: st.hp, maxHp: st.hp, atk: st.atk, def: st.def, spd: st.spd,
+    skillName: def.skillName, passiveKind: def.passiveKind ?? kit?.passiveKind, quip: def.quip, heroClass: def.heroClass,
+    side: 'player', heroUid: h.uid,
+    kit, kitS2: kit ? unlocks.s2 : undefined, kitS3: kit ? unlocks.s3 : undefined, kitUlt: kit ? unlocks.ult : undefined,
+    ultEmpowered: kit ? !!h.awakened : undefined, energy: kit ? 15 : undefined, shield: kit ? 0 : undefined,
+    formActive: kit ? formActive : undefined, formName, dna: dnaOf(def), mechStacks: kit ? 0 : undefined, atkCount: kit ? 0 : undefined,
+  };
 }
 
 export function teamUnits(s: GameState): CombatUnit[] {
@@ -542,11 +575,276 @@ export function simulateBattle(player: CombatUnit[], enemy: CombatUnit[], seed =
   let round = 0;
   const usedCombos = new Set<string>();
   const alive = (arr: CombatUnit[]) => arr.filter((u) => u.hp > 0);
+  // ---- Supreme combat kit helpers (v25): inert on kit-less units ----
+  const teamOf = (u: CombatUnit) => (u.side === 'player' ? P : E);
+  const foesOf = (u: CombatUnit) => alive(u.side === 'player' ? E : P);
+  const gainEnergy = (u: CombatUnit, amt: number) => {
+    if (!u.kit) return;
+    const m = u.kit.mechanic === 'combo-master' ? 2 : u.kit.mechanic === 'overcharge' ? 1.5 : 1;
+    u.energy = Math.min(100, Math.round((u.energy ?? 0) + amt * m));
+  };
+  const effAtk = (u: CombatUnit) => {
+    let a = u.atk;
+    if (u.passiveKind === 'rage' && u.hp < u.maxHp * 0.5) a *= 1.5;
+    if (u.kit?.mechanic === 'berserker' && u.hp < u.maxHp * 0.5) a *= 1.3;
+    if (u.kit?.mechanic === 'momentum') a *= 1 + Math.min(30, (u.mechStacks ?? 0) * 2) / 100;
+    if (u.weakRounds) a *= 0.75;
+    if (u.buffRounds && u.buffPct) a *= 1 + u.buffPct / 100;
+    return Math.max(1, Math.round(a));
+  };
+  const dealToTarget = (target: CombatUnit, rawDmg: number, source?: CombatUnit): number => {
+    let dmg = Math.max(0, Math.round(rawDmg));
+    if (dmg <= 0 || target.hp <= 0) return 0;
+    gainEnergy(target, 4);
+    if (target.kit?.mechanic === 'death-phase' && dmg >= target.hp + (target.shield ?? 0) && rng() < 0.35) {
+      pushLog(round, `🌑 ${target.emoji} ${target.name} phases out of a killing blow — unwritten, unharmed.`);
+      return 0;
+    }
+    const shielded = Math.min(target.shield ?? 0, dmg);
+    target.shield = (target.shield ?? 0) - shielded;
+    let rem = dmg - shielded;
+    let dealt = shielded;
+    if (rem >= target.hp && target.hp > 0 && target.passiveKind === 'deathcheat' && !target.deathCheated) {
+      target.deathCheated = true;
+      dealt += target.hp - 1;
+      target.hp = 1;
+      rem = 0;
+      pushLog(round, `🔮 ${target.emoji} ${target.name} survives a fatal blow at 1 HP — the prophecy is spent.`);
+    }
+    if (rem > 0) { target.hp -= rem; dealt += rem; }
+    if (source && source.hp > 0 && dealt > 0) {
+      if (target.kit?.mechanic === 'thorns') source.hp = Math.max(0, source.hp - Math.max(1, Math.round(dealt * 0.15)));
+      if (target.counterFlag && target.counterFlag > 0) {
+        target.counterFlag -= 1;
+        source.hp = Math.max(0, source.hp - Math.max(1, Math.round(dealt * 0.5)));
+      }
+    }
+    return dealt;
+  };
+  const maybeIgnite = (attacker: CombatUnit, target: CombatUnit) => {
+    if (attacker.kit?.mechanic !== 'ignite' || target.hp <= 0) return;
+    attacker.atkCount = (attacker.atkCount ?? 0) + 1;
+    if (attacker.atkCount % 3 === 0) {
+      target.dotAmt = Math.max(target.dotAmt ?? 0, Math.max(3, Math.round(effAtk(attacker) * 0.08)));
+      target.dotRounds = 3;
+      pushLog(round, `🔥 ${attacker.emoji} ${attacker.name}'s attack ignites ${target.name}!`);
+    }
+  };
+  const kitHit = (attacker: CombatUnit, target: CombatUnit, mult: number, opts?: { pierce?: boolean }): number => {
+    if (!target || target.hp <= 0) return 0;
+    const wasAlive = target.hp > 0;
+    const defMit = (opts?.pierce ? target.def * 0.25 : target.def * 0.5) * (attacker.passiveKind === 'pierce' ? 0.9 : 1);
+    const platingMult = target.passiveKind === 'plating' ? 0.75 : 1;
+    let m = mult;
+    if (attacker.kit?.mechanic === 'executioner' && target.hp < target.maxHp * 0.3) m *= 1.25;
+    if (attacker.kit?.mechanic === 'sniper' && target.hp >= target.maxHp) m *= 1.15;
+    if (attacker.kit?.mechanic === 'shadowbane' && ((target.dna ?? []).includes('Shadow') || target.heroClass === 'Cosmic Entity')) m *= 1.2;
+    const vuln = target.vulnRounds ? 1.2 : 1;
+    const raw = Math.max(1, Math.round((effAtk(attacker) * m - defMit) * (0.9 + rng() * 0.3) * platingMult * classAdvantage(attacker.heroClass, target.heroClass) * vuln));
+    const dealt = dealToTarget(target, raw, attacker);
+    gainEnergy(attacker, 3);
+    maybeIgnite(attacker, target);
+    if (attacker.kit?.mechanic === 'vampire' && dealt > 0) attacker.hp = Math.min(attacker.maxHp, attacker.hp + Math.round(dealt * 0.1));
+    if (attacker.kit?.mechanic === 'leech-kill' && dealt > 0 && target.hp <= 0) attacker.hp = Math.min(attacker.maxHp, attacker.hp + Math.round(attacker.maxHp * 0.1));
+    if (wasAlive && target.hp <= 0) pushLog(round, `💀 ${target.name} has fallen!`);
+    return dealt;
+  };
+  const healUnit = (u: CombatUnit, amt: number) => { if (u.hp > 0) u.hp = Math.min(u.maxHp, u.hp + Math.max(0, Math.round(amt))); };
+  const shieldUnit = (u: CombatUnit, amt: number) => { u.shield = Math.min(u.maxHp, (u.shield ?? 0) + Math.max(0, Math.round(amt))); };
+  const weakestFoe = (u: CombatUnit) => [...foesOf(u)].sort((a, b) => a.hp - b.hp)[0];
+  const strongestFoe = (u: CombatUnit) => [...foesOf(u)].sort((a, b) => b.hp - a.hp)[0] ?? weakestFoe(u);
+  const fireDefensive = (unit: CombatUnit) => {
+    const kit = unit.kit!;
+    const def = kit.defensive;
+    const allies = alive(teamOf(unit));
+    const foes = foesOf(unit);
+    const e = unit.emoji; const nm = unit.name;
+    switch (def.kind) {
+      case 'barrier': { const amt = Math.round(unit.maxHp * 0.3); shieldUnit(unit, amt); pushLog(round, `🛡️ ${e} ${nm} triggers ${def.name} — a barrier of ${amt} absorbs incoming hits.`); break; }
+      case 'second-wind': { const amt = Math.round(unit.maxHp * 0.35); healUnit(unit, amt); pushLog(round, `🛡️ ${e} ${nm} triggers ${def.name} — recovering ${amt} HP.`); break; }
+      case 'phase': unit.dodgeBuff = 3; pushLog(round, `🛡️ ${e} ${nm} triggers ${def.name} — untouchable for the next attacks.`); break;
+      case 'counter': unit.counterFlag = 2; pushLog(round, `🛡️ ${e} ${nm} triggers ${def.name} — the next hits are answered in kind.`); break;
+      case 'aegis': for (const a of allies) shieldUnit(a, a.maxHp * 0.12); pushLog(round, `🛡️ ${e} ${nm} triggers ${def.name} — the whole team is shielded.`); break;
+      case 'venom-ward': for (const f of foes) f.weakRounds = Math.max(f.weakRounds ?? 0, 2); pushLog(round, `🛡️ ${e} ${nm} triggers ${def.name} — enemies falter, attacks weakened.`); break;
+    }
+  };
+  const secondaryReady = (unit: CombatUnit, target: CombatUnit): boolean => {
+    const allies = alive(teamOf(unit));
+    const weakAlly = [...allies].sort((a, b) => a.hp / a.maxHp - b.hp / b.maxHp)[0];
+    switch (unit.kit!.secondary.kind) {
+      case 'execute': return target.hp < target.maxHp * 0.3;
+      case 'mark': return !target.vulnRounds;
+      case 'shred': return (target.vulnRounds ?? 0) < 3;
+      case 'leech': return unit.hp < unit.maxHp * 0.7;
+      case 'double-strike': return round % 2 === 1;
+      case 'barrage': return foesOf(unit).length >= 2;
+      case 'shield-ally': return !!weakAlly && weakAlly.hp < weakAlly.maxHp * 0.7;
+      case 'weaken': return !target.weakRounds;
+      case 'siphon-energy': return (unit.energy ?? 0) < 100;
+      case 'guaranteed-crit': return round % 2 === 0;
+      default: return false;
+    }
+  };
+  const fireSecondary = (unit: CombatUnit, target: CombatUnit) => {
+    const sec = unit.kit!.secondary;
+    const e = unit.emoji; const nm = unit.name;
+    const logDmg = (d: number, extra = '') => pushLog(round, `${e} ${nm} uses ${sec.name} on ${target.name} for ${d} damage!${extra}`);
+    switch (sec.kind) {
+      case 'execute': logDmg(kitHit(unit, target, 1.3)); break;
+      case 'mark': { const d = kitHit(unit, target, 1.0); target.vulnRounds = Math.max(target.vulnRounds ?? 0, 2); logDmg(d, ' Marked (+20% damage taken).'); break; }
+      case 'shred': { const d = kitHit(unit, target, 1.1); target.vulnRounds = Math.max(target.vulnRounds ?? 0, 3); logDmg(d, ' Defense shredded.'); break; }
+      case 'leech': { const d = kitHit(unit, target, 1.1); healUnit(unit, d * 0.5); logDmg(d, ` Draining ${Math.round(d * 0.5)} HP.`); break; }
+      case 'double-strike': { const d1 = kitHit(unit, target, 1.0); const d2 = target.hp > 0 ? kitHit(unit, target, 0.6) : 0; logDmg(d1 + d2, d2 ? ' Two strikes!' : ''); break; }
+      case 'barrage': { const d1 = kitHit(unit, target, 1.0); const second = [...foesOf(unit)].sort((a, b) => a.hp - b.hp)[0]; const d2 = second && second !== target ? kitHit(unit, second, 0.5) : 0; logDmg(d1 + d2, d2 ? ` Plus ${d2} to ${second.name}.` : ''); break; }
+      case 'shield-ally': { const allies = alive(teamOf(unit)); const wa = [...allies].sort((a, b) => a.hp / a.maxHp - b.hp / b.maxHp)[0]; if (wa) { shieldUnit(wa, wa.maxHp * 0.15); pushLog(round, `${e} ${nm} uses ${sec.name} — ${wa.name} gains a shield.`); } break; }
+      case 'weaken': { const d = kitHit(unit, target, 0.9); target.weakRounds = Math.max(target.weakRounds ?? 0, 2); logDmg(d, ' Attack weakened.'); break; }
+      case 'siphon-energy': { const d = kitHit(unit, target, 1.0); gainEnergy(unit, 12); logDmg(d, ' Siphoning energy.'); break; }
+      case 'guaranteed-crit': logDmg(kitHit(unit, target, 1.45), ' CRITICAL!'); break;
+    }
+  };
+  const fireSpecial1 = (unit: CombatUnit, target: CombatUnit) => {
+    const kit = unit.kit!;
+    const e = unit.emoji; const nm = unit.name;
+    const skill = unit.skillName;
+    const logHit = (d: number, extra = '') => pushLog(round, `${e} ${nm} unleashes ${skill} on ${target.name} for ${d} damage!${extra}`);
+    const alliesAlive = () => alive(teamOf(unit));
+    switch (kit.special1Kind) {
+      case 'heavy': logHit(kitHit(unit, target, 1.8)); break;
+      case 'pierce': logHit(kitHit(unit, target, 1.6, { pierce: true })); break;
+      case 'drain': { const d = kitHit(unit, target, 1.6); healUnit(unit, unit.maxHp * 0.1); logHit(d, ` Restoring ${Math.round(unit.maxHp * 0.1)} HP.`); break; }
+      case 'mend': { const wa = [...alliesAlive()].sort((a, b) => a.hp / a.maxHp - b.hp / b.maxHp)[0]; const amt = Math.round(effAtk(unit) * 1.6); if (wa) healUnit(wa, amt); pushLog(round, `${e} ${nm} unleashes ${skill} — heals ${wa?.name ?? 'the team'} for ${amt}.`); break; }
+      case 'mend-all': case 'mend-cleanse': {
+        const amt = Math.round(effAtk(unit) * (kit.special1Kind === 'mend-all' ? 1.1 : 1.3));
+        for (const a of alliesAlive()) { healUnit(a, amt); if (kit.special1Kind === 'mend-cleanse') { a.dotRounds = 0; a.dotAmt = 0; a.vulnRounds = 0; a.weakRounds = 0; } }
+        pushLog(round, `${e} ${nm} unleashes ${skill} — heals the whole team for ${amt}${kit.special1Kind === 'mend-cleanse' ? ' and cleanses lingering effects' : ''}.`); break; }
+      case 'cleave': { const d = kitHit(unit, target, 1.7); const second = [...foesOf(unit)].sort((a, b) => a.hp - b.hp)[0]; const d2 = second && second !== target ? kitHit(unit, second, 1.0) : 0; logHit(d + d2, d2 ? ` Cleaving ${second.name} for ${d2}.` : ''); break; }
+      case 'execute': { const mult = target.hp < target.maxHp * 0.5 ? 2.2 : 1.5; const d = kitHit(unit, target, mult); healUnit(unit, d * 0.1); logHit(d); break; }
+      case 'scaling': logHit(kitHit(unit, target, Math.min(3.5, 1.2 + round * 0.15))); break;
+      case 'reckless': { const d = kitHit(unit, target, 2.2); const burn = Math.round(unit.maxHp * 0.1); unit.hp = Math.max(1, unit.hp - burn); logHit(d, ` The recoil burns for ${burn}.`); break; }
+      case 'rally': for (const a of alliesAlive()) { a.buffRounds = 2; a.buffPct = 15; } pushLog(round, `${e} ${nm} unleashes ${skill} — the team surges (+15% ATK, 2 rounds).`); break;
+      case 'rally-strike': { const d = kitHit(unit, target, 1.4); for (const a of alliesAlive()) { a.buffRounds = 2; a.buffPct = 10; } logHit(d, ' The team is rallied (+10% ATK).'); break; }
+      case 'mark': { const d = kitHit(unit, target, 1.3); target.vulnRounds = Math.max(target.vulnRounds ?? 0, 3); logHit(d, ' Weakness revealed (+20% damage taken).'); break; }
+      case 'shield-self': { const d = kitHit(unit, target, 1.2); shieldUnit(unit, unit.maxHp * 0.2); logHit(d, ' Guard raised.'); break; }
+      case 'shield-all': { for (const a of alliesAlive()) shieldUnit(a, a.maxHp * 0.12); const d = kitHit(unit, target, 0.8); logHit(d, ' The team is shielded.'); break; }
+      case 'repair': { healUnit(unit, unit.maxHp * 0.3); shieldUnit(unit, unit.maxHp * 0.1); pushLog(round, `${e} ${nm} unleashes ${skill} — self-repair in progress.`); break; }
+      case 'haste-ally': {
+        const allies = alliesAlive();
+        const star = [...allies].sort((a, b) => effAtk(b) - effAtk(a))[0] ?? unit;
+        const foe = weakestFoe(unit);
+        const dAlly = foe ? kitHit(star, foe, 1.0) : 0;
+        const dSelf = kitHit(unit, target, 0.8);
+        pushLog(round, `${e} ${nm} unleashes ${skill} — drives ${star.name} to strike again for ${dAlly}, then hits for ${dSelf}.`); break; }
+      case 'revive': {
+        const amt = Math.round(effAtk(unit) * 0.9);
+        for (const a of alliesAlive()) healUnit(a, amt);
+        let extra = '';
+        if (!unit.usedRevive) {
+          const dead = teamOf(unit).find((x) => x.hp <= 0);
+          if (dead) { dead.hp = Math.round(dead.maxHp * 0.35); unit.usedRevive = true; extra = ` ${dead.name} is REVIVED at 35%!`; }
+        }
+        pushLog(round, `${e} ${nm} unleashes ${skill} — the team blooms (+${amt} HP).${extra}`); break; }
+      case 'decimate-heal': { const d = kitHit(unit, target, 2.0); const amt = Math.round(effAtk(unit) * 0.3); for (const a of alliesAlive()) healUnit(a, amt); logHit(d, ` Reality knit back: team +${amt} HP.`); break; }
+      case 'aoe': { let total = 0; for (const f of [...foesOf(unit)]) total += kitHit(unit, f, 1.1); pushLog(round, `${e} ${nm} unleashes ${skill} on the whole enemy team for ${total} damage!`); break; }
+      default: logHit(kitHit(unit, target, 1.8)); break;
+    }
+  };
+  const fireSpecial2 = (unit: CombatUnit, target: CombatUnit) => {
+    const s2 = unit.kit!.special2;
+    const e = unit.emoji; const nm = unit.name;
+    const allies = alive(teamOf(unit));
+    const foes = foesOf(unit);
+    const logLine = (txt: string) => pushLog(round, `${e} ${nm} unleashes ${s2.name} — ${txt}`);
+    switch (s2.kind) {
+      case 'aoe': { let total = 0; for (const f of [...foes]) total += kitHit(unit, f, 0.95); logLine(`hits the whole enemy team for ${total} damage.`); break; }
+      case 'heal-all': { const amt = Math.round(effAtk(unit) * 1.2); for (const a of allies) healUnit(a, amt); logLine(`heals the whole team for ${amt} each.`); break; }
+      case 'shield-all': for (const a of allies) shieldUnit(a, a.maxHp * 0.15); logLine('shields the whole team.'); break;
+      case 'debuff-all': { for (const f of foes) { f.vulnRounds = Math.max(f.vulnRounds ?? 0, 2); f.weakRounds = Math.max(f.weakRounds ?? 0, 2); } const d = kitHit(unit, target, 0.4); logLine(`weakens every enemy and strikes ${target.name} for ${d}.`); break; }
+      case 'poison': { const t = strongestFoe(unit); if (t) { const d = kitHit(unit, t, 1.0); if (t.hp > 0) { t.dotAmt = Math.max(t.dotAmt ?? 0, Math.round(effAtk(unit) * 0.35)); t.dotRounds = 3; } logLine(` Longer injustices: ${t.name} suffers for ${d} now, more later.`); } break; }
+      case 'single-nuke': { const t = strongestFoe(unit); if (t) logLine(`crushes ${t.name} for ${kitHit(unit, t, 1.9)} damage.`); break; }
+      case 'strip-shield': { target.shield = 0; target.vulnRounds = Math.max(target.vulnRounds ?? 0, 2); logLine(`strips ${target.name}'s guard and strikes for ${kitHit(unit, target, 1.2)}.`); break; }
+    }
+  };
+  const fireSpecial3 = (unit: CombatUnit, target: CombatUnit) => {
+    const s3 = unit.kit!.special3;
+    const e = unit.emoji; const nm = unit.name;
+    const allies = alive(teamOf(unit));
+    const foes = foesOf(unit);
+    const logLine = (txt: string) => pushLog(round, `${e} ${nm} unleashes ${s3.name} — ${txt}`);
+    switch (s3.kind) {
+      case 'burst': { const d = kitHit(unit, target, 2.0); target.vulnRounds = Math.max(target.vulnRounds ?? 0, 2); logLine(`bursts ${target.name} for ${d}.`); break; }
+      case 'rain': { let total = 0; for (const f of [...foes]) total += kitHit(unit, f, 1.05); logLine(`rains down on the enemy team for ${total}.`); break; }
+      case 'drain': { const d = kitHit(unit, target, 1.6); healUnit(unit, d * 0.4); logLine(`drains ${target.name} for ${d} and mends itself.`); break; }
+      case 'guardian': shieldUnit(unit, unit.maxHp * 0.35); healUnit(unit, unit.maxHp * 0.15); logLine('raises an immense guard.'); break;
+      case 'haste-energy': for (const a of allies) { gainEnergy(a, 30); a.spd += 2; } logLine('overcharges the whole team (+30 energy, +2 SPD).'); break;
+      case 'execute-burst': { const mult = target.hp < target.maxHp * 0.4 ? 2.6 : 1.5; logLine(`executes ${target.name} for ${kitHit(unit, target, mult)}.`); break; }
+      case 'repair': healUnit(unit, unit.maxHp * 0.35); shieldUnit(unit, unit.maxHp * 0.15); logLine('full self-repair.'); break;
+    }
+  };
+  const fireUltimate = (unit: CombatUnit) => {
+    const kit = unit.kit!;
+    const kind = kit.ultimate?.kind ?? 'nova-all';
+    const ultName = ultimateNameOf(heroDef(kit.heroId));
+    const emp = unit.ultEmpowered || unit.formActive ? 1.25 : 1;
+    const e = unit.emoji; const nm = unit.name;
+    const foes = foesOf(unit);
+    const allies = alive(teamOf(unit));
+    const logLine = (txt: string) => pushLog(round, `💥 ULTIMATE — ${e} ${nm} unleashes “${ultName}” — ${txt}`);
+    switch (kind) {
+      case 'nova-all': { let total = 0; for (const f of [...foes]) total += kitHit(unit, f, 1.5 * emp); logLine(`the whole enemy team takes ${total} damage!`); break; }
+      case 'apex-single': { const t = strongestFoe(unit); if (t) logLine(`${t.name} takes ${kitHit(unit, t, 3.0 * emp)} damage!`); break; }
+      case 'storm-hits': { let total = 0; for (let i = 0; i < 5; i++) { const live = foesOf(unit); if (!live.length) break; total += kitHit(unit, live[Math.floor(rng() * live.length)], 0.8 * emp); } logLine(`five strikes hammer the enemy line for ${total}.`); break; }
+      case 'heal-nova': { const amt = Math.round(effAtk(unit) * 1.2 * emp); for (const a of allies) healUnit(a, amt); let total = 0; for (const f of [...foes]) total += kitHit(unit, f, 0.7 * emp); logLine(`the team is restored (+${amt}) and the enemy line breaks for ${total}.`); break; }
+      case 'doom-dot': { let total = 0; for (const f of [...foes]) { total += kitHit(unit, f, 1.0 * emp); if (f.hp > 0) { f.dotAmt = Math.max(f.dotAmt ?? 0, Math.round(effAtk(unit) * 0.3 * emp)); f.dotRounds = 3; } } logLine(`doom settles over the enemy team (${total} now, more coming).`); break; }
+      case 'barrage-guard': { let total = 0; for (const f of [...foes]) total += kitHit(unit, f, 1.2 * emp); shieldUnit(unit, unit.maxHp * 0.25); logLine(`a barrage breaks the enemy line (${total}) as ${nm} digs in behind a guard.`); break; }
+    }
+  };
+  const kitAct = (unit: CombatUnit, target: CombatUnit, useSkillNow: boolean): boolean => {
+    const kit = unit.kit!;
+    const e = unit.emoji; const nm = unit.name;
+    if (!unit.usedSignature) {
+      unit.usedSignature = true;
+      const sig = kit.signature;
+      if (sig.kind === 'opener-nuke') pushLog(round, `⚡ ${e} ${nm} unleashes ${sig.name} on ${target.name} for ${kitHit(unit, target, 1.7)} damage!`);
+      else if (sig.kind === 'ambush') pushLog(round, `⚡ ${e} ${nm} unleashes ${sig.name} on ${target.name} for ${kitHit(unit, target, 2.0)} damage!`);
+      else if (sig.kind === 'ward-opener') { for (const a of alive(teamOf(unit))) shieldUnit(a, a.maxHp * 0.1); pushLog(round, `⚡ ${e} ${nm} unleashes ${sig.name} — the team is warded; ${target.name} takes ${kitHit(unit, target, 1.0)}.`); }
+      else { const d = kitHit(unit, target, 1.1); target.vulnRounds = Math.max(target.vulnRounds ?? 0, 3); pushLog(round, `⚡ ${e} ${nm} unleashes ${sig.name} on ${target.name} for ${d} — marked for ruin.`); }
+      return true;
+    }
+    if (unit.kitUlt && (unit.energy ?? 0) >= 100) { unit.energy = (unit.energy ?? 0) - 100; unit.usedUlt = true; fireUltimate(unit); return true; }
+    const enNow = unit.energy ?? 0;
+    // S3 must not starve the Ultimate: while the Ult is unlocked and unfired, S3 holds its energy.
+    if (unit.kitS3 && enNow >= 40 && (!unit.kitUlt || unit.usedUlt || enNow >= 95)) { unit.energy = enNow - 40; fireSpecial3(unit, target); return true; }
+    if (unit.kitS2 && round % 6 === 5) { fireSpecial2(unit, target); return true; }
+    if (useSkillNow) { fireSpecial1(unit, target); return true; }
+    if (secondaryReady(unit, target)) { fireSecondary(unit, target); return true; }
+    return false;
+  };
   while (alive(P).length && alive(E).length && round < 30) {
     round += 1;
     // aura-regen passives (e.g. Lotus): every living ally mends each round
     if (alive(P).some((u) => u.passiveKind === 'aura-regen')) {
       for (const u of alive(P)) u.hp = Math.min(u.maxHp, u.hp + Math.round(u.maxHp * 0.03));
+    }
+    // kit round-start: energy, lingering damage, mechanics, auras
+    for (const u of [...alive(P), ...alive(E)]) {
+      if (!u.kit) continue;
+      gainEnergy(u, 5);
+      if (u.dotRounds && u.dotRounds > 0 && u.hp > 0) {
+        const amt = u.dotAmt ?? 0;
+        u.hp -= amt;
+        u.dotRounds -= 1;
+        if (u.dotRounds <= 0) u.dotAmt = 0;
+        pushLog(round, `☠️ ${u.emoji} ${u.name} suffers ${amt} lingering damage.`);
+        if (u.hp <= 0) { pushLog(round, `💀 ${u.name} has fallen!`); continue; }
+      }
+      const mech = u.kit.mechanic;
+      if (mech === 'momentum') u.mechStacks = Math.min(15, (u.mechStacks ?? 0) + 1);
+      if (mech === 'bulwark-regen') shieldUnit(u, u.maxHp * 0.03);
+      if (mech === 'swift') u.spd += 1;
+      if (mech === 'aegis-aura' && round === 1) {
+        for (const a of alive(teamOf(u))) shieldUnit(a, a.maxHp * 0.08);
+        pushLog(round, `🔰 ${u.emoji} ${u.name}'s aura shields the team.`);
+      }
     }
     // M3 combo attacks: bonded pairs strike together once per battle
     for (const u of alive(P)) {
@@ -559,8 +857,8 @@ export function simulateBattle(player: CombatUnit[], enemy: CombatUnit[], seed =
       const target = [...alive(E)].sort((a, b) => a.hp - b.hp)[0];
       if (!target) break;
       const dmg = Math.max(1, Math.round(((u.atk + partner.atk) * 0.7 - target.def * 0.5) * (0.9 + rng() * 0.3) * classAdvantage(u.heroClass, target.heroClass)));
-      target.hp -= dmg;
-      pushLog(round, `✨ COMBO — ${u.emoji} ${u.name} & ${partner.emoji} ${partner.name} unleash “${u.comboName ?? 'Dimensional Duet'}” on ${target.name} for ${dmg} damage!`);
+      const dealtC = dealToTarget(target, dmg, u);
+      pushLog(round, `✨ COMBO — ${u.emoji} ${u.name} & ${partner.emoji} ${partner.name} unleash “${u.comboName ?? 'Dimensional Duet'}” on ${target.name} for ${dealtC} damage!`);
       if (target.hp <= 0) pushLog(round, `💀 ${target.name} has fallen!`);
       if (!alive(E).length) break;
     }
@@ -577,6 +875,23 @@ export function simulateBattle(player: CombatUnit[], enemy: CombatUnit[], seed =
         pushLog(round, `${unit.emoji} ${unit.name}'s passive restores ${heal} HP.`);
         if (!alive(unit.side === 'player' ? E : P).length) break;
       }
+      // kit turn-start: transformation form, then defensive trigger
+      if (unit.kit) {
+        const lowForm = unit.kit.forms.find((f) => f.trigger === 'lowhp');
+        if (lowForm && !unit.formActive && unit.hp < unit.maxHp * 0.45) {
+          unit.formActive = true; unit.formName = lowForm.name; unit.emoji = lowForm.emoji;
+          unit.atk = Math.max(1, Math.round(unit.atk * (1 + lowForm.atkPct / 100)));
+          unit.def = Math.max(1, Math.round(unit.def * (1 + lowForm.defPct / 100)));
+          unit.spd = Math.max(1, Math.round(unit.spd * (1 + lowForm.spdPct / 100)));
+          const hpGain = Math.round(unit.maxHp * lowForm.hpPct / 100);
+          unit.maxHp += hpGain; unit.hp += hpGain;
+          pushLog(round, `🔥 ${unit.emoji} ${unit.name} transforms into ${lowForm.name}!`);
+        }
+        if (!unit.usedDefensive && unit.hp > 0 && unit.hp < unit.maxHp * 0.4) {
+          unit.usedDefensive = true;
+          fireDefensive(unit);
+        }
+      }
       const fastSkill = unit.passiveKind === 'arcane' || unit.passiveKind === 'stormcharge';
       const useSkill = fastSkill ? round % 2 === 0 : round % 3 === 0;
       // Support-ish skills: if this unit is much weaker in atk than hp suggests, heal sometimes.
@@ -591,30 +906,47 @@ export function simulateBattle(player: CombatUnit[], enemy: CombatUnit[], seed =
       // guardian taunt: a warded ally draws most attacks
       const guardian = foes.find((u) => u.passiveKind === 'guardian');
       if (guardian && rng() < 0.6) target = guardian;
+      if (target.dodgeBuff && target.dodgeBuff > 0 && rng() < 0.6) {
+        target.dodgeBuff -= 1;
+        pushLog(round, `${target.emoji} ${target.name} phases through the attack.`);
+        continue;
+      }
       // reflex / illusory dodge
       if (target.passiveKind === 'reflex' && rng() < 0.3) {
         pushLog(round, `${target.emoji} ${target.name} dodges the attack — not even close.`);
         continue;
       }
+      // kit actions preempt the basic attack (signature > ultimate > S3 > S2 > S1 > secondary)
+      if (unit.kit && kitAct(unit, target, useSkill)) continue;
       // dynamic attack: rage below half HP, vengeful stacking per fallen ally
       let atkVal = unit.atk;
       if (unit.passiveKind === 'rage' && unit.hp < unit.maxHp * 0.5) atkVal = Math.round(atkVal * 1.5);
       const teamAll = unit.side === 'player' ? P : E;
       const fallenAllies = teamAll.filter((u) => u.hp <= 0).length;
       if (unit.passiveKind === 'vengeful' && fallenAllies > 0) atkVal = Math.round(atkVal * (1 + fallenAllies * 0.25));
+      if (unit.weakRounds) atkVal = Math.round(atkVal * 0.75);
+      if (unit.buffRounds && unit.buffPct) atkVal = Math.round(atkVal * (1 + unit.buffPct / 100));
+      if (unit.kit?.mechanic === 'momentum') atkVal = Math.round(atkVal * (1 + Math.min(30, (unit.mechStacks ?? 0) * 2) / 100));
       const platingMult = target.passiveKind === 'plating' ? 0.75 : 1;
       const quipSuffix = () => (unit.quip && rng() < 0.3 ? ` "${unit.quip}"` : '');
       let dealt = 0;
       if (useSkill) {
-        const dmg = Math.max(1, Math.round((atkVal * 1.8 - target.def * 0.5) * (0.9 + rng() * 0.3) * platingMult * classAdvantage(unit.heroClass, target.heroClass)));
-        target.hp -= dmg; dealt = dmg;
-        pushLog(round,  `${unit.emoji} ${unit.name} unleashes ${unit.skillName} on ${target.name} for ${dmg} damage!${quipSuffix()}`);
+        const pierceF = unit.passiveKind === 'pierce' ? 0.9 : 1;
+        const dmg = Math.max(1, Math.round((atkVal * 1.8 - target.def * 0.5 * pierceF) * (0.9 + rng() * 0.3) * platingMult * classAdvantage(unit.heroClass, target.heroClass) * (target.vulnRounds ? 1.2 : 1)));
+        dealt = dealToTarget(target, dmg, unit);
+        gainEnergy(unit, 3);
+        if (unit.kit?.mechanic === 'def-strip') target.def = Math.max(1, Math.round(target.def * 0.85));
+        maybeIgnite(unit, target);
+        pushLog(round,  `${unit.emoji} ${unit.name} unleashes ${unit.skillName} on ${target.name} for ${dealt} damage!${quipSuffix()}`);
       } else {
         const critCh = 0.12 + (unit.passiveKind === 'precise' ? 0.25 : 0);
         const crit = rng() < critCh;
-        const dmg = Math.max(1, Math.round((atkVal - target.def * 0.65) * (0.85 + rng() * 0.35) * (crit ? 1.6 : 1) * platingMult * classAdvantage(unit.heroClass, target.heroClass)));
-        target.hp -= dmg; dealt = dmg;
-        pushLog(round,  `${unit.emoji} ${unit.name} strikes ${target.name} for ${dmg}${crit ? ' CRITICAL!' : ''}.${quipSuffix()}`);
+        const pierceF = unit.passiveKind === 'pierce' ? 0.9 : 1;
+        const dmg = Math.max(1, Math.round((atkVal - target.def * 0.65 * pierceF) * (0.85 + rng() * 0.35) * (crit ? 1.6 : 1) * platingMult * classAdvantage(unit.heroClass, target.heroClass) * (target.vulnRounds ? 1.2 : 1)));
+        dealt = dealToTarget(target, dmg, unit);
+        gainEnergy(unit, 3);
+        maybeIgnite(unit, target);
+        pushLog(round,  `${unit.emoji} ${unit.name} strikes ${target.name} for ${dealt}${crit ? ' CRITICAL!' : ''}.${quipSuffix()}`);
       }
       // lifesteal / siphon passives
       if (dealt > 0 && unit.hp > 0) {
@@ -622,6 +954,11 @@ export function simulateBattle(player: CombatUnit[], enemy: CombatUnit[], seed =
         if (unit.passiveKind === 'siphon' && useSkill) unit.hp = Math.min(unit.maxHp, unit.hp + Math.round(dealt * 0.3));
       }
       if (target.hp <= 0) pushLog(round,  `💀 ${target.name} has fallen!`);
+    }
+    for (const u of [...P, ...E]) {
+      if (u.vulnRounds) u.vulnRounds = Math.max(0, u.vulnRounds - 1);
+      if (u.weakRounds) u.weakRounds = Math.max(0, u.weakRounds - 1);
+      if (u.buffRounds) u.buffRounds = Math.max(0, u.buffRounds - 1);
     }
   }
   const win = alive(E).length === 0 && alive(P).length > 0;
@@ -2831,7 +3168,9 @@ export function duelTeamFor(s: GameState, uid: string, rng: () => number): Comba
   const cls: string = ringIdx >= 0 ? CLASS_RING[(ringIdx + 1) % CLASS_RING.length] : 'Warrior';
   const hp = Math.max(60, Math.round(st.hp * scale));
   void rng;
-  return [{ name: `${def.name} (Mirror)`, emoji: '🪞', color: '#38bdf8', hp, maxHp: hp, atk: Math.max(5, Math.round(st.atk * scale)), def: Math.max(2, Math.round(st.def * scale)), spd: Math.max(1, Math.round(st.spd * scale)), skillName: def.skillName, heroClass: cls, passiveKind: def.passiveKind, side: 'enemy' }];
+  const kit = kitOf(h.heroId);
+  const unlocks = kitUnlocksFor(h);
+  return [{ name: `${def.name} (Mirror)`, emoji: '🪞', color: '#38bdf8', hp, maxHp: hp, atk: Math.max(5, Math.round(st.atk * scale)), def: Math.max(2, Math.round(st.def * scale)), spd: Math.max(1, Math.round(st.spd * scale)), skillName: def.skillName, heroClass: cls, passiveKind: def.passiveKind ?? kit?.passiveKind, side: 'enemy', kit, kitS2: kit ? unlocks.s2 : undefined, kitS3: kit ? unlocks.s3 : undefined, kitUlt: kit ? unlocks.ult : undefined, ultEmpowered: kit ? !!h.awakened : undefined, energy: kit ? 15 : undefined, shield: kit ? 0 : undefined, dna: dnaOf(def) }];
 }
 export function recordDuel(s: GameState, uid: string, win: boolean): string {
   const h = s.heroes.find((x) => x.uid === uid);
