@@ -808,3 +808,53 @@ input[type="range"] { width: 100%; accent-color: #22d3ee; padding: 4px 0; }
   .app::before, .app main, .battle-modal, .btn:hover::after { animation: none !important; }
   .cards-grid > .card, .btn, .bunit-bar > * { transition: none !important; }
 }
+
+/* ============================================================
+   v6 "AAA VISUAL REVOLUTION" — cinematic surface layer
+   Orbiting planet rings, collectible hero-card presence,
+   planet-art sheen. Additive; targets v1–v5 markup classes.
+   ============================================================ */
+
+/* --- Galaxy: orbiting ring light around each planet orb ----- */
+.planet-orb { position: relative; transition: transform .25s ease, filter .25s ease; }
+.planet-orb::after {
+  content: ""; position: absolute; inset: -6px; border-radius: 50%;
+  background: conic-gradient(from 0deg, transparent 0 74%, rgba(125, 211, 252, .95) 88%, transparent 100%);
+  -webkit-mask: radial-gradient(farthest-side, transparent calc(100% - 3px), #000 calc(100% - 2px));
+  mask: radial-gradient(farthest-side, transparent calc(100% - 3px), #000 calc(100% - 2px));
+  animation: mw-orbit 6s linear infinite;
+  pointer-events: none;
+}
+.planet-orb.on::after { animation-duration: 2.6s; }
+.planet-orb:hover { transform: translateY(-3px) scale(1.06); filter: brightness(1.18); }
+.planet-orb.locked::after { opacity: .25; animation: none; }
+.planet-orbs {
+  border: 1px solid rgba(125, 211, 252, .3);
+  border-radius: 20px;
+  box-shadow: inset 0 0 60px rgba(2, 6, 23, .55), 0 18px 44px rgba(2, 6, 23, .5);
+}
+@keyframes mw-orbit { to { transform: rotate(360deg); } }
+
+/* --- planet card art sheen ------------------------------------ */
+.planet-art { position: relative; overflow: hidden; }
+.planet-art::after {
+  content: ""; position: absolute; inset: 0;
+  background: linear-gradient(112deg, transparent 32%, rgba(255,255,255,.22) 50%, transparent 68%);
+  transform: translateX(-130%); pointer-events: none;
+}
+.planet-card:hover .planet-art::after { animation: mw-sheen .8s ease; }
+
+/* --- Heroes: premium collectible presence --------------------- */
+.hero-card { transition: transform .22s ease, box-shadow .22s ease, filter .22s ease; }
+.hero-card:hover { transform: translateY(-4px); filter: brightness(1.1); }
+.hero-card.rarity-legendary { box-shadow: 0 0 0 1px rgba(251, 191, 36, .35), 0 10px 30px rgba(217, 119, 6, .18); }
+.hero-card.rarity-mythic { box-shadow: 0 0 0 1px rgba(217, 70, 239, .5), 0 0 26px rgba(217, 70, 239, .28), 0 12px 34px rgba(2, 6, 23, .55); }
+.hero-card.rarity-cosmic { box-shadow: 0 0 0 1px rgba(56, 189, 248, .55), 0 0 30px rgba(56, 189, 248, .34), 0 12px 34px rgba(2, 6, 23, .55); }
+.summon-card.rarity-mythic { box-shadow: 0 0 0 1px rgba(217, 70, 239, .6), 0 0 34px rgba(217, 70, 239, .4); }
+.summon-card.rarity-cosmic { box-shadow: 0 0 0 1px rgba(56, 189, 248, .65), 0 0 38px rgba(56, 189, 248, .45); }
+
+/* --- reduced motion: stop the orbit + sheens ------------------- */
+@media (prefers-reduced-motion: reduce) {
+  .planet-orb::after, .planet-card:hover .planet-art::after { animation: none !important; }
+  .planet-orb, .hero-card { transition: none !important; }
+}

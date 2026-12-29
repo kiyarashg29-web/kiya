@@ -811,7 +811,7 @@ export default function App() {
       {flashKey > 0 && <div key={flashKey} className="portal-flash" aria-hidden="true"><span>🌀</span></div>}
       {summonReveal && (
         <div className="modal-backdrop" onClick={() => setSummonReveal(null)}>
-          <div className="modal summon-modal" onClick={(e) => e.stopPropagation()}>
+          <div className="modal summon-modal" onClick={(e) => e.stopPropagation()} style={{ backgroundImage: `linear-gradient(180deg, rgba(7,10,28,.72), rgba(7,10,28,.9)), url(${import.meta.env.BASE_URL}art/portal-summon.jpg)`, backgroundSize: 'cover', backgroundPosition: 'center 30%' }}>
             <h3>✨ Summoning Complete</h3>
             <p className="muted">{summonReveal.length > 1 ? `${summonReveal.length} heroes answer the call…` : 'A hero answers the call…'}</p>
             <div className={`summon-grid ${summonReveal.length > 3 ? 'many' : ''}`}>
@@ -931,7 +931,7 @@ function BattleModal({ data, onClose }: { data: BattleModalData; onClose: () => 
   useEffect(() => { logRef.current?.scrollTo({ top: logRef.current.scrollHeight, behavior: 'smooth' }); }, [revealed]);
   return (
     <div className="modal-backdrop">
-      <div className="modal battle-modal" style={data.accent ? { borderColor: data.accent, boxShadow: currentLine.includes('unleashes') || currentLine.includes('uses') ? `0 0 70px ${data.accent}99, 0 24px 60px rgba(0,0,0,.65)` : `0 0 44px ${data.accent}55, 0 24px 60px rgba(0,0,0,.6)` } : undefined}>
+      <div className="modal battle-modal" style={{ ...(data.accent ? { borderColor: data.accent, boxShadow: currentLine.includes('unleashes') || currentLine.includes('uses') ? `0 0 70px ${data.accent}99, 0 24px 60px rgba(0,0,0,.65)` : `0 0 44px ${data.accent}55, 0 24px 60px rgba(0,0,0,.6)` } : {}), backgroundImage: `linear-gradient(180deg, rgba(7,10,28,.84), rgba(7,10,28,.92)), url(${import.meta.env.BASE_URL}art/battle-arena.jpg)`, backgroundSize: 'cover', backgroundPosition: 'center' }}>
         {done && data.result.win && (
           <div className="victory-burst" aria-hidden="true">
             {Array.from({ length: 34 }).map((_, i) => (

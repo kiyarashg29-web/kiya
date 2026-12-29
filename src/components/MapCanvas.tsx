@@ -3,7 +3,7 @@ import { buildingDef } from '../game/data';
 import { buildSeconds, isBuildableTerrain, mulberry32, population, tileAt } from '../game/engine';
 import type { GameState, GraphicsQuality, TerrainKind } from '../game/types';
 import { GRID } from '../game/types';
-import { phase01, safeArc, safeEllipse, safeRadialGradient, sanitizeRadius } from '../game/canvasSafe';
+import { phase01, safeArc, safeEllipse, safeRadialGradient, sanitizeRadius, visualTier } from '../game/canvasSafe';
 
 /**
  * MULTIVERSE WAR — Premium 2.5D isometric renderer (graphics overhaul v2).
@@ -837,6 +837,54 @@ export default function MapCanvas({ state, selectedUid, placingTypeId, animation
         for (let i = -2; i <= 2; i++) { ctx.beginPath(); safeArc(ctx, i * 9, -4 - Math.abs(i) * -1, 1.7, 0, Math.PI * 2, 'arc:836'); ctx.fill(); }
       }
 
+      /* ---- v6 visual-tier progression: features unlock with level (not just scale) ---- */
+      if (!constructing) {
+        const tier = visualTier(level);
+        if (tier >= 1) {
+          // plinth corner lanterns — warm points that glow harder at night
+          const lx = TW * 0.4, ly = TH * 0.4;
+          [[-lx, -ly], [lx, -ly], [-lx, ly], [lx, ly]].forEach(([px, py]) => glowDot(px, py, 1.7, '#fbbf24', 0.4 + night * 0.55));
+        }
+        if (tier >= 2) {
+          // ground energy conduit ring, breathing with the building's power color
+          ctx.save();
+          ctx.globalCompositeOperation = 'lighter';
+          ctx.strokeStyle = rgba(col, 0.45 + 0.25 * Math.sin(t / 600));
+          ctx.lineWidth = 1.8;
+          ctx.beginPath(); safeEllipse(ctx, 0, 2, TW * 0.58, TH * 0.58, 0, 0, Math.PI * 2, 'tier-conduit'); ctx.stroke();
+          ctx.restore();
+        }
+        if (tier >= 3 && q.decor >= 1) {
+          // service drone patrolling the structure
+          const ang = t / 1600 + bx * 0.01;
+          const ox = Math.cos(ang) * TW * 0.62, oy = Math.sin(ang) * TH * 0.62 - 14;
+          ctx.fillStyle = 'rgba(15,23,42,0.88)';
+          ctx.beginPath(); safeEllipse(ctx, ox, oy, 6, 3, 0, 0, Math.PI * 2, 'tier-drone'); ctx.fill();
+          glowDot(ox, oy - 1, 1.5, col, 0.8);
+        }
+        if (tier >= 4) {
+          // rotating rune ward segments in the building's own color
+          ctx.save();
+          ctx.strokeStyle = rgba(col, 0.75); ctx.lineWidth = 2.4;
+          for (let i = 0; i < 4; i++) {
+            const a0 = t / 900 + (i * Math.PI) / 2;
+            ctx.beginPath(); safeEllipse(ctx, 0, 3, TW * 0.72, TH * 0.72, 0, a0, a0 + 0.7, 'tier-runes'); ctx.stroke();
+          }
+          ctx.restore();
+        }
+        if (tier >= 5) {
+          // max-level crown: twin gold beacons + rising golden motes
+          beacon(-TW * 0.34, -5, '#fbbf24'); beacon(TW * 0.34, -5, '#fbbf24');
+          ctx.fillStyle = '#fde68a';
+          for (let i = 0; i < 4; i++) {
+            const ph = phase01(t / 2600 + i / 4 + bx * 0.01);
+            ctx.globalAlpha = 0.85 * (1 - ph);
+            ctx.beginPath(); safeArc(ctx, (i - 1.5) * 9, -8 - ph * 42, 1.6, 0, Math.PI * 2, 'tier-motes'); ctx.fill();
+          }
+          ctx.globalAlpha = 1;
+        }
+      }
+
       if (constructing) {
         // blueprint ghost silhouette
         ctx.save();
@@ -1083,6 +1131,16 @@ export default function MapCanvas({ state, selectedUid, placingTypeId, animation
             diamond(sx, sy, TW / 2 - 4, TH / 2 - 3);
             ctx.strokeStyle = `rgba(224,242,254,${0.20 + 0.12 * Math.sin(t / 650 + x * 2 + y)})`;
             ctx.lineWidth = 2; ctx.stroke();
+          }
+          // drifting current streaks — surface flow + depth cue
+          if (q.decor >= 1) {
+            const drift = phase01(t / 5200 + hash2(x, y, 11));
+            ctx.strokeStyle = 'rgba(186,230,253,0.26)'; ctx.lineWidth = 1.6; ctx.lineCap = 'round';
+            for (let i = 0; i < 2; i++) {
+              const off = phase01(drift + i * 0.5) - 0.5;
+              const gx = sx + off * TW * 0.5, gy = sy + (i === 0 ? -3 : 4) + Math.sin(t / 800 + x + i) * 1.2;
+              ctx.beginPath(); ctx.moveTo(gx - 7, gy); ctx.lineTo(gx + 7, gy); ctx.stroke();
+            }
           }
           // wooden bridges where land meets across this water tile
           if (q.decor >= 1) {

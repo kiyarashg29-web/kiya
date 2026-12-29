@@ -219,3 +219,20 @@ Marvel names/logos/art/dialogue).
   remains user-side. No new raster art was generated this session (existing
   v2 realm key art + procedural renderer retained); Canvas 2D kept after
   Phase-7 evaluation (DPR/quality/adaptive perf already in place).
+
+---
+
+## v6 addendum — AAA VISUAL REVOLUTION (2026-12-29)
+
+- **New original art:** galaxy-wide.jpg, battle-arena.jpg, portal-summon.jpg
+  (AI-generated, PIL-resized to 1280×720) wired into Galaxy orbit strip,
+  BattleModal backdrop, and SummonReveal backdrop.
+- **Empire:** building visual tiers via tested `visualTier()` — lanterns
+  (Lv2), conduit ring (Lv3), service drone (Lv5), rune wards (Lv7), crown
+  beacons+motes (Lv10); water current streaks. Construction visuals unchanged.
+- **Heroes/Galaxy:** portrait floor shadow + halo + rarity sparkles; rarity
+  glow frames on hero/summon cards; planet-orb orbit rings + card sheen.
+- **Preserved:** v5 canvas-safety layer (0 raw arc calls), all gameplay,
+  saves, and the v3 Empire fix. Backup: `backups/multiverse-war-pre-v6-v5.zip`.
+- **Verified:** build ✅ · tests ✅ 37/37 · art HTTP 200 · preview on new
+  bundle. ⚠️ Browser visual QA unavailable in sandbox (user-side check).

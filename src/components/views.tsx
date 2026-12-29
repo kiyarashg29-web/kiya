@@ -314,7 +314,7 @@ export function GalaxyView({ s, act }: { s: GameState; act: GameActions }) {
       </div>
 
       {/* cinematic planet-system strip: pick a world, camera glides to its card */}
-      <div className="planet-orbs" aria-label="Planets in this realm">
+      <div className="planet-orbs" aria-label="Planets in this realm" style={{ backgroundImage: `linear-gradient(180deg, rgba(7,10,28,.55), rgba(7,10,28,.78)), url(${import.meta.env.BASE_URL}art/galaxy-wide.jpg)`, backgroundSize: 'cover', backgroundPosition: 'center 38%' }}>
         {PLANETS.filter((pl) => pl.realmId === realmId).map((pl) => {
           const size = 40 + pl.difficulty * 4;
           const done = s.colonies.includes(pl.id);

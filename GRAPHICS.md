@@ -175,3 +175,39 @@ Quality applies instantly (mid-session) and persists in the save.
 - Existing v2/v3 renderer richness (living city, day/night, weather, realm
   key art, hero portraits, completion bursts) is unchanged and now sits
   inside the coherent v5 chrome.
+
+---
+
+## v6 addendum — AAA VISUAL REVOLUTION (2026-12-29)
+
+### New original key art (AI-generated this session, resized ≤1280px JPEG)
+- `public/art/galaxy-wide.jpg` (109KB) — nebula/wormhole vista; now the
+  cinematic band behind the Galaxy planet-orbit strip.
+- `public/art/battle-arena.jpg` (157KB) — twilight crystal battle arena;
+  now the BattleModal backdrop (under a darkening gradient, accent glow and
+  existing box-shadow logic preserved).
+- `public/art/portal-summon.jpg` (135KB) — summoning vortex dais; now the
+  SummonReveal modal backdrop.
+
+### Empire renderer upgrades (MapCanvas.tsx, visual-only)
+- **Building visual tiers** (`visualTier()` in canvasSafe.ts, unit-tested):
+  features now unlock with level instead of mere scaling —
+  Lv2 plinth corner lanterns · Lv3 pulsing ground conduit ring in the
+  building's color · Lv5 orbiting service drone · Lv7 rotating rune-ward
+  segments · Lv10 twin gold beacons + rising crown motes. Construction state
+  keeps its scaffold/crane/progress presentation untouched.
+- **Water currents**: drifting foam streaks per water tile (on top of the
+  existing glints + shoreline foam).
+
+### Heroes / Galaxy / Battle presentation
+- HeroPortrait: floor shadow + hero-color halo ring ground every figure;
+  high-rarity sparkles. Hero cards: rarity-glow frames (Legendary/Mythic/
+  Cosmic) + hover lift.
+- Galaxy orbs: rotating conic orbit-light ring per planet (faster on the
+  selected world, dimmed when locked), hover scale/glow; planet-art sheen
+  sweep on card hover. All new animation respects reduced-motion.
+
+### Verification
+- `npm run build` ✅ · `npm test` ✅ **37/37** · all 3 new art files HTTP 200
+  from the preview · v5 safety intact (0 raw `ctx.arc(`; phase01 root-cause
+  fix present). ⚠️ No browser in sandbox — visual sign-off remains user-side.

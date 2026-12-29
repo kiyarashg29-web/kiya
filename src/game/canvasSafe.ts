@@ -64,6 +64,21 @@ export function safeEllipse(
   ctx.ellipse(x, y, srx, sry, rotation, startAngle, endAngle);
 }
 
+/**
+ * v6 visual progression tier for a building level (0–5). Pure mapping so the
+ * renderer can add *features* per tier (lights, conduit rings, drones, rune
+ * wards, crown beacons) instead of merely scaling buildings up.
+ */
+export function visualTier(level: number): number {
+  const l = Number.isFinite(level) ? level : 1;
+  if (l >= 10) return 5;
+  if (l >= 7) return 4;
+  if (l >= 5) return 3;
+  if (l >= 3) return 2;
+  if (l >= 2) return 1;
+  return 0;
+}
+
 export function safeRadialGradient(
   ctx: Ctx2D,
   x0: number, y0: number, r0: number,

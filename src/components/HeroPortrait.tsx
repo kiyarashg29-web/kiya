@@ -54,6 +54,16 @@ export default function HeroPortrait({ hero, large = false }: { hero: HeroDef; l
 
       {/* aura */}
       <ellipse cx="100" cy="128" rx="72" ry="86" fill={`url(#${gid}-glow)`} opacity="0.5" />
+      {/* v6: floor shadow + hero-color halo ring ground the figure; sparkles for high rarity */}
+      <ellipse cx="100" cy="223" rx="58" ry="12" fill="#000000" opacity="0.42" />
+      <ellipse cx="100" cy="221" rx="58" ry="12" fill="none" stroke={c} strokeWidth="1.4" opacity="0.35" />
+      <circle cx="100" cy="94" r="67" fill="none" stroke={c} strokeWidth="1.2" opacity="0.26" strokeDasharray="3 7" />
+      {(hero.rarity === 'Legendary' || hero.rarity === 'Mythic' || hero.rarity === 'Cosmic') && (
+        <g stroke={c} strokeWidth="1.6" opacity="0.8" strokeLinecap="round">
+          <path d="M36 40 v14 M29 47 h14" />
+          <path d="M164 118 v12 M158 124 h12" />
+        </g>
+      )}
       {isCosmic && (
         <g opacity="0.85">
           <ellipse cx="100" cy="52" rx="34" ry="9" fill="none" stroke={c} strokeWidth="2" />

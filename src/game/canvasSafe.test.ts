@@ -75,3 +75,21 @@ describe('canvasSafe — negative-radius crash repair (v5 Phase 1)', () => {
     expect(ctx.createRadialGradient).toHaveBeenLastCalledWith(0, 0, 10, 0, 0, 10);
   });
 });
+
+import { visualTier } from './canvasSafe';
+
+describe('visualTier — v6 building visual progression', () => {
+  it('maps levels to tiers 0..5 with meaningful feature thresholds', () => {
+    expect(visualTier(1)).toBe(0);
+    expect(visualTier(2)).toBe(1);
+    expect(visualTier(3)).toBe(2);
+    expect(visualTier(4)).toBe(2);
+    expect(visualTier(5)).toBe(3);
+    expect(visualTier(7)).toBe(4);
+    expect(visualTier(9)).toBe(4);
+    expect(visualTier(10)).toBe(5);
+    expect(visualTier(99)).toBe(5);
+    expect(visualTier(0)).toBe(0);
+    expect(visualTier(NaN)).toBe(0);
+  });
+});
