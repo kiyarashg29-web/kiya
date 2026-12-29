@@ -1,6 +1,6 @@
 import { Component, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import MapCanvas from './components/MapCanvas';
-import { deepScanPlanet, declareWarOn, embargoCiv, fleetBattle, giftCiv, resolveInvasion, signPact, signTradePact, upgradeShip } from './game/engine';
+import { claimConquestTier, deepScanPlanet, declareWarOn, embargoCiv, fleetBattle, giftCiv, resolveInvasion, signPact, signTradePact, upgradeShip } from './game/engine';
 import { ascend, bossRushReward, bossRushTeam, buildMegastructureStage, exploreOutcome, forgeArtifact, pushChronicle, pushJournal } from './game/engine';
 import { nemesisReward, nemesisTeam, recordNemesisBattle } from './game/engine';
 import { AdvisorPanel, CivicPanel, DistrictsPanel, LegacyPanel, MegastructurePanel } from './components/views';
@@ -655,6 +655,12 @@ export default function App() {
       const ok = mutate((s) => { const r = deepScanPlanet(s, Date.now()); txt = r.text; return r.ok; });
       pushToast(txt, ok === false ? 'error' : 'good');
       if (ok !== false) sfx.portal();
+    },
+    claimConquest: (tierId) => {
+      let txt = '';
+      const ok = mutate((s) => { const r = claimConquestTier(s, tierId); txt = r.text; return r.ok; });
+      pushToast(txt, ok === false ? 'error' : 'good');
+      if (ok !== false) sfx.victory();
     },
     claimMission: (id) => {
       const md = CAMPAIGN.find((m) => m.id === id) ?? DAILY_POOL.find((m) => m.id === id) ?? LEGEND_CAMPAIGN.find((m) => m.id === id);

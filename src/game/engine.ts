@@ -1313,4 +1313,36 @@ export function deepScanPlanet(s: GameState, now = Date.now()): { ok: boolean; t
   return { ok: true, text: `Deep scan found ${planet.name} — a ${planet.kind} (${planet.hazard}).`, planet };
 }
 
+
+// ---------------------------------------------------------------------------
+// V15 — Galactic Conquest (endgame): territorial dominance tiers with real
+// rewards, claimed via the `projects` record (no new save fields needed).
+// ---------------------------------------------------------------------------
+export interface ConquestTier { id: string; name: string; need: number; reward: Cost[]; blurb: string; }
+export const CONQUEST_TIERS: ConquestTier[] = [
+  { id: 'foothold', name: 'Foothold', need: 2, reward: [{ resource: 'credits', amount: 500 }], blurb: 'Two worlds fly your banner. The galaxy takes notice.' },
+  { id: 'regional', name: 'Regional Power', need: 5, reward: [{ resource: 'titanium', amount: 400 }, { resource: 'fragments', amount: 6 }], blurb: 'A regional power — rivals now court or fear you.' },
+  { id: 'dominator', name: 'Dominator', need: 9, reward: [{ resource: 'rareMatter', amount: 120 }, { resource: 'darkEnergy', amount: 12 }], blurb: 'Nine worlds. Your fleets are the law here.' },
+  { id: 'unifier', name: 'Galactic Unifier', need: 14, reward: [{ resource: 'credits', amount: 5000 }, { resource: 'fragments', amount: 25 }], blurb: 'Fourteen worlds united. The Conquest is complete — the multiverse is yours to shape.' },
+];
+export interface ConquestStatus { owned: number; total: number; pct: number; claimed: string[]; next?: ConquestTier; }
+export function conquestStatus(s: GameState): ConquestStatus {
+  const owned = s.colonies.length;
+  const total = PLANETS.length + s.proceduralPlanets.length;
+  const claimed = CONQUEST_TIERS.filter((t) => s.projects['conquest:' + t.id] === 1).map((t) => t.id);
+  const next = CONQUEST_TIERS.find((t) => s.projects['conquest:' + t.id] !== 1);
+  return { owned, total, pct: total > 0 ? Math.round((owned / total) * 100) : 0, claimed, next };
+}
+export function claimConquestTier(s: GameState, tierId: string): { ok: boolean; text: string } {
+  const tier = CONQUEST_TIERS.find((t) => t.id === tierId);
+  if (!tier) return { ok: false, text: '⚠️ Unknown conquest tier.' };
+  if (s.projects['conquest:' + tier.id] === 1) return { ok: false, text: `⚠️ ${tier.name} already claimed.` };
+  if (s.colonies.length < tier.need)
+    return { ok: false, text: `⚠️ ${tier.name} requires ${tier.need} colonies — you hold ${s.colonies.length}. Expand!` };
+  s.projects['conquest:' + tier.id] = 1;
+  applyRewards(s, tier.reward);
+  const got = tier.reward.map((c) => `+${c.amount} ${c.resource}`).join(', ');
+  pushChronicle(s, `Conquest milestone: ${tier.name} (${tier.need} worlds).`);
+  return { ok: true, text: `🏆 ${tier.name}! ${got}` };
+}
 export { ARTIFACTS, BUILDINGS, HEROES, LEGEND_HEROES, PLANETS, REALMS, SHIPS, TECHS };

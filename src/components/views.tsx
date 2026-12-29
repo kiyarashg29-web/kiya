@@ -5,7 +5,7 @@ import {
 } from '../game/data';
 import {
   LEGEND_SUMMON_COST, SUMMON_COST, SUMMON10_COST, advise, bondSummary, canAfford, civicPulse, districtsOf, FORMATIONS, FORGE_COST, galacticNews, isDiscovered, shipUpgradeCost, npcCivilizations, realmStanding, defensePower, empirePower, evolutionCost, explorationMultiplier,
-  fleetPower, heroPower, heroStats, planetExploreRewards, productionPerSecond, synergyBonus, xpForLevel,
+  fleetPower, CONQUEST_TIERS, conquestStatus, heroPower, heroStats, planetExploreRewards, productionPerSecond, synergyBonus, xpForLevel,
 } from '../game/engine';
 import { sfx } from '../game/audio';
 import HeroPortrait from './HeroPortrait';
@@ -40,6 +40,7 @@ export interface GameActions {
   setFormation: (f: string) => void;
   fightDefense: () => void;
   deepScan: () => void;
+  claimConquest: (tierId: string) => void;
   claimEvent: () => void;
   createAlliance: (name: string) => void;
   donateAlliance: (amount: number) => void;
@@ -365,6 +366,23 @@ export function GalaxyView({ s, act }: { s: GameState; act: GameActions }) {
             )}
           </section>
           <section className="panel">
+          <section className="panel">
+            <h3>🏆 Galactic Conquest <small className="muted">(endgame)</small></h3>
+            <p className="muted">Hold worlds — colonized or conquered in battle — to earn dominion tiers. Real territory: {conquestStatus(s).owned}/{conquestStatus(s).total} worlds ({conquestStatus(s).pct}%).</p>
+            <div className="rel-bar"><div style={{ width: `${conquestStatus(s).pct}%` }} /></div>
+            {CONQUEST_TIERS.map((tier) => {
+              const claimed = s.projects['conquest:' + tier.id] === 1;
+              const ready = s.colonies.length >= tier.need;
+              return (
+                <div key={tier.id} className="civ-card">
+                  <strong>{claimed ? '🏆' : ready ? '⚔️' : '🔒'} {tier.name}</strong>
+                  <small className="muted"> — {tier.blurb} Requires {tier.need} worlds. Reward: {tier.reward.map((c) => `+${c.amount} ${c.resource}`).join(', ')}.</small>
+                  {!claimed && <button className="btn btn-primary" disabled={!ready} onClick={() => act.claimConquest(tier.id)}>Claim</button>}
+                  {claimed && <small className="muted"> claimed ✓</small>}
+                </div>
+              );
+            })}
+          </section>
             <h3>🔭 Deep Scan — Procedural Worlds (V16)</h3>
             <p className="muted">Spend 120⚡ to chart a newly generated world beyond the mapped lanes. Seeded and permanent once charted; hazards and histories included.</p>
             <div className="btn-row">

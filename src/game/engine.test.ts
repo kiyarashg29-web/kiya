@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   canAfford, computeCapacity, costAtLevel, deserialize, enemyTeamForRealm, ensureStarterCity, fleetPower,
-  advanceGalacticDay, advise, ascend, bondSummary, bossRushReward, bossRushTeam, buildMegastructureStage, civicPulse, civById, declareWarOn, deepScanPlanet, defensePower, embargoCiv, fleetBattle, galacticNews, giftCiv, generateProceduralPlanet, districtBonusMap, districtsOf, exploreOutcome, forgeArtifact, isDiscovered, legacyBonusPct, pushChronicle, resolveInvasion, shipUpgradeCost, signPact, signTradePact, upgradeShip, marketMultiplier, npcCivilizations, pushJournal, realmStanding, generateTerrain, heroStats, mulberry32, nemesisReward, nemesisTeam, newGame, productionPerSecond, recordNemesisBattle, recoverSaveState, rollHero, rollLegend,
+  advanceGalacticDay, advise, ascend, bondSummary, bossRushReward, bossRushTeam, buildMegastructureStage, civicPulse, civById, claimConquestTier, conquestStatus, declareWarOn, deepScanPlanet, defensePower, embargoCiv, fleetBattle, galacticNews, giftCiv, generateProceduralPlanet, districtBonusMap, districtsOf, exploreOutcome, forgeArtifact, isDiscovered, legacyBonusPct, pushChronicle, resolveInvasion, shipUpgradeCost, signPact, signTradePact, upgradeShip, marketMultiplier, npcCivilizations, pushJournal, realmStanding, generateTerrain, heroStats, mulberry32, nemesisReward, nemesisTeam, newGame, productionPerSecond, recordNemesisBattle, recoverSaveState, rollHero, rollLegend,
   serialize, simulateBattle, spend, teamUnits, tick, tradeSell, upgradeCost,
 } from './engine';
 import { CAMPAIGN, HEROES, buildingDef, heroDef } from './data';
@@ -710,5 +710,32 @@ describe('V16-lite — procedural planets & galactic news', () => {
     expect(healed?.galCivs).toHaveLength(5);
     expect(healed?.formation).toBe('balanced');
     expect(healed?.planetOwners['verd-1']).toBe('sylvaris');
+  });
+});
+
+describe('V15 Galactic Conquest (endgame tiers)', () => {
+  it('progress counts real colonies against total worlds', () => {
+    const s = newGame();
+    const st0 = conquestStatus(s);
+    expect(st0.owned).toBe(0);
+    expect(st0.total).toBeGreaterThanOrEqual(18);
+    s.colonies = ['verd-1', 'verd-2'];
+    const st = conquestStatus(s);
+    expect(st.owned).toBe(2);
+    expect(st.pct).toBeGreaterThan(0);
+    expect(st.next?.id).toBe('foothold');
+  });
+  it('claiming requires territory, pays rewards once, then locks', () => {
+    const s = newGame();
+    expect(claimConquestTier(s, 'foothold').ok).toBe(false); // 0 colonies
+    s.colonies = ['verd-1', 'verd-2'];
+    const credits0 = s.resources.credits;
+    const r = claimConquestTier(s, 'foothold');
+    expect(r.ok).toBe(true);
+    expect(s.resources.credits).toBeGreaterThan(credits0);
+    expect(s.projects['conquest:foothold']).toBe(1);
+    expect(claimConquestTier(s, 'foothold').ok).toBe(false); // double claim blocked
+    expect(claimConquestTier(s, 'dominator').ok).toBe(false); // needs 9
+    expect(s.chronicle.some((c) => c.includes('Foothold'))).toBe(true);
   });
 });
