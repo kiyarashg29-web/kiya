@@ -37,6 +37,10 @@ Versioned plan (brief Part 36). ✅ done · 🚧 in progress · ⏳ planned. Pri
 
 ## V15 — Endgame & Galactic Conquest — 🟡 dominion tiers + Ancient Entity Saga shipped (build v16): 5 chapters, guardian bosses, branching decisions, 3 endings, Cosmic artifact
 
+## V16 — Planetary Development — ✅ shipped (build v17): tiers 0–4, population/happiness, specialization, defense grids, surveys, trade routes, local events & disasters
+
+## V17+ — Galactic Politics & Infinite Evolution — 🟡 elections/revolutions/disasters/secret civ/hero loyalty/freight shipped (build v18); remaining backlog ideas are tracked in INFINITE_IDEA_BACKLOG.md
+
 ## V15+ — Infinite Evolution (P5/P6)
 - [ ] New eras/realms/systems per player demand; seasonal arcs; co-op bosses (backend-gated)
 
