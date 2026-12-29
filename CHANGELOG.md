@@ -3,7 +3,10 @@
 ## v13 — Living Galaxy (roadmap V12 FULL, V13 fleet core, V16-lite) — 2026-12-29
 - Persistent galactic civilizations with daily deterministic simulation (crises, disputes, expansion), diplomacy actions (trade/defensive pacts, embargo, war, gifts), territorial ownership + invasion conquest, Galactic News Network.
 - Fleet upgrades Lv0–5, formations (balanced/assault/guardian), seeded fleet battles, defense drills; Boss Rush ⟪Phase II⟫ bosses.
-- Deep Scan procedural planets (seeded, colonizable, production-linked). Tests 72/72.
+- Deep Scan procedural planets (seeded, colonizable, production-linked).
+- **V15-lite Galactic Conquest**: dominion tiers (Foothold→Galactic Unifier) claimed from real colony counts.
+- **V13 battle presentation**: animated BattleCanvas driven by real battle snapshots (projectiles, explosions, shield flashes), safe-geometry only, reduced-motion aware.
+- Tests 74/74.
 
 ## v11 — Exploration, Ascension & beyond (2026-12-29)
 - Exploration fog + discovery outcomes + Journal; Artifact Forge; Realm Standing; dynamic market; Prestige/Ascension + Legacy; Dyson Anchor megastructure; NPC galactic powers (lite); Boss Rush. Worker /save hardened with sanity clamps. 61/61 tests.
