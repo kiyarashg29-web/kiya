@@ -3,7 +3,7 @@ import {
   artifactDef, buildingDef, commanderDef, heroDef, planetDef, realmDef, sagaBossDef, shipDef, techDef,
 } from './data';
 import type {
-  BattleHistoryEntry, BattleResult, CombatUnit, Cost, FleetGroup, GameState, OwnedHero, Resources, TerrainKind, ResourceId, HeroBond, NemesisState, PlacedBuilding, JournalEntry, GalCiv, ProceduralPlanet } from './types';
+  BattleHistoryEntry, BattleResult, CombatUnit, Cost, FleetGroup, GameState, PlanetDev, OwnedHero, Resources, TerrainKind, ResourceId, HeroBond, NemesisState, PlacedBuilding, JournalEntry, GalCiv, ProceduralPlanet } from './types';
 import { GRID } from './types';
 
 /* ---------------------------------- RNG ---------------------------------- */
@@ -98,13 +98,9 @@ export function productionPerSecond(s: GameState): Partial<Resources> {
   add('energy', (s.tech['energy-1'] ?? 0) * 0.25 + (s.tech['energy-2'] ?? 0) * 0.8);
   add('credits', (s.tech['eco-1'] ?? 0) * 0.6);
   add('darkEnergy', (s.tech['dim-2'] ?? 0) * 0.12);
-  // Colonies: each founded colony yields a small specialty trickle.
-  for (const pid of s.colonies) {
-    const p = PLANETS.find((x) => x.id === pid) ?? s.proceduralPlanets.find((x) => x.id === pid);
-    if (!p) continue;
-    add(p.specialty, 0.16 + p.difficulty * 0.02);
-    add('credits', 0.25);
-  }
+  // Colonies (V16): development tiers, specialization, happiness, trade routes.
+  const cp = colonyProduction(s);
+  (Object.entries(cp) as [keyof Resources, number][]).forEach(([r, v]) => add(r, v));
   // V12: trade pacts with NPC civilizations trickle credits
   for (const c of s.galCivs) if (c.tradePact) add('credits', c.economy * 0.004);
   // Embassy / alliance flavor is in buildings; haulers trickle credits.
@@ -130,7 +126,8 @@ export function defensePower(s: GameState): number {
     if (b.status !== 'active') continue;
     p += (buildingDef(b.typeId).defense ?? 0) * b.level * (dMult.get(b.uid) ?? 1);
   }
-  return Math.round(p * (1 + (s.tech['def-1'] ?? 0) * 0.10 + (s.tech['def-2'] ?? 0) * 0.25) * formationDefenseMult(s, s.ships) * commanderDefenseMult(s));
+  const colonyDef = colonyDefensePower(s);
+  return Math.round((p * (1 + (s.tech['def-1'] ?? 0) * 0.10 + (s.tech['def-2'] ?? 0) * 0.25) * formationDefenseMult(s, s.ships) * commanderDefenseMult(s)) + colonyDef);
 }
 
 export function fleetPower(s: GameState): number {
@@ -233,6 +230,7 @@ export function newGame(): GameState {
     projects: {},
     bossRushStage: 0,
     saga: { chapter: 0, stage: 'objective', decisions: {}, bossesDefeated: [], ending: '' },
+    planetDev: {},
     galCivs: initialGalCivs(),
     galDay: Math.floor(now / 86400000),
     planetOwners: initialPlanetOwners(),
@@ -290,6 +288,7 @@ export function tick(s: GameState, now = Date.now(), dtCapSeconds = 8 * 3600): T
     // V13: fleet readiness regenerates over time (logistics commander doubles it)
     const regen = 2 * (dt / 3600) * (logisticsDiscount(s) > 0 ? 2 : 1);
     s.fleetReadiness = Math.min(100, (s.fleetReadiness ?? 100) + regen);
+    colonyTickHourly(s, dt / 3600);
   }
   // realm unlocks (checked after completions below too)
   const checkRealms = () => {
@@ -307,7 +306,7 @@ export function tick(s: GameState, now = Date.now(), dtCapSeconds = 8 * 3600): T
     if (typeof s.galDay !== 'number') { s.galDay = targetDay; }
     let steps = Math.min(Math.max(0, targetDay - s.galDay), 7);
     if (targetDay - s.galDay > 7) s.galDay = targetDay - 7;
-    while (steps > 0) { advanceGalacticDay(s, s.galDay); s.galDay++; steps--; }
+    while (steps > 0) { advanceGalacticDay(s, s.galDay); colonyDailyEvent(s, s.galDay); s.galDay++; steps--; }
   }
 
   for (const b of s.buildings) {
@@ -1775,6 +1774,193 @@ export function makeSagaDecision(s: GameState, optionId: string): DiploResult {
   pushChronicle(s, `SAGA COMPLETE — ${endDef.name}: ${endDef.text}`);
   pushJournal(s, { planetId: 'saga-ending', kind: 'Saga Ending', text: `${endDef.name}. ${got}. The Choir of the Drowned Harmonic is yours.` });
   return { ok: true, text: `${endDef.name} — ${endDef.text} ${got}. 🎶 Choir of the Drowned Harmonic gained!` };
+}
+
+
+// ---------------------------------------------------------------------------
+// V16 — Planetary Development: tiers, population, happiness, specialization,
+// defenses, surveys, trade routes, local events. Planet traits (specialty,
+// difficulty, hazard, kind) drive real production/defense/strategy effects.
+// ---------------------------------------------------------------------------
+export const DEV_TIERS = [
+  { name: 'Outpost', housing: 120, jobs: 40 },
+  { name: 'Settlement', housing: 400, jobs: 150 },
+  { name: 'Colony', housing: 1200, jobs: 450 },
+  { name: 'Metropolis', housing: 4000, jobs: 1500 },
+  { name: 'Capital World', housing: 12000, jobs: 5000 },
+];
+export const DEV_UPGRADE_COSTS: Cost[][] = [
+  [{ resource: 'credits', amount: 300 }, { resource: 'titanium', amount: 120 }],
+  [{ resource: 'credits', amount: 900 }, { resource: 'crystals', amount: 150 }],
+  [{ resource: 'credits', amount: 2400 }, { resource: 'titanium', amount: 500 }, { resource: 'crystals', amount: 300 }],
+  [{ resource: 'credits', amount: 6000 }, { resource: 'rareMatter', amount: 200 }, { resource: 'crystals', amount: 600 }],
+];
+export const RESOURCE_SPECS = ['credits', 'energy', 'titanium', 'crystals', 'rareMatter', 'darkEnergy', 'fragments'] as const;
+export function planetDefAny(s: GameState, pid: string): (typeof PLANETS)[number] | ProceduralPlanet | undefined {
+  return PLANETS.find((x) => x.id === pid) ?? s.proceduralPlanets.find((x) => x.id === pid);
+}
+export function planetDevOf(s: GameState, pid: string): PlanetDev {
+  if (!s.planetDev) s.planetDev = {};
+  let dev = s.planetDev[pid];
+  if (!dev) {
+    dev = { tier: 0, specialization: 'balanced', population: 40, happiness: 70, defense: 0, surveyed: false, tradeRoute: '' };
+    s.planetDev[pid] = dev;
+  }
+  return dev;
+}
+export function hazardPenalty(s: GameState, pid: string): number {
+  const p = planetDefAny(s, pid);
+  if (!p) return 0;
+  const hz = (p as ProceduralPlanet).hazard as string | undefined;
+  if (hz) {
+    if (hz === 'None detected') return 0;
+    if (hz.includes('Seismic')) return 15;
+    if (hz.includes('Temporal')) return 20;
+    return 10;
+  }
+  return p.difficulty >= 8 ? 10 : p.difficulty >= 6 ? 5 : 0;
+}
+export function colonyHappinessMult(dev: PlanetDev): number {
+  return 0.55 + (Math.min(100, Math.max(0, dev.happiness)) / 100) * 0.6;
+}
+export function colonyProduction(s: GameState): Partial<Resources> {
+  const out: Partial<Resources> = {};
+  const add = (r: keyof Resources, v: number) => { out[r] = (out[r] ?? 0) + v; };
+  for (const pid of s.colonies) {
+    const p = planetDefAny(s, pid);
+    if (!p) continue;
+    const dev = planetDevOf(s, pid);
+    const tierMult = 1 + dev.tier * 0.5;
+    const surveyMult = dev.surveyed ? 1.25 : 1;
+    const happy = colonyHappinessMult(dev);
+    const base = (0.16 + p.difficulty * 0.02) * tierMult * surveyMult * happy;
+    const spec = dev.specialization;
+    if (spec === 'fortress') {
+      add(p.specialty, base * 0.8);
+    } else if (spec !== 'balanced' && (RESOURCE_SPECS as readonly string[]).includes(spec)) {
+      add(spec as keyof Resources, base * 2.2);
+    } else {
+      add(p.specialty, base);
+    }
+    add('credits', 0.25 * (1 + dev.tier * 0.4) * happy * (spec === 'balanced' || spec === 'fortress' ? 1 : 0.7));
+    if (dev.tradeRoute) {
+      const civ = civById(s, dev.tradeRoute);
+      if (civ && civ.tradePact) add('credits', civ.economy * 0.002 * (1 + dev.tier * 0.3) * happy);
+    }
+  }
+  return out;
+}
+export function colonyDefensePower(s: GameState): number {
+  let total = 0;
+  for (const pid of s.colonies) {
+    const dev = planetDevOf(s, pid);
+    if (dev.defense <= 0) continue;
+    total += dev.defense * 25 * (1 + dev.tier * 0.25) * (dev.specialization === 'fortress' ? 1.5 : 1);
+  }
+  return Math.round(total);
+}
+export function devTierName(tier: number): string {
+  return DEV_TIERS[Math.min(4, Math.max(0, tier))].name;
+}
+export function upgradePlanet(s: GameState, pid: string): DiploResult {
+  if (!s.colonies.includes(pid)) return { ok: false, text: 'That world is not your colony.' };
+  const dev = planetDevOf(s, pid);
+  if (dev.tier >= 4) return { ok: false, text: `${planetDefAny(s, pid)?.name} is already a Capital World.` };
+  const cost = DEV_UPGRADE_COSTS[dev.tier];
+  if (!canAfford(s, cost)) return { ok: false, text: `Upgrade to ${devTierName(dev.tier + 1)} needs ${cost.map((c) => `${c.amount} ${RESOURCE_META[c.resource].name}`).join(', ')}.` };
+  spend(s, cost);
+  dev.tier++;
+  dev.happiness = Math.min(100, dev.happiness + 3);
+  const p = planetDefAny(s, pid);
+  pushJournal(s, { planetId: pid, kind: 'Development', text: `${p?.name} developed into a ${devTierName(dev.tier)}.` });
+  return { ok: true, text: `🏙️ ${p?.name} is now a ${devTierName(dev.tier)} (housing ${DEV_TIERS[dev.tier].housing}, jobs ${DEV_TIERS[dev.tier].jobs}).` };
+}
+export function setPlanetSpecialization(s: GameState, pid: string, spec: string): DiploResult {
+  if (!s.colonies.includes(pid)) return { ok: false, text: 'That world is not your colony.' };
+  const dev = planetDevOf(s, pid);
+  if (dev.tier < 1 && spec !== 'balanced') return { ok: false, text: 'Specialization requires at least a Settlement (tier 1) — upgrade first.' };
+  if (spec !== 'balanced' && spec !== 'fortress' && !(RESOURCE_SPECS as readonly string[]).includes(spec))
+    return { ok: false, text: 'Unknown specialization.' };
+  dev.specialization = spec;
+  const p = planetDefAny(s, pid);
+  const label = spec === 'balanced' ? 'balanced development' : spec === 'fortress' ? 'fortress world' : `${spec} extraction focus`;
+  return { ok: true, text: `🎯 ${p?.name} specializes in ${label}.` };
+}
+export const PLANET_SURVEY_COST: Cost[] = [{ resource: 'energy', amount: 60 }, { resource: 'credits', amount: 150 }];
+export function planetDefenseCost(dev: PlanetDev): Cost[] {
+  return [{ resource: 'titanium', amount: 180 + dev.defense * 150 }, { resource: 'crystals', amount: 60 + dev.defense * 60 }];
+}
+export function buildPlanetDefense(s: GameState, pid: string): DiploResult {
+  if (!s.colonies.includes(pid)) return { ok: false, text: 'That world is not your colony.' };
+  const dev = planetDevOf(s, pid);
+  if (dev.defense >= 3) return { ok: false, text: 'Defense grid already at maximum (Lv3).' };
+  const cost = planetDefenseCost(dev);
+  if (!canAfford(s, cost)) return { ok: false, text: `Defense upgrade needs ${cost.map((c) => `${c.amount} ${RESOURCE_META[c.resource].name}`).join(', ')}.` };
+  spend(s, cost);
+  dev.defense++;
+  return { ok: true, text: `🛡️ ${planetDefAny(s, pid)?.name} defense grid Lv${dev.defense} (+${Math.round(25 * (1 + dev.tier * 0.25) * (dev.specialization === 'fortress' ? 1.5 : 1))} defense per level).` };
+}
+export function surveyPlanet(s: GameState, pid: string): DiploResult {
+  if (!s.colonies.includes(pid)) return { ok: false, text: 'Survey your own colonies only.' };
+  const dev = planetDevOf(s, pid);
+  if (dev.surveyed) return { ok: false, text: 'Already surveyed.' };
+  const cost = PLANET_SURVEY_COST;
+  if (!canAfford(s, cost)) return { ok: false, text: `Planetary survey needs ${cost.map((c) => `${c.amount} ${RESOURCE_META[c.resource].name}`).join(', ')}.` };
+  spend(s, cost);
+  dev.surveyed = true;
+  const p = planetDefAny(s, pid);
+  pushJournal(s, { planetId: pid, kind: 'Survey', text: `Full planetary survey of ${p?.name} complete (+25% production).` });
+  return { ok: true, text: `🔭 ${p?.name} surveyed — production +25% permanently.` };
+}
+export function setTradeRoute(s: GameState, pid: string, civId: string): DiploResult {
+  if (!s.colonies.includes(pid)) return { ok: false, text: 'Trade routes run from your colonies.' };
+  const dev = planetDevOf(s, pid);
+  if (!civId) { dev.tradeRoute = ''; return { ok: true, text: 'Trade route cancelled.' }; }
+  const civ = civById(s, civId);
+  if (!civ) return { ok: false, text: 'Unknown civilization.' };
+  if (!civ.tradePact) return { ok: false, text: `A route to ${civ.name} needs a trade pact first (Alliance tab).` };
+  dev.tradeRoute = civId;
+  return { ok: true, text: `🚢 Trade route established: ${planetDefAny(s, pid)?.name} ⇄ ${civ.name} (credits scale with their economy).` };
+}
+/** Hourly population growth + happiness drift for every colony. */
+export function colonyTickHourly(s: GameState, hours: number): void {
+  if (hours <= 0) return;
+  for (const pid of s.colonies) {
+    const dev = planetDevOf(s, pid);
+    const housing = DEV_TIERS[dev.tier].housing;
+    const jobs = DEV_TIERS[dev.tier].jobs;
+    const growth = Math.max(0, (housing - dev.population)) * 0.012 * hours * (dev.happiness > 35 ? 1 : 0.3);
+    dev.population = Math.min(housing, dev.population + growth);
+    const employment = dev.population > 0 ? Math.min(1, jobs / dev.population) : 1;
+    const surplus = housing > 0 ? Math.max(0, 1 - dev.population / housing) : 0;
+    const target = Math.max(5, Math.min(100 - hazardPenalty(s, pid), 45 + surplus * 25 + employment * 25 - hazardPenalty(s, pid)));
+    dev.happiness += Math.max(-2 * hours, Math.min(2 * hours, target - dev.happiness));
+  }
+}
+const COLONY_EVENTS: { match: string[]; text: string; happiness: number; kind: 'boom' | 'calm' | 'crisis' }[] = [
+  { match: ['Seismic'], text: 'tectonic tremors rattle the {p} highlands — engineers shore up districts', happiness: -10, kind: 'crisis' },
+  { match: ['Ion', 'Magnetic'], text: 'ion storms fry surface relays over {p}; crews work through the static', happiness: -8, kind: 'crisis' },
+  { match: ['Spore'], text: 'spore winds drift over {p}; medics order a week of masks and patience', happiness: -6, kind: 'crisis' },
+  { match: ['Temporal'], text: 'temporal static on {p} makes calendars stutter; nobody agrees what day it is', happiness: -5, kind: 'crisis' },
+  { match: ['', 'None'], text: 'a trade boom lifts {p}: new manufactories, full docks, longer tables', happiness: 8, kind: 'boom' },
+];
+/** Daily local events per colony — deterministic by (colony, galactic day). */
+export function colonyDailyEvent(s: GameState, galDay: number): void {
+  for (const pid of s.colonies) {
+    const p = planetDefAny(s, pid);
+    if (!p) continue;
+    let seed = galDay * 2654435761;
+    for (let i = 0; i < pid.length; i++) seed = (seed ^ pid.charCodeAt(i) * 40503) >>> 0;
+    const rng = mulberry32(seed);
+    if (rng() >= 0.07) continue;
+    const hz = (p as ProceduralPlanet).hazard ?? '';
+    const ev = COLONY_EVENTS.find((e) => e.match.some((m) => m && hz.includes(m))) ?? COLONY_EVENTS[COLONY_EVENTS.length - 1];
+    const dev = planetDevOf(s, pid);
+    dev.happiness = Math.max(0, Math.min(100, dev.happiness + ev.happiness));
+    const text = ev.text.replace('{p}', p.name);
+    if (ev.kind === 'crisis') pushJournal(s, { planetId: pid, kind: 'Colony Crisis', text });
+    else pushJournal(s, { planetId: pid, kind: 'Colony Boom', text });
+  }
 }
 
 export { ARTIFACTS, BUILDINGS, HEROES, LEGEND_HEROES, PLANETS, REALMS, SHIPS, TECHS };

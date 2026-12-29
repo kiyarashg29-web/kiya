@@ -215,6 +215,8 @@ export interface SagaEffects { credits?: number; darkEnergy?: number; fragments?
 export interface SagaOptionDef { id: string; label: string; harmony: number; blurb: string; effectText: string; effects: SagaEffects; }
 export interface SagaChapterDef { id: string; title: string; lore: string; objective: { kind: 'explored' | 'colonies' | 'artifacts' | 'bossRush' | 'conquest'; target: number; label: string }; bossId: string; decision?: { prompt: string; options: SagaOptionDef[] }; }
 
+export interface PlanetDev { tier: number; specialization: string; population: number; happiness: number; defense: number; surveyed: boolean; tradeRoute: string; }
+
 export interface GameState {
   version: number;
   playerName: string;
@@ -258,6 +260,7 @@ export interface GameState {
   projects: Record<string, number>; // megastructure id -> completed stages
   bossRushStage: number;
   saga: SagaState; // V15 Ancient Entity Saga progression (persists across ascensions)
+  planetDev: Record<string, PlanetDev>; // V16 per-colony development (lazy defaults for older colonies)
   alliance: { name: string; level: number; points: number } | null;
   lastSeenAt: number;
   createdAt: number;

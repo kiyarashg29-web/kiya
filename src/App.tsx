@@ -1,5 +1,6 @@
 import { Component, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import MapCanvas from './components/MapCanvas';
+import { buildPlanetDefense, setPlanetSpecialization, setTradeRoute, surveyPlanet, upgradePlanet } from './game/engine';
 import { beginSagaBoss, makeSagaDecision, sagaBossLost, sagaBossTeam, sagaBossWon } from './game/engine';
 import { pushCloudSave } from './game/cloud';
 import { assignCommander, assignGroupCommander, awardCommanderXp, createFleetGroup, deleteFleetGroup, detachShip, maintainFleet, recordBattle, recruitCommander, returnShip, runFleetMission, setGroupFormation, spendReadiness } from './game/engine';
@@ -756,6 +757,36 @@ export default function App() {
       const ok = mutate((s) => { const r = makeSagaDecision(s, optionId); txt = r.text; return r.ok; });
       pushToast(txt, ok === false ? 'error' : 'good');
       if (ok !== false) sfx.victory();
+    },
+    upgradePlanet: (planetId) => {
+      let txt = '';
+      const ok = mutate((s) => { const r = upgradePlanet(s, planetId); txt = r.text; return r.ok; });
+      pushToast(txt, ok === false ? 'error' : 'good');
+      if (ok !== false) sfx.build();
+    },
+    setPlanetSpec: (planetId, spec) => {
+      let txt = '';
+      const ok = mutate((s) => { const r = setPlanetSpecialization(s, planetId, spec); txt = r.text; return r.ok; });
+      pushToast(txt, ok === false ? 'error' : 'good');
+      if (ok !== false) sfx.click();
+    },
+    buildPlanetDefense: (planetId) => {
+      let txt = '';
+      const ok = mutate((s) => { const r = buildPlanetDefense(s, planetId); txt = r.text; return r.ok; });
+      pushToast(txt, ok === false ? 'error' : 'good');
+      if (ok !== false) sfx.build();
+    },
+    surveyPlanetAction: (planetId) => {
+      let txt = '';
+      const ok = mutate((s) => { const r = surveyPlanet(s, planetId); txt = r.text; return r.ok; });
+      pushToast(txt, ok === false ? 'error' : 'good');
+      if (ok !== false) sfx.portal();
+    },
+    setTradeRoute: (planetId, civId) => {
+      let txt = '';
+      const ok = mutate((s) => { const r = setTradeRoute(s, planetId, civId); txt = r.text; return r.ok; });
+      pushToast(txt, ok === false ? 'error' : 'good');
+      if (ok !== false) sfx.click();
     },
     claimMission: (id) => {
       const md = CAMPAIGN.find((m) => m.id === id) ?? DAILY_POOL.find((m) => m.id === id) ?? LEGEND_CAMPAIGN.find((m) => m.id === id);

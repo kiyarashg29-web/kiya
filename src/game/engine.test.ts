@@ -1,11 +1,12 @@
 import { describe, expect, it } from 'vitest';
 import {
   canAfford, computeCapacity, costAtLevel, deserialize, enemyTeamForRealm, ensureStarterCity, fleetPower,
-  advanceGalacticDay, advise, ascend, beginSagaBoss, makeSagaDecision, sagaBossTeam, sagaBossWon, sagaEndingForScore, sagaHarmonyScore, sagaObjectiveStatus, assignCommander, assignGroupCommander, awardCommanderXp, commanderLevelOf, createFleetGroup, deleteFleetGroup, detachShip, fleetSynergyMult, fleetUpkeepPerSecond, groupPower, logisticsDiscount, maintainFleet, raiderPower, recruitCommander, readinessMult, returnShip, runFleetMission, setGroupFormation, spendReadiness, bondSummary, bossRushReward, bossRushTeam, buildMegastructureStage, civicPulse, civById, claimConquestTier, conquestStatus, declareWarOn, deepScanPlanet, defensePower, embargoCiv, fleetBattle, galacticNews, giftCiv, generateProceduralPlanet, districtBonusMap, districtsOf, exploreOutcome, forgeArtifact, isDiscovered, legacyBonusPct, pushChronicle, resolveInvasion, shipUpgradeCost, signPact, signTradePact, upgradeShip, marketMultiplier, npcCivilizations, pushJournal, realmStanding, generateTerrain, heroStats, mulberry32, nemesisReward, nemesisTeam, newGame, productionPerSecond, recordNemesisBattle, recoverSaveState, rollHero, rollLegend,
+  advanceGalacticDay, advise, ascend, buildPlanetDefense, colonyDailyEvent, colonyDefensePower, colonyProduction, colonyTickHourly, planetDevOf, setPlanetSpecialization, setTradeRoute, surveyPlanet, upgradePlanet, beginSagaBoss, makeSagaDecision, sagaBossTeam, sagaBossWon, sagaEndingForScore, sagaHarmonyScore, sagaObjectiveStatus, assignCommander, assignGroupCommander, awardCommanderXp, commanderLevelOf, createFleetGroup, deleteFleetGroup, detachShip, fleetSynergyMult, fleetUpkeepPerSecond, groupPower, logisticsDiscount, maintainFleet, raiderPower, recruitCommander, readinessMult, returnShip, runFleetMission, setGroupFormation, spendReadiness, bondSummary, bossRushReward, bossRushTeam, buildMegastructureStage, civicPulse, civById, claimConquestTier, conquestStatus, declareWarOn, deepScanPlanet, defensePower, embargoCiv, fleetBattle, galacticNews, giftCiv, generateProceduralPlanet, districtBonusMap, districtsOf, exploreOutcome, forgeArtifact, isDiscovered, legacyBonusPct, pushChronicle, resolveInvasion, shipUpgradeCost, signPact, signTradePact, upgradeShip, marketMultiplier, npcCivilizations, pushJournal, realmStanding, generateTerrain, heroStats, mulberry32, nemesisReward, nemesisTeam, newGame, productionPerSecond, recordNemesisBattle, recoverSaveState, rollHero, rollLegend,
   serialize, simulateBattle, spend, teamUnits, tick, tradeSell, upgradeCost,
 } from './engine';
 import { CAMPAIGN, HEROES, buildingDef, heroDef } from './data';
 import { GRID } from './types';
+import type { GameState } from './types';
 import type { CombatUnit } from './types';
 
 describe('new game & terrain', () => {
@@ -953,5 +954,98 @@ describe('V15 Ancient Entity Saga — objectives, bosses, branching decisions, e
     const healed = deserialize(JSON.stringify(old));
     expect(healed?.saga.stage).toBe('objective');
     expect(healed?.saga.chapter).toBe(0);
+  });
+});
+
+describe('V16 Planetary Development — tiers, specialization, defenses, routes, events', () => {
+  const rich = (s: GameState) => { s.resources.credits = 100000; s.resources.titanium = 100000; s.resources.crystals = 100000; s.resources.energy = 100000; s.resources.rareMatter = 100000; return s; };
+  it('colonies produce by specialty; tier upgrade multiplies output', () => {
+    const s = rich(newGame());
+    s.colonies = ['verd-1']; // find its specialty dynamically below
+    const p = s.proceduralPlanets[0] ?? null;
+    void p;
+    const before = (colonyProduction(s).credits ?? 0);
+    expect(before).toBeGreaterThan(0);
+    const dev = planetDevOf(s, 'verd-1');
+    expect(dev.tier).toBe(0);
+    expect(upgradePlanet(s, 'verd-1').ok).toBe(true);
+    expect(planetDevOf(s, 'verd-1').tier).toBe(1);
+    expect(colonyProduction(s).credits ?? 0).toBeGreaterThan(before);
+    expect(upgradePlanet(s, 'verd-99').ok).toBe(false); // not a colony
+  });
+  it('specialization needs tier≥1 and redirects output ×2.2 to the chosen resource', () => {
+    const s = rich(newGame());
+    s.colonies = ['verd-1'];
+    expect(setPlanetSpecialization(s, 'verd-1', 'titanium').ok).toBe(false); // tier 0
+    upgradePlanet(s, 'verd-1');
+    const balancedTi = colonyProduction(s).titanium ?? 0;
+    expect(setPlanetSpecialization(s, 'verd-1', 'titanium').ok).toBe(true);
+    const specTi = colonyProduction(s).titanium ?? 0;
+    expect(specTi).toBeGreaterThan(balancedTi + 0.05);
+    expect(setPlanetSpecialization(s, 'verd-1', 'bogus').ok).toBe(false);
+  });
+  it('defense grids add real defense power; fortress multiplies them', () => {
+    const s = rich(newGame());
+    s.colonies = ['verd-1'];
+    const d0 = defensePower(s);
+    expect(buildPlanetDefense(s, 'verd-1').ok).toBe(true);
+    expect(colonyDefensePower(s)).toBeGreaterThan(0);
+    expect(defensePower(s)).toBeGreaterThan(d0);
+    upgradePlanet(s, 'verd-1');
+    setPlanetSpecialization(s, 'verd-1', 'fortress');
+    const dFort = colonyDefensePower(s);
+    setPlanetSpecialization(s, 'verd-1', 'balanced');
+    expect(colonyDefensePower(s)).toBeLessThan(dFort);
+    expect(buildPlanetDefense(s, 'verd-1').ok).toBe(true);
+    expect(buildPlanetDefense(s, 'verd-1').ok).toBe(true);
+    expect(buildPlanetDefense(s, 'verd-1').ok).toBe(false); // Lv3 cap
+  });
+  it('trade routes pay while a pact lasts and suspend on embargo', () => {
+    const s = rich(newGame());
+    s.colonies = ['verd-1'];
+    expect(setTradeRoute(s, 'verd-1', 'synod').ok).toBe(false); // no pact yet
+    expect(signTradePact(s, 'synod').ok).toBe(true);
+    expect(setTradeRoute(s, 'verd-1', 'synod').ok).toBe(true);
+    const withRoute = colonyProduction(s).credits ?? 0;
+    embargoCiv(s, 'synod');
+    const suspended = colonyProduction(s).credits ?? 0;
+    expect(suspended).toBeLessThan(withRoute);
+    expect(setTradeRoute(s, 'verd-1', '').ok).toBe(true);
+  });
+  it('population grows in tick hours; happiness drifts to target; events are deterministic', () => {
+    const s = newGame();
+    s.colonies = ['verd-1'];
+    const dev = planetDevOf(s, 'verd-1');
+    const pop0 = dev.population;
+    colonyTickHourly(s, 24);
+    expect(dev.population).toBeGreaterThan(pop0);
+    // happiness drifts toward an equilibrium target (housing surplus shrinks as pop fills)
+    colonyTickHourly(s, 500);
+    expect(dev.happiness).toBeGreaterThanOrEqual(30);
+    expect(dev.happiness).toBeLessThanOrEqual(95);
+    expect(dev.population).toBeLessThanOrEqual(120); // tier-0 housing cap
+    const hSettled = dev.happiness;
+    colonyTickHourly(s, 200);
+    expect(Math.abs(dev.happiness - hSettled)).toBeLessThan(6); // converged near target
+    // daily events deterministic: same state+day → same journal outcome
+    const mk = () => { const x = newGame(); x.colonies = ['verd-1', 'verd-2']; x.proceduralPlanets = [{ id: 'proc-9', name: 'X-9', kind: 'Barren', desc: '', realmId: 'verdance', specialty: 'titanium', difficulty: 4, population: 'sparsity', hazard: 'Seismic unrest', history: '', colonizeCost: [], exploreReward: [] }]; x.colonies.push('proc-9'); return x; };
+    const a = mk(); const b = mk();
+    for (let d = 1; d <= 60; d++) { colonyDailyEvent(a, d); colonyDailyEvent(b, d); }
+    expect(a.journal.map((j) => j.text)).toEqual(b.journal.map((j) => j.text));
+    expect(a.journal.length).toBeGreaterThan(0);
+  });
+  it('survey is one-time and boosts production; old saves backfill planetDev', () => {
+    const s = rich(newGame());
+    s.colonies = ['verd-1'];
+    const total = (x: GameState) => Object.values(colonyProduction(x)).reduce((a, b) => a + (b ?? 0), 0);
+    const before = total(s);
+    expect(surveyPlanet(s, 'verd-1').ok).toBe(true);
+    expect(total(s)).toBeGreaterThan(before);
+    expect(surveyPlanet(s, 'verd-1').ok).toBe(false);
+    const old = JSON.parse(serialize(newGame())) as Record<string, unknown>;
+    delete old.planetDev;
+    const healed = deserialize(JSON.stringify(old));
+    expect(healed?.planetDev).toEqual({});
+    expect(planetDevOf(healed!, 'verd-1').tier).toBe(0);
   });
 });

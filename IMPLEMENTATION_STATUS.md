@@ -63,3 +63,9 @@ Updated: 2026-12-29 · Build: ✅ · Tests: **72/72 ✓** · Branch: `arena/38b6
 - 5 chapters with real objectives (exploration/colonies/artifacts/Boss Rush/Conquest), 5 guardian bosses (finale Phase II), 13 branching decisions with mechanical effects (relations, nemesis mult, colony sacrifice, resources), 3 endings by harmony score, Cosmic artifact reward. Saga state persists across ascension; backfilled for old saves.
 - Tests: **100/100** (+5). Build green.
 - Next exact actions: (1) V16 planetary development for procedural (and named) colonies — tiers, population/housing/employment, specialization, defenses, local events/crises, trade routes; (2) V17+ backlog selection (galactic elections, civ revolutions, hero loyalty, museums/archives, interdimensional trade, disasters — only meaningful ones); (3) graphics pass if capacity remains.
+
+
+## Build v17 — V16 Planetary Development (2026-12-29)
+- `planetDev` per colony: tiers 0–4 with upgrade costs, pop growth (hourly tick), happiness drift (housing surplus/employment/hazard penalty), specialization (from tier≥1), defense installations Lv0–3 (fortress ×1.5), surveys, trade routes (pact-gated, embargo-suspended), daily seeded local events/crises. Galaxy colonies panel UI.
+- Tests: **106/106** (+6). Build green.
+- Next: V17+ bundle — galactic elections, civ revolutions, galactic disasters, hero loyalty, interdimensional freight premium, secret civilization reveal; then final docs/ZIP/handover.

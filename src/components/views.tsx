@@ -5,7 +5,7 @@ import {
 } from '../game/data';
 import {
   LEGEND_SUMMON_COST, SUMMON_COST, SUMMON10_COST, advise, bondSummary, canAfford, civicPulse, districtsOf, FORMATIONS, FORGE_COST, galacticNews, isDiscovered, shipUpgradeCost, npcCivilizations, realmStanding, defensePower, empirePower, evolutionCost, explorationMultiplier,
-  alliedSupportPower, commanderLevelOf, sagaObjectiveStatus, fleetPower, fleetUpkeepPerSecond, groupPower, CONQUEST_TIERS, conquestStatus, heroPower, heroStats, maintainFleetCost, planetExploreRewards, productionPerSecond, synergyBonus, xpForLevel,
+  alliedSupportPower, commanderLevelOf, sagaObjectiveStatus, DEV_TIERS, DEV_UPGRADE_COSTS, PLANET_SURVEY_COST, devTierName, planetDefenseCost, planetDevOf, fleetPower, fleetUpkeepPerSecond, groupPower, CONQUEST_TIERS, conquestStatus, heroPower, heroStats, maintainFleetCost, planetExploreRewards, productionPerSecond, synergyBonus, xpForLevel,
 } from '../game/engine';
 import { sfx } from '../game/audio';
 import HeroPortrait from './HeroPortrait';
@@ -53,6 +53,11 @@ export interface GameActions {
   runMission: (groupId: string, kind: 'escort' | 'intercept' | 'expedition') => void;
   fightSagaBoss: () => void;
   makeSagaDecision: (optionId: string) => void;
+  upgradePlanet: (planetId: string) => void;
+  setPlanetSpec: (planetId: string, spec: string) => void;
+  buildPlanetDefense: (planetId: string) => void;
+  surveyPlanetAction: (planetId: string) => void;
+  setTradeRoute: (planetId: string, civId: string) => void;
   claimEvent: () => void;
   createAlliance: (name: string) => void;
   donateAlliance: (amount: number) => void;
@@ -394,6 +399,50 @@ export function GalaxyView({ s, act }: { s: GameState; act: GameActions }) {
                 </div>
               );
             })}
+          <section className="panel">
+            <h3>🏙️ Planetary Development (V16)</h3>
+            <p className="muted">Tiers raise housing, jobs and production. Population grows toward housing; happiness follows surplus, employment and hazards. Specialization reshapes output, defense grids add real defense power, surveys permanently boost yield, and trade routes pay credits while a pact lasts.</p>
+            {s.colonies.length === 0 && <p className="muted">No colonies yet — colonize a discovered world above.</p>}
+            {s.colonies.map((pid) => {
+              const p = PLANETS.find((x) => x.id === pid) ?? s.proceduralPlanets.find((x) => x.id === pid);
+              if (!p) return null;
+              const dev = planetDevOf(s, pid);
+              const tier = DEV_TIERS[dev.tier];
+              const upCost = dev.tier < 4 ? DEV_UPGRADE_COSTS[dev.tier] : null;
+              const pactCivs = s.galCivs.filter((c) => c.tradePact);
+              const fmt = (cs: { amount: number; resource: string }[]) => cs.map((c) => `${c.amount} ${c.resource}`).join(', ');
+              return (
+                <div key={pid} className="civ-card">
+                  <strong>{p.name}</strong> <small className="muted">· {devTierName(dev.tier)} · {p.kind} · specialty {p.specialty}{dev.surveyed ? ' · 🔭 surveyed' : ''}</small>
+                  <div className="civ-stats">
+                    <span>👥 {Math.round(dev.population)}/{tier.housing}</span>
+                    <span>💼 jobs {tier.jobs}</span>
+                    <span>😊 happiness {Math.round(dev.happiness)}%</span>
+                    <span>🛡️ defense Lv{dev.defense}</span>
+                    <span>🎯 {dev.specialization}</span>
+                    {dev.tradeRoute && <span>🚢 → {s.galCivs.find((c) => c.id === dev.tradeRoute)?.name}</span>}
+                  </div>
+                  <div className="btn-row wrap">
+                    {upCost && <button className="btn btn-primary" disabled={!canAfford(s, upCost)} onClick={() => act.upgradePlanet(pid)}>⬆️ {devTierName(dev.tier + 1)} ({fmt(upCost)})</button>}
+                    <button className={`btn btn-small ${dev.specialization === 'balanced' ? 'btn-primary' : ''}`} onClick={() => act.setPlanetSpec(pid, 'balanced')}>⚖️ Balanced</button>
+                    <button className={`btn btn-small ${dev.specialization === p.specialty ? 'btn-primary' : ''}`} disabled={dev.tier < 1} onClick={() => act.setPlanetSpec(pid, p.specialty)} title="Tier ≥1 · specialty ×2.2">★ {p.specialty} ×2.2</button>
+                    <button className={`btn btn-small ${dev.specialization === 'fortress' ? 'btn-primary' : ''}`} disabled={dev.tier < 1} onClick={() => act.setPlanetSpec(pid, 'fortress')} title="Tier ≥1 · defense grids ×1.5">🏰 Fortress</button>
+                    {!dev.surveyed && <button className="btn btn-gold" disabled={!canAfford(s, PLANET_SURVEY_COST)} onClick={() => act.surveyPlanetAction(pid)}>🔭 Survey ({fmt(PLANET_SURVEY_COST)})</button>}
+                    {dev.defense < 3 && <button className="btn btn-small" disabled={!canAfford(s, planetDefenseCost(dev))} onClick={() => act.buildPlanetDefense(pid)}>🛡️ Defense + ({fmt(planetDefenseCost(dev))})</button>}
+                  </div>
+                  <div className="btn-row wrap">
+                    <span className="muted">Trade route:</span>
+                    {pactCivs.map((c) => (
+                      <button key={c.id} className={`btn btn-small ${dev.tradeRoute === c.id ? 'btn-primary' : ''}`} onClick={() => act.setTradeRoute(pid, c.id)}>{c.name}</button>
+                    ))}
+                    {dev.tradeRoute && <button className="btn btn-small" onClick={() => act.setTradeRoute(pid, '')}>Cancel route</button>}
+                    {pactCivs.length === 0 && <small className="muted">sign a trade pact (Alliance tab) to open routes</small>}
+                  </div>
+                </div>
+              );
+            })}
+          </section>
+
           </section>
             <h3>🔭 Deep Scan — Procedural Worlds (V16)</h3>
             <p className="muted">Spend 120⚡ to chart a newly generated world beyond the mapped lanes. Seeded and permanent once charted; hazards and histories included.</p>

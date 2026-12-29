@@ -1,5 +1,9 @@
 # MULTIVERSE WAR — Changelog
 
+## v17 — Planetary Development (roadmap V16) — 2026-12-29
+- Every colony now develops: 5 tiers (Outpost→Capital World) with housing/jobs, population growth, happiness equilibrium (surplus/employment/hazard), production specialization (resource ×2.2 / fortress), defense grids feeding real defense power, one-time planetary surveys (+25%), trade routes to pact civs (suspend on embargo), and seeded local events/crises journaled per world.
+- Tests 106/106.
+
 ## v16 — Ancient Entity Saga (roadmap V15) — 2026-12-29
 - "Veshkaar, the Drowned Harmonic": 5-chapter endgame saga (objectives → guardian bosses via real simulateBattle → branching decisions with permanent consequences: civ relations, Nemesis power, colony sacrifice, resources). Endings (Requiem/Throne/Drift) by harmony tally; grants the Cosmic artifact *Choir of the Drowned Harmonic*; persists across ascensions; wired into Chronicle/Journal. Finale is a Phase II vengeful boss.
 - Tests 100/100.
