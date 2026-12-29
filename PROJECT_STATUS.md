@@ -271,3 +271,23 @@ Planning/audit session per brief §43–44 (no gameplay code changed):
   ready, owner-gated deployment).
 - Backup: `backups/multiverse-war-pre-blueprint-v7.zip`. Build/tests
   re-verified unchanged (37/37).
+
+---
+
+## v9 addendum — V8 phase implemented: Replay Theater + Advisor + save integrity (2026-12-29)
+
+Per the Part-43 workflow (audit → roadmap docs → first high-value phase):
+- **Roadmap/docs (Part 40):** `ROADMAP.md`, `SYSTEMS.md`, `GAME_DESIGN.md`,
+  `BACKEND.md`, `TESTING.md` created; `BLUEPRINT.md` is the master inventory.
+  Backup: `backups/multiverse-war-pre-v9-v8.zip`.
+- **Battle Replay Theater ✅:** retained last battle; pause/play, 0.5×/1×/2×,
+  restart, timeline scrubber, click-any-log-line-to-jump — all stepping the
+  real recorded snapshots (deterministic replay by construction).
+- **Strategic Advisor ✅:** `advise()` — 8 explainable rules over live state
+  (claims, storage ≥92%, team slots, idle lab, affordable upgrade, explore),
+  ODIN panel in Empire + Missions; unit-tested incl. determinism/no-double-claim.
+- **Save integrity ✅:** backup-slot rotation on every persist +
+  `recoverSaveState` fallback (corrupt primary → backup; never silent reset).
+- **Verified:** build ✅ · tests ✅ **45/45** (8 new). ⚠️ Browser visual QA
+  still pending user-side; next phase per ROADMAP: V9 living systems
+  (Nemesis, Districts, Civic Pulse, Hero Bonds).

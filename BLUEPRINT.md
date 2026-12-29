@@ -352,3 +352,11 @@ Browser visual QA pending since v3 (no browser in sandbox) · multiplayer simula
 
 ## Appendix B — this session's compliance (§44)
 Backup taken (`backups/multiverse-war-pre-blueprint-v7.zip`) · audit from source (counts verified above) · **zero gameplay changes** (planning deliverable) · build + tests re-verified · ZIP verified. No feature was claimed without evidence.
+
+---
+
+## Implementation note — V8 phase shipped (2026-12-29, commit `f651807`)
+- **#5 Battle Replay Theater → ✅ Implemented.** Last `BattleResult` retained in App; BattleModal transport (pause/play, 0.5×/1×/2×, restart, timeline scrubber, click-log-line-to-jump) steps the *real* engine snapshots. Entry: Missions → 🎬 Replay last battle.
+- **#2 Strategic Advisor → ✅ Implemented.** Pure rule-based `advise(state, now)` in engine (8 rules, prioritized, explainable, deterministic) + ODIN panel in Empire and Missions. No AI service involved.
+- **Save integrity (P0) → ✅ Implemented.** `persist()` rotates the previous save to `SAVE_BACKUP_KEY` before overwrite; load uses `recoverSaveState(primary, backup)` so corruption can no longer wipe progress.
+- Still pending (honest): browser visual QA of v3–v9 (user-side), npm audit hygiene.

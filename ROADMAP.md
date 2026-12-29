@@ -1,0 +1,40 @@
+# MULTIVERSE WAR — Master Roadmap
+
+Versioned plan (brief Part 36). ✅ done · 🚧 in progress · ⏳ planned. Priorities per Part 37. Items link to BLUEPRINT.md deep-dive cards (#1–#10).
+
+## V8 — Prove and Stabilize (P0/P1) — 🚧 in progress
+- [x] **Battle Replay Theater** — pause/speed/scrub/click-to-jump over real engine snapshots (v9 build, `f651807`)
+- [x] **Strategic Advisor** — rule-based `advise()` + ODIN panel in Empire & Missions (`f651807`)
+- [x] **Save integrity** — backup-slot rotation + `recoverSaveState` fallback (`f651807`)
+- [ ] Browser visual verification of v3–v9 (needs user-side browser; sandbox has none) — **P0 gate for "visuals proven" claims**
+- [ ] Fix findings from that pass; dependency audit (`npm audit` 6 transitive vulns — track, don't panic)
+
+## V9 — Living Civilization (P1/P2)
+- [ ] **Emergent Districts** (BLUEPRINT #3) — cluster bonuses + canvas rings
+- [ ] **Living Nemesis** (#1) — persistent rival from recorded battles + revenge missions
+- [ ] **Civic Pulse** (#4) — workforce/housing/morale derivations (≤+10% effects)
+- [ ] **Hero Bonds** (#7) — curated pair bonuses/rivalries in `synergyBonus`
+- [ ] World Memory (decision log feeding events/dialogue) · Civilization DNA (doctrine from choices)
+
+## V10 — Exploration (P2)
+- [ ] Exploration fog + **Discovery Journal** (#6) · **Artifact Forge** (#9) · **Realm Standing** (§14 diplomacy-lite)
+- [ ] Weekly missions (same engine, 7-day window) · SVG icon set (replace emoji <24px) · EN/FA i18n extraction + RTL pass
+
+## V11 — Ascension (P2/P3)
+- [ ] **Prestige** (#8) with explicit keep/reset contract + save v2 migration
+- [ ] Branching story choices · dynamic market pricing · megastructure foundations (§17)
+
+## V12 — Living Galaxy (P3)
+- [ ] NPC civilization simulation (seeded, local) · galactic trade routes · faction development
+
+## V13 — Expansion (P3/P5)
+- [ ] Advanced fleets (modules/formations) · new battle modes (Boss Rush, Defense) · procedural planets · per-hero AI portrait batches
+
+## V14 — Connected World (P4, backend)
+- [ ] Owner deploys Worker + D1 (see BACKEND.md) → async PvP snapshots, real leaderboards, shared events. **No fake multiplayer before this ships.**
+
+## V15+ — Infinite Evolution (P5/P6)
+- [ ] New eras/realms/systems per player demand; seasonal arcs; co-op bosses (backend-gated)
+
+## Standing rules (every version)
+Tests + build green before commit · backup ZIP per phase (`backups/`, git-ignored) · docs updated same-commit · no simulated system labeled as real · saves never silently reset.
