@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   canAfford, computeCapacity, costAtLevel, deserialize, enemyTeamForRealm, ensureStarterCity, fleetPower,
-  advanceGalacticDay, advise, ascend, assignCommander, assignGroupCommander, awardCommanderXp, commanderLevelOf, createFleetGroup, deleteFleetGroup, detachShip, fleetSynergyMult, fleetUpkeepPerSecond, groupPower, logisticsDiscount, maintainFleet, raiderPower, recruitCommander, readinessMult, returnShip, runFleetMission, setGroupFormation, spendReadiness, bondSummary, bossRushReward, bossRushTeam, buildMegastructureStage, civicPulse, civById, claimConquestTier, conquestStatus, declareWarOn, deepScanPlanet, defensePower, embargoCiv, fleetBattle, galacticNews, giftCiv, generateProceduralPlanet, districtBonusMap, districtsOf, exploreOutcome, forgeArtifact, isDiscovered, legacyBonusPct, pushChronicle, resolveInvasion, shipUpgradeCost, signPact, signTradePact, upgradeShip, marketMultiplier, npcCivilizations, pushJournal, realmStanding, generateTerrain, heroStats, mulberry32, nemesisReward, nemesisTeam, newGame, productionPerSecond, recordNemesisBattle, recoverSaveState, rollHero, rollLegend,
+  advanceGalacticDay, advise, ascend, beginSagaBoss, makeSagaDecision, sagaBossTeam, sagaBossWon, sagaEndingForScore, sagaHarmonyScore, sagaObjectiveStatus, assignCommander, assignGroupCommander, awardCommanderXp, commanderLevelOf, createFleetGroup, deleteFleetGroup, detachShip, fleetSynergyMult, fleetUpkeepPerSecond, groupPower, logisticsDiscount, maintainFleet, raiderPower, recruitCommander, readinessMult, returnShip, runFleetMission, setGroupFormation, spendReadiness, bondSummary, bossRushReward, bossRushTeam, buildMegastructureStage, civicPulse, civById, claimConquestTier, conquestStatus, declareWarOn, deepScanPlanet, defensePower, embargoCiv, fleetBattle, galacticNews, giftCiv, generateProceduralPlanet, districtBonusMap, districtsOf, exploreOutcome, forgeArtifact, isDiscovered, legacyBonusPct, pushChronicle, resolveInvasion, shipUpgradeCost, signPact, signTradePact, upgradeShip, marketMultiplier, npcCivilizations, pushJournal, realmStanding, generateTerrain, heroStats, mulberry32, nemesisReward, nemesisTeam, newGame, productionPerSecond, recordNemesisBattle, recoverSaveState, rollHero, rollLegend,
   serialize, simulateBattle, spend, teamUnits, tick, tradeSell, upgradeCost,
 } from './engine';
 import { CAMPAIGN, HEROES, buildingDef, heroDef } from './data';
@@ -859,5 +859,99 @@ describe('V13 Advanced Fleet Command — commanders, logistics, detachments', ()
     expect(healed?.fleetReadiness).toBe(100);
     expect(healed?.fleetGroups).toEqual([]);
     expect(healed?.battleHistory).toEqual([]);
+  });
+});
+
+describe('V15 Ancient Entity Saga — objectives, bosses, branching decisions, endings', () => {
+  const meetObjective = (s: GameState) => {
+    const ch = s.saga.chapter;
+    if (ch === 0) s.stats.planetsExplored = Math.max(s.stats.planetsExplored, 3);
+    if (ch === 1) s.colonies = ['verd-1', 'verd-2'];
+    if (ch === 2) { s.artifacts = [{ artifactId: 'heart-tree', level: 1, equippedTo: null }, { artifactId: 'rime-core', level: 1, equippedTo: null }]; }
+    if (ch === 3) s.bossRushStage = Math.max(s.bossRushStage, 2);
+    if (ch === 4) { s.colonies = ['verd-1', 'verd-2']; claimConquestTier(s, 'foothold'); }
+  };
+  it('objective gates the guardian fight; winning advances to the decision', () => {
+    const s = newGame();
+    expect(s.saga.stage).toBe('objective');
+    expect(beginSagaBoss(s).ok).toBe(false); // 0/3 explored
+    expect(sagaObjectiveStatus(s).done).toBe(false);
+    s.stats.planetsExplored = 3;
+    expect(sagaObjectiveStatus(s).done).toBe(true);
+    expect(beginSagaBoss(s).ok).toBe(true);
+    expect(s.saga.stage).toBe('boss');
+    const frags0 = s.resources.fragments;
+    expect(sagaBossWon(s).ok).toBe(true);
+    expect(s.saga.stage).toBe('decision');
+    expect(s.saga.bossesDefeated).toContain('listening-deep');
+    expect(s.resources.fragments).toBeGreaterThan(frags0);
+  });
+  it('decisions apply real consequences: broadcast raises all relations; sacrifice needs 2 colonies', () => {
+    const s = newGame();
+    s.stats.planetsExplored = 3; beginSagaBoss(s); sagaBossWon(s);
+    const rel0 = s.galCivs.map((c) => c.rel);
+    expect(makeSagaDecision(s, 'broadcast').ok).toBe(true);
+    expect(s.galCivs.every((c, i) => c.rel >= rel0[i] + 8)).toBe(true);
+    expect(s.saga.chapter).toBe(1);
+    expect(s.saga.decisions['ch1-silence']).toBe('broadcast');
+    // ch4 sacrifice gate
+    const s2 = newGame();
+    s2.saga.chapter = 3; s2.saga.stage = 'decision';
+    s2.colonies = ['verd-1'];
+    expect(makeSagaDecision(s2, 'sacrifice').ok).toBe(false);
+    s2.colonies = ['verd-1', 'verd-2'];
+    s2.planetOwners['verd-2'] = 'player';
+    const de0 = s2.resources.darkEnergy;
+    expect(makeSagaDecision(s2, 'sacrifice').ok).toBe(true);
+    expect(s2.colonies).toEqual(['verd-1']);
+    expect(s2.planetOwners['verd-2']).toBeUndefined();
+    expect(s2.resources.darkEnergy).toBeGreaterThan(de0);
+    // nemesis bargain path
+    const s3 = newGame();
+    s3.saga.chapter = 3; s3.saga.stage = 'decision';
+    const np0 = s3.nemesis.power;
+    expect(makeSagaDecision(s3, 'ally-nemesis').ok).toBe(true);
+    expect(s3.nemesis.power).toBeLessThan(np0);
+  });
+  it('full harmony run reaches the Requiem ending and grants the Choir artifact', () => {
+    const s = newGame();
+    meetObjective(s); beginSagaBoss(s); sagaBossWon(s); makeSagaDecision(s, 'broadcast');
+    meetObjective(s); beginSagaBoss(s); sagaBossWon(s); makeSagaDecision(s, 'let-rift-decide');
+    meetObjective(s); beginSagaBoss(s); sagaBossWon(s); makeSagaDecision(s, 'awaken');
+    meetObjective(s); beginSagaBoss(s); sagaBossWon(s); makeSagaDecision(s, 'ally-nemesis');
+    meetObjective(s); beginSagaBoss(s); sagaBossWon(s);
+    const r = makeSagaDecision(s, 'requiem');
+    expect(r.ok).toBe(true);
+    expect(s.saga.stage).toBe('done');
+    expect(s.saga.ending).toBe('requiem');
+    expect(sagaHarmonyScore(s)).toBe(8);
+    expect(s.artifacts.some((a) => a.artifactId === 'veshkaar-choir')).toBe(true);
+    expect(s.saga.bossesDefeated).toHaveLength(5);
+    expect(makeSagaDecision(s, 'drift').ok).toBe(false); // saga over
+    expect(sagaEndingForScore(-3)).toBe('throne');
+    expect(sagaEndingForScore(0)).toBe('drift');
+    expect(sagaEndingForScore(2)).toBe('requiem');
+  });
+  it('boss teams scale by chapter and the finale is a Phase II (vengeful) entity', () => {
+    const s = newGame();
+    const t0 = sagaBossTeam(s, 0, mulberry32(1));
+    const t4 = sagaBossTeam(s, 4, mulberry32(1));
+    expect(t0[0].maxHp).toBeLessThan(t4[0].maxHp);
+    expect(t4[0].name).toContain('Veshkaar');
+    expect(t4[0].passiveKind).toBe('vengeful');
+    expect(t0).toHaveLength(3);
+  });
+  it('saga persists across ascension and backfills for old saves', () => {
+    const s = newGame();
+    s.saga.chapter = 2; s.saga.decisions['ch1-silence'] = 'bury';
+    s.commanderLevel = 5;
+    expect(ascend(s).ok).toBe(true);
+    expect(s.saga.chapter).toBe(2);
+    expect(s.saga.decisions['ch1-silence']).toBe('bury');
+    const old = JSON.parse(serialize(newGame())) as Record<string, unknown>;
+    delete old.saga;
+    const healed = deserialize(JSON.stringify(old));
+    expect(healed?.saga.stage).toBe('objective');
+    expect(healed?.saga.chapter).toBe(0);
   });
 });

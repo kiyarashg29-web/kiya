@@ -209,6 +209,12 @@ export interface CommanderDef { id: string; name: string; title: string; spec: C
 export interface FleetGroup { id: string; name: string; ships: Record<string, number>; commanderId: string; formation: string; availableAt: number; }
 export interface BattleHistoryEntry { date: string; kind: string; enemy: string; playerPower: number; enemyPower: number; win: boolean; summary: string; }
 
+export interface SagaState { chapter: number; stage: 'objective' | 'boss' | 'decision' | 'done'; decisions: Record<string, string>; bossesDefeated: string[]; ending: string; }
+export interface SagaBossDef { id: string; name: string; emoji: string; color: string; power: number; skillName: string; desc: string; adds: { name: string; emoji: string; mult: number }[]; }
+export interface SagaEffects { credits?: number; darkEnergy?: number; fragments?: number; rareMatter?: number; titanium?: number; crystals?: number; energy?: number; relAll?: number; civRel?: [string, number]; nemesisMult?: number; sacrificeColony?: boolean; }
+export interface SagaOptionDef { id: string; label: string; harmony: number; blurb: string; effectText: string; effects: SagaEffects; }
+export interface SagaChapterDef { id: string; title: string; lore: string; objective: { kind: 'explored' | 'colonies' | 'artifacts' | 'bossRush' | 'conquest'; target: number; label: string }; bossId: string; decision?: { prompt: string; options: SagaOptionDef[] }; }
+
 export interface GameState {
   version: number;
   playerName: string;
@@ -251,6 +257,7 @@ export interface GameState {
   legacy: { shards: number; ascensions: number };
   projects: Record<string, number>; // megastructure id -> completed stages
   bossRushStage: number;
+  saga: SagaState; // V15 Ancient Entity Saga progression (persists across ascensions)
   alliance: { name: string; level: number; points: number } | null;
   lastSeenAt: number;
   createdAt: number;

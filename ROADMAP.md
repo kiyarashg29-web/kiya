@@ -35,7 +35,7 @@ Versioned plan (brief Part 36). ✅ done · 🚧 in progress · ⏳ planned. Pri
 ## V14 — Connected World (P4, backend)
 - [ ] Owner deploys Worker + D1 (see BACKEND.md) → async PvP snapshots, real leaderboards, shared events. **No fake multiplayer before this ships.**
 
-## V15 — Endgame & Galactic Conquest — 🟡 dominion tiers shipped (build v13); ancient-entity saga planned
+## V15 — Endgame & Galactic Conquest — 🟡 dominion tiers + Ancient Entity Saga shipped (build v16): 5 chapters, guardian bosses, branching decisions, 3 endings, Cosmic artifact
 
 ## V15+ — Infinite Evolution (P5/P6)
 - [ ] New eras/realms/systems per player demand; seasonal arcs; co-op bosses (backend-gated)

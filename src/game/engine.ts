@@ -1,6 +1,6 @@
 import {
-  ARTIFACTS, BUILDINGS, COMMANDER_RECRUIT_COST, COMMANDERS, HEROES, LEGEND_HEROES, PLANETS, RARITY_WEIGHT, REALMS, SHIPS, TECHS,
-  artifactDef, buildingDef, commanderDef, heroDef, planetDef, realmDef, shipDef, techDef,
+  ARTIFACTS, BUILDINGS, COMMANDER_RECRUIT_COST, COMMANDERS, HEROES, LEGEND_HEROES, PLANETS, RARITY_WEIGHT, REALMS, SAGA_BOSSES, SAGA_CHAPTERS, SHIPS, TECHS,
+  artifactDef, buildingDef, commanderDef, heroDef, planetDef, realmDef, sagaBossDef, shipDef, techDef,
 } from './data';
 import type {
   BattleHistoryEntry, BattleResult, CombatUnit, Cost, FleetGroup, GameState, OwnedHero, Resources, TerrainKind, ResourceId, HeroBond, NemesisState, PlacedBuilding, JournalEntry, GalCiv, ProceduralPlanet } from './types';
@@ -232,6 +232,7 @@ export function newGame(): GameState {
     legacy: { shards: 0, ascensions: 0 },
     projects: {},
     bossRushStage: 0,
+    saga: { chapter: 0, stage: 'objective', decisions: {}, bossesDefeated: [], ending: '' },
     galCivs: initialGalCivs(),
     galDay: Math.floor(now / 86400000),
     planetOwners: initialPlanetOwners(),
@@ -1634,6 +1635,146 @@ export function runFleetMission(s: GameState, groupId: string, kind: MissionKind
   pushJournal(s, { planetId: g.id, kind: 'Mission', text: `${kindName} success: ${summary}` });
   if (kind !== 'expedition') pushChronicle(s, `${kindName} by ${g.name} succeeded.`);
   return { ok: true, win: true, playerPower, enemyPower, text: `✅ ${g.name} — ${kindName} VICTORY vs ${enemyName} (${playerPower} vs ${enemyPower}, odds ${Math.round(chance * 100)}%). ${got}. ${lvlUps.join(' ')}` };
+}
+
+
+// ---------------------------------------------------------------------------
+// V15 — Ancient Entity Saga: "Veshkaar, the Drowned Harmonic".
+// Five chapters: objective → guardian boss (real simulateBattle) → branching
+// decision with mechanical consequences → ending by harmony tally.
+// State lives in GameState.saga and persists across ascensions (like nemesis).
+// ---------------------------------------------------------------------------
+export function sagaObjectiveValue(s: GameState, kind: string): number {
+  switch (kind) {
+    case 'explored': return s.stats.planetsExplored ?? 0;
+    case 'colonies': return s.colonies.length;
+    case 'artifacts': return s.artifacts.length;
+    case 'bossRush': return s.bossRushStage ?? 0;
+    case 'conquest': return CONQUEST_TIERS.filter((t) => s.projects['conquest:' + t.id] === 1).length;
+    default: return 0;
+  }
+}
+export function sagaObjectiveStatus(s: GameState): { done: boolean; current: number; target: number; label: string; chapterTitle: string } {
+  const ch = SAGA_CHAPTERS[Math.min(s.saga?.chapter ?? 0, SAGA_CHAPTERS.length - 1)];
+  const current = sagaObjectiveValue(s, ch.objective.kind);
+  return { done: current >= ch.objective.target, current, target: ch.objective.target, label: ch.objective.label, chapterTitle: ch.title };
+}
+export function sagaBossTeam(s: GameState, chapterIdx: number, rng: () => number): CombatUnit[] {
+  const ch = SAGA_CHAPTERS[chapterIdx];
+  const boss = sagaBossDef(ch.bossId)!;
+  const scale = 1 + chapterIdx * 0.12;
+  const power = boss.power * scale;
+  const mk = (name: string, emoji: string, mult: number, spd: number, skillName: string, color: string): CombatUnit => {
+    const hp = Math.round(power * mult * 3.4);
+    return { name, emoji, color, hp, maxHp: hp, atk: Math.round(power * mult * 0.17), def: Math.round(power * mult * 0.07), spd, skillName, side: 'enemy' };
+  };
+  const leader = mk(boss.name, boss.emoji, 1, 14, boss.skillName, boss.color);
+  if (chapterIdx === SAGA_CHAPTERS.length - 1) leader.passiveKind = 'vengeful'; // Phase II: the Final Cadence bites back
+  void s; void rng;
+  return [leader, ...boss.adds.map((a, i) => mk(a.name, a.emoji, a.mult, 10 + i * 2, 'Harmonic Assault', boss.color))];
+}
+export function sagaBossReward(chapterIdx: number, win: boolean): Cost[] {
+  if (!win) return [{ resource: 'fragments', amount: 1 }];
+  return [
+    { resource: 'fragments', amount: 6 + chapterIdx * 3 },
+    { resource: 'darkEnergy', amount: 2 + chapterIdx * 2 },
+    { resource: 'credits', amount: 300 + chapterIdx * 200 },
+  ];
+}
+export function beginSagaBoss(s: GameState): DiploResult {
+  const saga = s.saga;
+  if (!saga || saga.stage === 'done') return { ok: false, text: 'The saga has ended.' };
+  if (saga.stage === 'decision') return { ok: false, text: 'A decision awaits before the next chapter.' };
+  const st = sagaObjectiveStatus(s);
+  if (!st.done) return { ok: false, text: `Objective incomplete: ${st.label} (${st.current}/${st.target}).` };
+  saga.stage = 'boss';
+  return { ok: true, text: `Facing ${sagaBossDef(SAGA_CHAPTERS[saga.chapter].bossId)?.name}…` };
+}
+/** Call after a saga boss VICTORY (the battle itself is resolved by simulateBattle in App). */
+export function sagaBossWon(s: GameState): DiploResult {
+  const saga = s.saga;
+  const ch = SAGA_CHAPTERS[saga.chapter];
+  const boss = sagaBossDef(ch.bossId)!;
+  if (!saga.bossesDefeated.includes(boss.id)) saga.bossesDefeated.push(boss.id);
+  const reward = sagaBossReward(saga.chapter, true);
+  applyRewards(s, reward);
+  saga.stage = 'decision';
+  const got = reward.map((c) => `+${c.amount} ${c.resource}`).join(', ');
+  pushJournal(s, { planetId: 'saga-' + ch.id, kind: 'Saga Boss', text: `${boss.name} defeated at ${ch.title}. ${got}.` });
+  pushChronicle(s, `Saga: ${boss.name} defeated (${ch.title}).`);
+  return { ok: true, text: `${boss.emoji} ${boss.name} falls silent. ${got}. A choice now shapes the galaxy…` };
+}
+export function sagaBossLost(s: GameState): void {
+  applyRewards(s, sagaBossReward(s.saga?.chapter ?? 0, false));
+}
+/** Sum of harmony points over decisions made so far. */
+export function sagaHarmonyScore(s: GameState): number {
+  let score = 0;
+  for (const ch of SAGA_CHAPTERS) {
+    const chosen = s.saga.decisions[ch.id];
+    if (!chosen || !ch.decision) continue;
+    const opt = ch.decision.options.find((o) => o.id === chosen);
+    if (opt) score += opt.harmony;
+  }
+  return score;
+}
+export function sagaEndingForScore(score: number): string {
+  return score >= 2 ? 'requiem' : score <= -2 ? 'throne' : 'drift';
+}
+export const SAGA_ENDINGS: Record<string, { name: string; text: string; reward: Cost[] }> = {
+  requiem: { name: '🎶 The Requiem Ending', text: 'Every voice joins, then rests. Veshkaar dissolves into a sunrise heard across six realms — and the civilizations of the galaxy remember, forever, that their new neighbor once chose to harmonize.', reward: [{ resource: 'credits', amount: 3000 }, { resource: 'fragments', amount: 15 }] },
+  throne: { name: '👑 The Throne Ending', text: 'The choir does not stop. It changes key. Every verse across the multiverse now carries your name, and the silence — when it comes — will come at your word.', reward: [{ resource: 'darkEnergy', amount: 80 }, { resource: 'rareMatter', amount: 120 }] },
+  drift: { name: '🌌 The Drift Ending', text: 'No victor, no requiem. The note fades into the ordinary dark. The multiverse resumes — changed in ways no chronicler can quite name, which is itself a kind of victory.', reward: [{ resource: 'fragments', amount: 25 }, { resource: 'crystals', amount: 200 }] },
+};
+/** Apply a branching decision. Consequences are permanent and recorded in the World Memory. */
+export function makeSagaDecision(s: GameState, optionId: string): DiploResult {
+  const saga = s.saga;
+  if (!saga || saga.stage !== 'decision') return { ok: false, text: 'No saga decision is pending.' };
+  const ch = SAGA_CHAPTERS[saga.chapter];
+  if (!ch.decision) return { ok: false, text: 'This chapter holds no decision.' };
+  const opt = ch.decision.options.find((o) => o.id === optionId);
+  if (!opt) return { ok: false, text: 'Unknown choice.' };
+  const fx = opt.effects;
+  if (fx.sacrificeColony && s.colonies.length <= 1)
+    return { ok: false, text: 'That sacrifice requires at least 2 colonies — you cannot offer your only world.' };
+  saga.decisions[ch.id] = opt.id;
+  // resource effects (positive grants; a negative credit cost is paid if affordable)
+  const grants: Cost[] = [];
+  (Object.entries(fx) as [string, unknown][]).forEach(([k, v]) => {
+    if (typeof v === 'number' && ['credits', 'darkEnergy', 'fragments', 'rareMatter', 'titanium', 'crystals', 'energy'].includes(k)) {
+      if (v > 0) grants.push({ resource: k as Cost['resource'], amount: v });
+      else if (k === 'credits' && v < 0) s.resources.credits = Math.max(0, s.resources.credits + v);
+    }
+  });
+  if (grants.length) applyRewards(s, grants);
+  if (fx.relAll) for (const c of s.galCivs) c.rel = Math.max(-100, Math.min(100, c.rel + fx.relAll));
+  if (fx.civRel) { const c = civById(s, fx.civRel[0]); if (c) c.rel = Math.max(-100, Math.min(100, c.rel + fx.civRel[1])); }
+  if (fx.nemesisMult) s.nemesis.power = Math.max(30, Math.min(4000, Math.round(s.nemesis.power * fx.nemesisMult)));
+  if (fx.sacrificeColony) {
+    const lost = s.colonies.pop();
+    if (lost) { delete s.planetOwners[lost]; pushChronicle(s, `Saga sacrifice: the colony world ${lost} offered itself to the silence.`); }
+  }
+  pushChronicle(s, `Saga decision (${ch.title}): ${opt.label}.`);
+  const isLast = saga.chapter >= SAGA_CHAPTERS.length - 1;
+  if (!isLast) {
+    saga.chapter++;
+    saga.stage = 'objective';
+    return { ok: true, text: `✅ ${opt.label} — the galaxy remembers. Next: ${SAGA_CHAPTERS[saga.chapter].title}.` };
+  }
+  // Final chapter → ending by harmony tally
+  const ending = sagaEndingForScore(sagaHarmonyScore(s));
+  saga.ending = ending;
+  saga.stage = 'done';
+  const endDef = SAGA_ENDINGS[ending];
+  applyRewards(s, endDef.reward);
+  if (!s.artifacts.some((a) => a.artifactId === 'veshkaar-choir')) {
+    s.artifacts.push({ artifactId: 'veshkaar-choir', level: 1, equippedTo: null });
+    s.stats.artifactsFound++;
+  }
+  const got = endDef.reward.map((c) => `+${c.amount} ${c.resource}`).join(', ');
+  pushChronicle(s, `SAGA COMPLETE — ${endDef.name}: ${endDef.text}`);
+  pushJournal(s, { planetId: 'saga-ending', kind: 'Saga Ending', text: `${endDef.name}. ${got}. The Choir of the Drowned Harmonic is yours.` });
+  return { ok: true, text: `${endDef.name} — ${endDef.text} ${got}. 🎶 Choir of the Drowned Harmonic gained!` };
 }
 
 export { ARTIFACTS, BUILDINGS, HEROES, LEGEND_HEROES, PLANETS, REALMS, SHIPS, TECHS };

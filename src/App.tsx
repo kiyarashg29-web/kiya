@@ -1,5 +1,6 @@
 import { Component, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import MapCanvas from './components/MapCanvas';
+import { beginSagaBoss, makeSagaDecision, sagaBossLost, sagaBossTeam, sagaBossWon } from './game/engine';
 import { pushCloudSave } from './game/cloud';
 import { assignCommander, assignGroupCommander, awardCommanderXp, createFleetGroup, deleteFleetGroup, detachShip, maintainFleet, recordBattle, recruitCommander, returnShip, runFleetMission, setGroupFormation, spendReadiness } from './game/engine';
 import BattleCanvas from './components/BattleCanvas';
@@ -725,6 +726,36 @@ export default function App() {
       const ok = mutate((s) => { const r = runFleetMission(s, groupId, kind, mulberry32((Date.now() % 100000) | 0)); txt = r.text; won = r.win; return r.ok; });
       pushToast(txt, ok === false ? 'error' : won ? 'good' : 'error');
       if (ok !== false) { if (won) sfx.victory(); else sfx.click(); }
+    },
+    fightSagaBoss: () => {
+      const units = teamUnits(stateRef.current);
+      if (!units.length) { pushToast('⚠️ Assemble a team first (Heroes tab).', 'error'); return; }
+      const saga0 = stateRef.current.saga;
+      if (saga0.stage === 'objective') {
+        let txt = '';
+        const ok = mutate((s) => { const r = beginSagaBoss(s); txt = r.text; return r.ok; });
+        if (ok === false) { pushToast(txt, 'error'); return; }
+      }
+      const stage = stateRef.current.saga.chapter;
+      const seed = (Date.now() % 100000) | 0;
+      const foes = sagaBossTeam(stateRef.current, stage, mulberry32(seed));
+      const result = simulateBattle(units, foes, seed);
+      let outcomeText = '';
+      mutate((s) => {
+        if (result.win) { const r = sagaBossWon(s); outcomeText = r.text; }
+        else { sagaBossLost(s); outcomeText = 'Defeated — the guardian waits; retry when your team is stronger. (+1 fragment)'; }
+        s.stats.battlesFought++;
+        if (result.win) s.stats.battlesWon++;
+        return true;
+      });
+      setBattle({ title: `🌊 Saga — ${foes[0]?.name ?? 'Guardian'}`, result, rewardText: outcomeText, accent: '#a855f7' });
+      sfx.portal();
+    },
+    makeSagaDecision: (optionId) => {
+      let txt = '';
+      const ok = mutate((s) => { const r = makeSagaDecision(s, optionId); txt = r.text; return r.ok; });
+      pushToast(txt, ok === false ? 'error' : 'good');
+      if (ok !== false) sfx.victory();
     },
     claimMission: (id) => {
       const md = CAMPAIGN.find((m) => m.id === id) ?? DAILY_POOL.find((m) => m.id === id) ?? LEGEND_CAMPAIGN.find((m) => m.id === id);

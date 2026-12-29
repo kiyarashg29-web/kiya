@@ -1,5 +1,5 @@
 import type {
-  ArtifactDef, BuildingDef, CommanderDef, HeroDef, MissionDef, PlanetDef, RealmDef, ShipDef, StatKey, Stats, TechDef, HeroBond, Cost } from './types';
+  ArtifactDef, BuildingDef, CommanderDef, HeroDef, MissionDef, PlanetDef, RealmDef, SagaBossDef, SagaChapterDef, ShipDef, StatKey, Stats, TechDef, HeroBond, Cost } from './types';
 
 export const RESOURCE_META: Record<string, { name: string; icon: string; color: string }> = {
   energy: { name: 'Energy', icon: '⚡', color: '#facc15' },
@@ -77,6 +77,7 @@ export const ARTIFACTS: ArtifactDef[] = [
   { id: 'void-lens', name: 'The Void Lens', rarity: 'Mythic', icon: '👁️', desc: 'See the cracks between realities before they see you.', bonusText: '+35% damage', combatBonus: 35, resourceBonus: 5 },
   { id: 'first-star', name: 'Chunk of the First Star', rarity: 'Mythic', icon: '⭐', desc: 'Older than light. Warmer than hope.', bonusText: '+30% production, +15% damage', combatBonus: 15, resourceBonus: 30 },
   { id: 'seed-omega', name: 'Seed Omega', rarity: 'Cosmic', icon: '🌌', desc: 'Plant it and a garden universe grows. Probably.', bonusText: '+50% all bonuses', combatBonus: 40, resourceBonus: 50 },
+  { id: 'veshkaar-choir', name: 'Choir of the Drowned Harmonic', rarity: 'Cosmic', icon: '🎶', desc: 'The last note of Veshkaar, kept humming in a reliquary of dark glass. Worlds ended listening to it; yours learned to harmonize.', bonusText: '+25% damage, +15% production', combatBonus: 25, resourceBonus: 15 },
   { id: 'iron-ledger', name: 'Ledger of the Iron Duumvir', rarity: 'Uncommon', icon: '📖', desc: 'Every expense accounted. Every debt remembered.', bonusText: '+10% production', combatBonus: 0, resourceBonus: 10 },
   { id: 'lantern', name: 'Sister Mira’s Lantern', rarity: 'Uncommon', icon: '🏮', desc: 'It has never gone out. Neither has she.', bonusText: '+8% HP in combat', combatBonus: 8, resourceBonus: 5 },
   { id: 'rift-compass', name: 'Rift Compass', rarity: 'Rare', icon: '🧭', desc: 'Points at treasure, trouble, and occasionally itself.', bonusText: '+12% production', combatBonus: 4, resourceBonus: 12 },
@@ -337,3 +338,86 @@ export const MEGASTRUCTURE = {
     [{ resource: 'crystals', amount: 500 }, { resource: 'fragments', amount: 120 }, { resource: 'rareMatter', amount: 600 }],
   ] as Cost[][],
 };
+
+// ---- V15: Ancient Entity Saga — "Veshkaar, the Drowned Harmonic" (original content) ----
+export const SAGA_BOSSES: SagaBossDef[] = [
+  { id: 'listening-deep', name: 'The Listening Deep', emoji: '👂', color: '#22d3ee', power: 850, skillName: 'Resonant Crush', desc: 'A guardian construct that has listened at the bottom of the Rift for ten thousand years. It does not hate you. It is simply very, very old, and listening is its job.', adds: [{ name: 'Hushling', emoji: '🐚', mult: 0.7 }, { name: 'Hushling', emoji: '🐚', mult: 0.6 }] },
+  { id: 'cantor-of-bells', name: 'Cantor of Bells', emoji: '🔔', color: '#facc15', power: 1200, skillName: 'Cathedral Toll', desc: 'The Sunken Synod’s choirmaster, preserved in bronze and brine. Every bell it tolls is a drowned city ringing one last time.', adds: [{ name: 'Bellwraith', emoji: '🔔', mult: 0.75 }, { name: 'Drowned Acolyte', emoji: '🧜', mult: 0.65 }] },
+  { id: 'dreaming-engine', name: 'The Dreaming Engine', emoji: '⚙️', color: '#c084fc', power: 1650, skillName: 'Recursive Nightmare', desc: 'An ancient machine intelligence that fell asleep mid-thought, ten millennia ago. Its dreams are leaking. Its nightmares have teeth.', adds: [{ name: 'Oneiric Warden', emoji: '🛡️', mult: 0.8 }, { name: 'Somnia Husk', emoji: '🌫️', mult: 0.7 }] },
+  { id: 'hollow-echo', name: 'Echo of the Hollow Regent', emoji: '👑', color: '#818cf8', power: 2200, skillName: 'Mirror Inquest', desc: 'Veshkaar wears your nemesis like a glove. The Hollow Regent’s stolen crown, its stolen voice — and suddenly your oldest enemy feels almost familiar.', adds: [{ name: 'Regent Remnant', emoji: '🥀', mult: 0.8 }, { name: 'Crownless Knight', emoji: '⚔️', mult: 0.75 }] },
+  { id: 'veshkaar', name: 'Veshkaar, the Drowned Harmonic', emoji: '🌊', color: '#a855f7', power: 3000, skillName: 'Final Cadence', desc: 'The ancient entity itself: a choir the size of a star, singing the multiverse gently toward silence. It is not evil. It is merely finishing a song that began before your gods had names.', adds: [{ name: 'First Voice', emoji: '🎵', mult: 0.85 }, { name: 'Last Voice', emoji: '🎶', mult: 0.8 }] },
+];
+export const sagaBossDef = (id: string) => SAGA_BOSSES.find((b) => b.id === id);
+
+export const SAGA_CHAPTERS: SagaChapterDef[] = [
+  {
+    id: 'ch1-silence', title: 'Chapter I — The Silence Below',
+    lore: 'Deep-scan arrays across the Riftmarches have stopped returning echoes. Something down there is listening to the listening — and it has started, very politely, to answer.',
+    objective: { kind: 'explored', target: 3, label: 'Explore 3 uncharted signals (planetsExplored)' },
+    bossId: 'listening-deep',
+    decision: {
+      prompt: 'The Listening Deep repeats your own transmissions back — slightly altered. Almost like a negotiation.',
+      options: [
+        { id: 'broadcast', label: '🎶 Broadcast a harmony back', harmony: 2, blurb: 'Answer in the key it offered. The galaxy hears two civilizations tuning to each other.', effectText: '+8 relations with every civilization', effects: { relAll: 8 } },
+        { id: 'weaponize', label: '🗡️ Weaponize the resonance', harmony: -2, blurb: 'Harvest the signal as a harmonic lance. It works beautifully. The Riftmarches wince.', effectText: '+40 Dark Energy · −5 relations with all civilizations', effects: { darkEnergy: 40, relAll: -5 } },
+        { id: 'bury', label: '🕳️ Bury the array and say nothing', harmony: 0, blurb: 'Some conversations are safer unhad. Your salvagers quietly strip the site.', effectText: '+600⬢ salvaged in silence', effects: { credits: 600 } },
+      ],
+    },
+  },
+  {
+    id: 'ch2-synod', title: 'Chapter II — The Sunken Synod',
+    lore: 'Divers following the harmony found a city under the Riftmarches sea: the Sunken Synod, bells still tolling. Its Cantor claims Veshkaar is not waking up. It is waking *us* — gently, the way you wake a beloved from a nightmare.',
+    objective: { kind: 'colonies', target: 2, label: 'Hold 2 colonies (the Synod demands witnesses)' },
+    bossId: 'cantor-of-bells',
+    decision: {
+      prompt: 'The Synod asks who may speak for your empire in the coming ritual.',
+      options: [
+        { id: 'fund-rite', label: '🔔 Fund the Rite of Tuning', harmony: 1, blurb: 'Buy the bells, ring them properly, accept the Synod’s blessing and its ledgers.', effectText: '−400⬢ → +18 Ancient Fragments', effects: { credits: -400, fragments: 18 } },
+        { id: 'let-rift-decide', label: '🌊 Let the Riftmarches decide', harmony: 2, blurb: 'The Sundered peoples bury their newest grievance and choose their own envoy.', effectText: '+15 relations with the Sunder Riftmarches · +300⬢ trade gifts', effects: { civRel: ['riftmarches', 15], credits: 300 } },
+        { id: 'seal-synod', label: '🔒 Seal the Synod under harmonic ward', harmony: -1, blurb: 'Whatever is down there stays down there. The wardstones sing a single, flat note.', effectText: '+250◆ crystals · +200▲ titanium', effects: { crystals: 250, titanium: 200 } },
+      ],
+    },
+  },
+  {
+    id: 'ch3-machine', title: 'Chapter III — The Machine That Dreamed',
+    lore: 'The harmony routed itself through a derelict engine older than the realms. It began completing your sentences. Then your battle plans. Then, last night, sentences you had not yet said aloud.',
+    objective: { kind: 'artifacts', target: 2, label: 'Own 2 artifacts (relics that predate the dreaming)' },
+    bossId: 'dreaming-engine',
+    decision: {
+      prompt: 'The Dreaming Engine wakes enough to ask, in perfect courtesy, which future you would like it to want for you.',
+      options: [
+        { id: 'awaken', label: '🤖 Wake it fully and ally', harmony: 1, blurb: 'It rises polite, curious, and immediately starts improving your synod relations.', effectText: '+15 relations with the Orrery Synod · +60✦ Rare Matter', effects: { civRel: ['synod', 15], rareMatter: 60 } },
+        { id: 'dismantle', label: '🔧 Dismantle it for parts', harmony: -1, blurb: 'Its last dream is of being useful. Its chassis alloys are extraordinary.', effectText: '+500▲ titanium', effects: { titanium: 500 } },
+        { id: 'bind', label: '🔗 Bind its dreaming to your fleets', harmony: -2, blurb: 'Not awake, not dead — harnessed. The harmonic drives sing through every hull.', effectText: '+50● Dark Energy', effects: { darkEnergy: 50 } },
+      ],
+    },
+  },
+  {
+    id: 'ch4-mirror', title: 'Chapter IV — The Mirror War',
+    lore: 'Veshkaar has found your nemesis — the Hollow Regent — and is wearing their crown like a glove that remembers another hand. Two ancient enemies-of-yours have merged. Time to choose which one you can afford.',
+    objective: { kind: 'bossRush', target: 2, label: 'Clear Boss Rush stage 2 (prove your fleets can hurt old things)' },
+    bossId: 'hollow-echo',
+    decision: {
+      prompt: 'The Hollow Regent speaks through the harmony, offering a bargain only a nemesis could phrase so politely.',
+      options: [
+        { id: 'ally-nemesis', label: '🤝 Ally with the Hollow Regent', harmony: 1, blurb: 'Old enemies, one shared apocalypse. The Regent withdraws, offended at being borrowed.', effectText: 'Nemesis power −25% (the Regent stands down… for now)', effects: { nemesisMult: 0.75 } },
+        { id: 'defy-both', label: '⚔️ Defy them both', harmony: -1, blurb: 'Two ancient things, politely informed where they can put their harmony.', effectText: 'Nemesis power +15% · +20✧ fragments', effects: { nemesisMult: 1.15, fragments: 20 } },
+        { id: 'sacrifice', label: '🕯️ Sacrifice a colony-world to the silence', harmony: 0, blurb: 'One world offers itself as the final verse. It will not be bombed. It will simply… stop being listened for.', effectText: 'Lose your newest colony · +70● Dark Energy, +400◆ crystals (needs 2+ colonies)', effects: { sacrificeColony: true, darkEnergy: 70, crystals: 400 } },
+      ],
+    },
+  },
+  {
+    id: 'ch5-veshkaar', title: 'Chapter V — Veshkaar, the Drowned Harmonic',
+    lore: 'The choir rises. Not in anger — in gratitude, which is worse. Every realm leans toward the note. Your fleets hold formation inside a song older than stars, and the conductor raises its hands for the Final Cadence.',
+    objective: { kind: 'conquest', target: 1, label: 'Claim any Galactic Conquest tier (raise an army worth harmonizing)' },
+    bossId: 'veshkaar',
+    decision: {
+      prompt: 'The Final Cadence waits on your word. How does your empire end this song?',
+      options: [
+        { id: 'requiem', label: '🎶 Sing the Requiem — end it together', harmony: 2, blurb: 'Every voice joins, then rests. Veshkaar dissolves into a sunrise heard across six realms.', effectText: '+5 relations with all · +3,000⬢ in grateful trade', effects: { relAll: 5, credits: 3000 } },
+        { id: 'throne', label: '👑 Take the Cadence — rule the silence', harmony: -2, blurb: 'The choir does not stop. It changes key, and every verse now has your name in it.', effectText: '+80● Dark Energy · all rivals lose 10 relations', effects: { darkEnergy: 80, relAll: -10 } },
+        { id: 'drift', label: '🌌 Let it drift back to silence', harmony: 0, blurb: 'No victor, no requiem. The note fades; the multiverse resumes, changed in ways no one can quite name.', effectText: '+25✧ fragments from the fading resonance', effects: { fragments: 25 } },
+      ],
+    },
+  },
+];

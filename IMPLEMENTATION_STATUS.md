@@ -57,3 +57,9 @@ Updated: 2026-12-29 · Build: ✅ · Tests: **72/72 ✓** · Branch: `arena/38b6
 - Tests: **95/95** (81 client + 14 server with real HMAC + fake D1). Worker typecheck OK, bot syntax OK.
 - BLOCKED (external): live deploy + real-device Telegram QA need owner Cloudflare/Telegram credentials — exact steps in BACKEND.md. Known limits documented there (power recompute before ranked seasons; isolate-local rate limits; linking doesn't merge saves).
 - Next exact actions: (1) V15 Ancient Entity Saga campaign (connected to Nemesis/heroes/artifacts/fleets/civs/conquest/chronicle); (2) V16 planetary development tiers; (3) V17+ backlog picks (elections/revolutions/hero loyalty… only meaningful ones).
+
+
+## Build v16 — V15 Ancient Entity Saga (2026-12-29)
+- 5 chapters with real objectives (exploration/colonies/artifacts/Boss Rush/Conquest), 5 guardian bosses (finale Phase II), 13 branching decisions with mechanical effects (relations, nemesis mult, colony sacrifice, resources), 3 endings by harmony score, Cosmic artifact reward. Saga state persists across ascension; backfilled for old saves.
+- Tests: **100/100** (+5). Build green.
+- Next exact actions: (1) V16 planetary development for procedural (and named) colonies — tiers, population/housing/employment, specialization, defenses, local events/crises, trade routes; (2) V17+ backlog selection (galactic elections, civ revolutions, hero loyalty, museums/archives, interdimensional trade, disasters — only meaningful ones); (3) graphics pass if capacity remains.

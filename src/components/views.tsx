@@ -1,11 +1,11 @@
 import { useState } from 'react';
 import {
   ACHIEVEMENTS, ALL_HEROES, ARTIFACTS, BUILDINGS, CAMPAIGN, DAILY_POOL, DYNAMIC_EVENTS, HEROES, LEGEND_CAMPAIGN, LEGEND_HEROES, MEGASTRUCTURE, PLANETS, REALMS, RESOURCE_META,
-  COMMANDERS, COMMANDER_RECRUIT_COST, SHIPS, SIMULATED_RIVALS, TECHS, artifactDef, buildingDef, heroDef, planetDef, realmDef, shipDef, techDef,
+  COMMANDERS, COMMANDER_RECRUIT_COST, SAGA_CHAPTERS, SHIPS, SIMULATED_RIVALS, TECHS, artifactDef, sagaBossDef, buildingDef, heroDef, planetDef, realmDef, shipDef, techDef,
 } from '../game/data';
 import {
   LEGEND_SUMMON_COST, SUMMON_COST, SUMMON10_COST, advise, bondSummary, canAfford, civicPulse, districtsOf, FORMATIONS, FORGE_COST, galacticNews, isDiscovered, shipUpgradeCost, npcCivilizations, realmStanding, defensePower, empirePower, evolutionCost, explorationMultiplier,
-  alliedSupportPower, commanderLevelOf, fleetPower, fleetUpkeepPerSecond, groupPower, CONQUEST_TIERS, conquestStatus, heroPower, heroStats, maintainFleetCost, planetExploreRewards, productionPerSecond, synergyBonus, xpForLevel,
+  alliedSupportPower, commanderLevelOf, sagaObjectiveStatus, fleetPower, fleetUpkeepPerSecond, groupPower, CONQUEST_TIERS, conquestStatus, heroPower, heroStats, maintainFleetCost, planetExploreRewards, productionPerSecond, synergyBonus, xpForLevel,
 } from '../game/engine';
 import { sfx } from '../game/audio';
 import HeroPortrait from './HeroPortrait';
@@ -51,6 +51,8 @@ export interface GameActions {
   setGroupFormation: (groupId: string, formation: string) => void;
   assignGroupCommander: (groupId: string, commanderId: string) => void;
   runMission: (groupId: string, kind: 'escort' | 'intercept' | 'expedition') => void;
+  fightSagaBoss: () => void;
+  makeSagaDecision: (optionId: string) => void;
   claimEvent: () => void;
   createAlliance: (name: string) => void;
   donateAlliance: (amount: number) => void;
@@ -695,6 +697,57 @@ export function MissionsView({ s, act }: { s: GameState; act: GameActions }) {
           </div>
           <button className="btn btn-danger" onClick={() => act.fightBossRush()}>⚔️ Enter Boss Rush</button>
         </div>
+      </section>
+
+      <section className="panel saga-panel">
+        <h3>🌊 Ancient Entity Saga — Veshkaar, the Drowned Harmonic</h3>
+        {s.saga.stage === 'done' ? (
+          <>
+            <p className="muted">Saga complete. Ending reached: <b>{s.saga.ending}</b> (harmony tally recorded in your Chronicle). The Choir of the Drowned Harmonic artifact is yours — decisions you made still echo in civ relations, the Nemesis, and colony maps.</p>
+            <ul className="journal-list">
+              {SAGA_CHAPTERS.map((ch) => (
+                <li key={ch.id}><b>{ch.title}</b> — {s.saga.decisions[ch.id] ? ch.decision?.options.find((o) => o.id === s.saga.decisions[ch.id])?.label ?? s.saga.decisions[ch.id] : '—'}</li>
+              ))}
+            </ul>
+          </>
+        ) : (
+          <>
+            <p>{SAGA_CHAPTERS[Math.min(s.saga.chapter, SAGA_CHAPTERS.length - 1)].lore}</p>
+            {s.saga.stage === 'objective' && (
+              <>
+                <p className="muted">Objective: {sagaObjectiveStatus(s).label} — <b>{sagaObjectiveStatus(s).current}/{sagaObjectiveStatus(s).target}</b></p>
+                <button className="btn btn-danger" disabled={!sagaObjectiveStatus(s).done} onClick={() => act.fightSagaBoss()}>
+                  ⚔️ Face {sagaBossDef(SAGA_CHAPTERS[s.saga.chapter].bossId)?.name}
+                </button>
+                <small className="muted"> {sagaBossDef(SAGA_CHAPTERS[s.saga.chapter].bossId)?.desc}</small>
+              </>
+            )}
+            {s.saga.stage === 'boss' && (
+              <>
+                <p className="muted">The guardian stirs…</p>
+                <button className="btn btn-danger" onClick={() => act.fightSagaBoss()}>⚔️ Fight {sagaBossDef(SAGA_CHAPTERS[s.saga.chapter].bossId)?.name} again</button>
+              </>
+            )}
+            {s.saga.stage === 'decision' && SAGA_CHAPTERS[s.saga.chapter].decision && (
+              <>
+                <p><b>{SAGA_CHAPTERS[s.saga.chapter].decision!.prompt}</b></p>
+                <div className="cards-grid">
+                  {SAGA_CHAPTERS[s.saga.chapter].decision!.options.map((o) => (
+                    <article key={o.id} className="card">
+                      <h4>{o.label}</h4>
+                      <p>{o.blurb}</p>
+                      <small className="muted">{o.effectText}</small>
+                      <div className="card-foot">
+                        <button className="btn btn-primary" onClick={() => act.makeSagaDecision(o.id)}>Choose</button>
+                      </div>
+                    </article>
+                  ))}
+                </div>
+              </>
+            )}
+            <p className="muted">Chapter {Math.min(s.saga.chapter + 1, SAGA_CHAPTERS.length)} of {SAGA_CHAPTERS.length} · Guardians defeated: {s.saga.bossesDefeated.length}/{SAGA_CHAPTERS.length}{s.saga.bossesDefeated.length ? ` (${s.saga.bossesDefeated.join(', ')})` : ''}</p>
+          </>
+        )}
       </section>
 
       <h3 className="section-title">☀️ Daily missions (reset at midnight UTC)</h3>

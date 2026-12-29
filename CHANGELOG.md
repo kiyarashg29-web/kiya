@@ -1,5 +1,9 @@
 # MULTIVERSE WAR — Changelog
 
+## v16 — Ancient Entity Saga (roadmap V15) — 2026-12-29
+- "Veshkaar, the Drowned Harmonic": 5-chapter endgame saga (objectives → guardian bosses via real simulateBattle → branching decisions with permanent consequences: civ relations, Nemesis power, colony sacrifice, resources). Endings (Requiem/Throne/Drift) by harmony tally; grants the Cosmic artifact *Choir of the Drowned Harmonic*; persists across ascensions; wired into Chronicle/Journal. Finale is a Phase II vengeful boss.
+- Tests 100/100.
+
 ## v15 — Backend hardening (roadmap V14 code-complete, NOT deployed) — 2026-12-29
 - Worker: rate limiting (per-IP + per-user, 429/Retry-After), 512 KB save cap, idempotent `/claim` rewards (DB-unique keys), account linking (`/link/code` hashed single-use codes + `/link/redeem`, `/profile`), audit log, alias leaderboard. Shared pure validators in `server/validate.ts`.
 - Schema: `reward_claims`, `link_codes`, `audit_log`, `players.linked_id`; migrations `server/migrations/0001+0002`; wrangler example updated (DO evaluated, deliberately not enabled — documented).
