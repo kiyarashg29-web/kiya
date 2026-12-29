@@ -190,3 +190,32 @@ Marvel names/logos/art/dialogue).
 - ⚠️ Browser visual QA remains unavailable in this sandbox (no headless
   browser) — the live preview serves the new build for immediate checking.
   The v3 Empire root-cause fix is unchanged and regression-tested.
+
+---
+
+## v5 addendum — TOTAL VISUAL GOD MODE (2026-12-29)
+
+### Repaired bugs
+- **CRITICAL (Phase 1):** `arc() radius -0.74303 is negative` crash. Root
+  cause: signed `%` phase with `dx=-19` ⇒ negative particle phase ⇒ negative
+  radius (reactor steam, MapCanvas). Fixed at source with `phase01()` (5
+  sites) + `src/game/canvasSafe.ts` wrappers now guard **all 82 arc / 17
+  ellipse / 14 radial-gradient** renderer calls (clamp + label-tagged,
+  rate-limited diagnostics; zero raw canvas geometry calls remain). Covered
+  by 6 new unit tests including the exact reported value.
+
+### Visual improvements (game-wide, additive — no gameplay touched)
+- Unified v5 art direction in `styles.css`: cosmic nebula shell + drifting
+  starfield, glass HUD (topbar/sidenav/bottomnav/resource pills), gradient-
+  border glass panels/cards with hover lift, sheen buttons, per-view entry
+  transitions, cinematic battle arena frame, framed Empire canvas, themed
+  scrollbars/focus, reduced-motion support.
+- Pre-change backup: `backups/multiverse-war-pre-godmode-v4.zip`.
+
+### Verification
+- `npm run build` ✅ · `npm test` ✅ **36/36** (30 engine + 6 canvasSafe) ·
+  preview serves the new bundle · grep audit clean.
+- ⚠️ Still no browser in this sandbox: visual sign-off on the live preview
+  remains user-side. No new raster art was generated this session (existing
+  v2 realm key art + procedural renderer retained); Canvas 2D kept after
+  Phase-7 evaluation (DPR/quality/adaptive perf already in place).

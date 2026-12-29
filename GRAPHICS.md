@@ -136,3 +136,42 @@ Quality applies instantly (mid-session) and persists in the save.
   buildings (particle-budget aware; disabled on Low).
 - **Battle HP bars**: `simulateBattle` records HP snapshots after every action;
   the modal renders both rosters with animated bars and acting-unit emphasis.
+
+---
+
+## v5 addendum — TOTAL VISUAL GOD MODE (2026-12-29, time-boxed session)
+
+### Phase 1: negative-radius arc crash — root cause + repair
+- **Reported:** `Failed to execute 'arc' ... radius (-0.74303) is negative`.
+- **Root cause (found by audit):** reactor steam particles computed their
+  phase as `((t/1100 + i/3 + dx) % 1)` with `dx = -19` for the left stack.
+  JS `%` keeps the dividend's sign, so the phase went negative (≈ −0.749),
+  making the particle radius `3 + ph*5 ≈ -0.743` — exactly the reported value.
+- **Source fix:** all signed-modulo phases now use `phase01()` (normalizes to
+  [0,1)) — 5 sites in MapCanvas.tsx (reactor steam, foundry smoke, dust,
+  portal particles, upgrade motes).
+- **Defense in depth:** new `src/game/canvasSafe.ts` — `safeArc`,
+  `safeEllipse`, `safeRadialGradient`, `sanitizeRadius`. **All 82 arc, 17
+  ellipse, and 14 radial-gradient call sites** in the renderer were rerouted
+  through them (grep-verifiable: zero raw `ctx.arc(` remains outside the
+  wrappers). Invalid geometry is clamped to 0 and logged with a callsite
+  label (`arc:402` etc.), rate-limited to 25 warnings — the frame never dies.
+  `roundRect` radii are sanitized too. The v3 exception-safe RAF loop +
+  error overlay remain as final backstop (not a substitute for the fix).
+- **Tests:** `canvasSafe.test.ts` (6 tests) reproduces the exact reported
+  value, proves phase01 normalization, clamp behavior, and diagnostics.
+
+### Phases 3–7: unified art direction (additive CSS design-system layer)
+- Deep-cosmic shell: layered nebula gradients + a slow-drifting CSS starfield
+  behind the whole game; glass topbar/sidenav/bottomnav with blur + gradient
+  hairlines; pill resource HUD; glass panels/cards with gradient borders and
+  hover lift; button sheen-sweep + glow; view transition (fade/rise) per tab;
+  cinematic battle-modal arena backdrop + gradient frame + HP-bar easing;
+  framed Empire canvas; themed scrollbars/selection/focus.
+- `@media (prefers-reduced-motion)` disables the new animations.
+- Renderer evaluation (Phase 7): Canvas 2D retained — it already supports
+  DPR scaling, quality tiers, adaptive perf, and Telegram-safe sizing; a
+  WebGL rewrite was not justified within the time box and risked regressions.
+- Existing v2/v3 renderer richness (living city, day/night, weather, realm
+  key art, hero portraits, completion bursts) is unchanged and now sits
+  inside the coherent v5 chrome.

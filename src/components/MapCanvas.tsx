@@ -3,6 +3,7 @@ import { buildingDef } from '../game/data';
 import { buildSeconds, isBuildableTerrain, mulberry32, population, tileAt } from '../game/engine';
 import type { GameState, GraphicsQuality, TerrainKind } from '../game/types';
 import { GRID } from '../game/types';
+import { phase01, safeArc, safeEllipse, safeRadialGradient, sanitizeRadius } from '../game/canvasSafe';
 
 /**
  * MULTIVERSE WAR — Premium 2.5D isometric renderer (graphics overhaul v2).
@@ -75,12 +76,12 @@ function makeTileTexture(kind: TerrainKind, variant: number): HTMLCanvasElement 
   // mottled patches
   for (let i = 0; i < 26; i++) {
     const x = rnd() * 168, y = rnd() * 84, r = 6 + rnd() * 22;
-    const rg = ctx.createRadialGradient(x, y, 0, x, y, r);
+    const rg = safeRadialGradient(ctx, x, y, 0, x, y, r, 'radialGradient:78');
     const light = rnd() > 0.5;
     rg.addColorStop(0, light ? 'rgba(255,255,255,0.10)' : 'rgba(0,0,0,0.14)');
     rg.addColorStop(1, 'rgba(0,0,0,0)');
     ctx.fillStyle = rg;
-    ctx.beginPath(); ctx.arc(x, y, r, 0, Math.PI * 2); ctx.fill();
+    ctx.beginPath(); safeArc(ctx, x, y, r, 0, Math.PI * 2, 'arc:83'); ctx.fill();
   }
   if (kind === 'grass' || kind === 'forest') {
     ctx.strokeStyle = 'rgba(180,255,190,0.5)'; ctx.lineWidth = 1.2;
@@ -90,7 +91,7 @@ function makeTileTexture(kind: TerrainKind, variant: number): HTMLCanvasElement 
     }
     for (let i = 0; i < 7; i++) { // tiny flowers
       ctx.fillStyle = ['#fda4af', '#fde68a', '#ffffff'][Math.floor(rnd() * 3)];
-      ctx.beginPath(); ctx.arc(rnd() * 168, 24 + rnd() * 52, 1.8, 0, Math.PI * 2); ctx.fill();
+      ctx.beginPath(); safeArc(ctx, rnd() * 168, 24 + rnd() * 52, 1.8, 0, Math.PI * 2, 'arc:93'); ctx.fill();
     }
   } else if (kind === 'mountain' || kind === 'ruin' || kind === 'volcano') {
     ctx.strokeStyle = 'rgba(0,0,0,0.28)'; ctx.lineWidth = 1.3;
@@ -101,15 +102,15 @@ function makeTileTexture(kind: TerrainKind, variant: number): HTMLCanvasElement 
       ctx.stroke();
     }
     ctx.fillStyle = 'rgba(255,255,255,0.10)';
-    for (let i = 0; i < 18; i++) { ctx.beginPath(); ctx.arc(rnd() * 168, rnd() * 84, 2 + rnd() * 4, 0, Math.PI * 2); ctx.fill(); }
+    for (let i = 0; i < 18; i++) { ctx.beginPath(); safeArc(ctx, rnd() * 168, rnd() * 84, 2 + rnd() * 4, 0, Math.PI * 2, 'arc:104'); ctx.fill(); }
   } else if (kind === 'crystal' || kind === 'alien') {
     ctx.fillStyle = kind === 'crystal' ? 'rgba(103,232,249,0.35)' : 'rgba(240,171,252,0.4)';
     for (let i = 0; i < 22; i++) {
-      ctx.beginPath(); ctx.arc(rnd() * 168, rnd() * 84, 1 + rnd() * 2.4, 0, Math.PI * 2); ctx.fill();
+      ctx.beginPath(); safeArc(ctx, rnd() * 168, rnd() * 84, 1 + rnd() * 2.4, 0, Math.PI * 2, 'arc:108'); ctx.fill();
     }
   } else if (kind === 'snow') {
     ctx.fillStyle = 'rgba(255,255,255,0.55)';
-    for (let i = 0; i < 30; i++) { ctx.beginPath(); ctx.arc(rnd() * 168, rnd() * 84, 1 + rnd() * 1.8, 0, Math.PI * 2); ctx.fill(); }
+    for (let i = 0; i < 30; i++) { ctx.beginPath(); safeArc(ctx, rnd() * 168, rnd() * 84, 1 + rnd() * 1.8, 0, Math.PI * 2, 'arc:112'); ctx.fill(); }
     ctx.strokeStyle = 'rgba(255,255,255,0.5)';
     for (let i = 0; i < 8; i++) { const x = rnd() * 168, y = rnd() * 84; ctx.beginPath(); ctx.moveTo(x - 3, y); ctx.lineTo(x + 3, y); ctx.moveTo(x, y - 3); ctx.lineTo(x, y + 3); ctx.stroke(); }
   } else if (kind === 'water') {
@@ -130,9 +131,9 @@ function makeRoadTexture(): HTMLCanvasElement {
   ctx.fillStyle = g; ctx.fillRect(0, 0, 168, 84);
   const rnd = mulberry32(4242);
   ctx.fillStyle = 'rgba(0,0,0,0.18)';
-  for (let i = 0; i < 40; i++) { ctx.beginPath(); ctx.ellipse(rnd() * 168, rnd() * 84, 2 + rnd() * 5, 1 + rnd() * 2, rnd() * 3, 0, Math.PI * 2); ctx.fill(); }
+  for (let i = 0; i < 40; i++) { ctx.beginPath(); safeEllipse(ctx, rnd() * 168, rnd() * 84, 2 + rnd() * 5, 1 + rnd() * 2, rnd() * 3, 0, Math.PI * 2, 'ellipse:133'); ctx.fill(); }
   ctx.fillStyle = 'rgba(255,240,200,0.20)';
-  for (let i = 0; i < 26; i++) { ctx.beginPath(); ctx.arc(rnd() * 168, rnd() * 84, 1 + rnd() * 2, 0, Math.PI * 2); ctx.fill(); }
+  for (let i = 0; i < 26; i++) { ctx.beginPath(); safeArc(ctx, rnd() * 168, rnd() * 84, 1 + rnd() * 2, 0, Math.PI * 2, 'arc:135'); ctx.fill(); }
   // plank lines across the path
   ctx.strokeStyle = 'rgba(60,40,20,0.35)'; ctx.lineWidth = 2;
   for (let x = 18; x < 168; x += 30) { ctx.beginPath(); ctx.moveTo(x, 6); ctx.lineTo(x, 78); ctx.stroke(); }
@@ -284,12 +285,12 @@ export default function MapCanvas({ state, selectedUid, placingTypeId, animation
 
       const winCol = night > 0.4 ? '#fde68a' : 'rgba(147,211,253,0.75)';
       const glowDot = (x: number, y: number, r: number, c1: string, a = 0.9) => {
-        const g = ctx.createRadialGradient(x, y, 0, x, y, r * 3.2);
+        const g = safeRadialGradient(ctx, x, y, 0, x, y, r * 3.2, 'radialGradient:287');
         g.addColorStop(0, rgba(c1.startsWith('#') ? c1 : '#ffffff', a));
         g.addColorStop(0.35, rgba(c1.startsWith('#') ? c1 : '#ffffff', a * 0.35));
         g.addColorStop(1, 'rgba(0,0,0,0)');
         ctx.save(); ctx.globalCompositeOperation = 'lighter';
-        ctx.fillStyle = g; ctx.beginPath(); ctx.arc(x, y, r * 3.2, 0, Math.PI * 2); ctx.fill();
+        ctx.fillStyle = g; ctx.beginPath(); safeArc(ctx, x, y, r * 3.2, 0, Math.PI * 2, 'arc:292'); ctx.fill();
         ctx.restore();
       };
       const beacon = (x: number, y: number, c1 = '#f87171') => {
@@ -305,7 +306,7 @@ export default function MapCanvas({ state, selectedUid, placingTypeId, animation
         // corner runway lights
         [[-TW * 0.34, 0], [TW * 0.34, 0], [0, -TH * 0.34], [0, TH * 0.34]].forEach(([x, y], i) => {
           ctx.fillStyle = Math.sin(t / 500 + i * 1.7) > 0 ? col : 'rgba(255,255,255,0.35)';
-          ctx.beginPath(); ctx.arc(x, y, 1.8, 0, Math.PI * 2); ctx.fill();
+          ctx.beginPath(); safeArc(ctx, x, y, 1.8, 0, Math.PI * 2, 'arc:308'); ctx.fill();
         });
       };
       const box = (w: number, h: number, front: string, side?: string, top?: string, dx = 0, dy = 0) => {
@@ -367,7 +368,7 @@ export default function MapCanvas({ state, selectedUid, placingTypeId, animation
             ctx.strokeStyle = i ? 'rgba(168,85,247,0.85)' : 'rgba(34,211,238,0.9)';
             ctx.lineWidth = 2;
             ctx.beginPath();
-            ctx.ellipse(0, -H * 0.72 - i * 8, rr, rr * tilt, Math.sin(t / 1400 + i) * 0.35, 0, Math.PI * 2);
+            safeEllipse(ctx, 0, -H * 0.72 - i * 8, rr, rr * tilt, Math.sin(t / 1400 + i) * 0.35, 0, Math.PI * 2, 'ellipse:370');
             ctx.stroke();
           }
           glowDot(0, -H, 5, '#22d3ee', 0.75 + Math.sin(t / 300) * 0.2);
@@ -381,25 +382,25 @@ export default function MapCanvas({ state, selectedUid, placingTypeId, animation
           // glass containment dome with plasma core
           ctx.save();
           ctx.fillStyle = 'rgba(125,211,252,0.20)';
-          ctx.beginPath(); ctx.arc(0, -H * 0.55, 17, Math.PI, 0); ctx.closePath(); ctx.fill();
+          ctx.beginPath(); safeArc(ctx, 0, -H * 0.55, 17, Math.PI, 0, 'arc:384'); ctx.closePath(); ctx.fill();
           ctx.strokeStyle = 'rgba(186,230,253,0.8)'; ctx.lineWidth = 1.6; ctx.stroke();
           ctx.restore();
           const pulse = 0.75 + Math.sin(t / 260) * 0.25;
           glowDot(0, -H * 0.55 - 8, 8 * pulse, '#facc15', 0.95);
-          ctx.fillStyle = '#fef08a'; ctx.beginPath(); ctx.arc(0, -H * 0.55 - 8, 4.5 * pulse, 0, Math.PI * 2); ctx.fill();
+          ctx.fillStyle = '#fef08a'; ctx.beginPath(); safeArc(ctx, 0, -H * 0.55 - 8, 4.5 * pulse, 0, Math.PI * 2, 'arc:389'); ctx.fill();
           // rotating ring segments
           ctx.strokeStyle = '#facc15'; ctx.lineWidth = 3;
           for (let i = 0; i < 3; i++) {
             const a0 = t / 520 + (i * Math.PI * 2) / 3;
-            ctx.beginPath(); ctx.arc(0, -H * 0.55 - 8, 13, a0, a0 + Math.PI * 0.8); ctx.stroke();
+            ctx.beginPath(); safeArc(ctx, 0, -H * 0.55 - 8, 13, a0, a0 + Math.PI * 0.8, 'arc:394'); ctx.stroke();
           }
           // twin cooling stacks with steam
           [-19, 19].forEach((dx) => {
             box(10, 26 * hMul, '#6b7280', undefined, undefined, dx, 0);
             ctx.fillStyle = 'rgba(226,232,240,0.5)';
             for (let i = 0; i < 3; i++) {
-              const ph = ((t / 1100 + i / 3 + dx) % 1);
-              ctx.beginPath(); ctx.arc(dx + ph * 6, -26 * hMul - 4 - ph * 16, 3 + ph * 5, 0, Math.PI * 2); ctx.fill();
+              const ph = phase01(t / 1100 + i / 3 + dx); // v5: signed % with dx=-19 made ph<0 -> arc radius -0.74303 crash
+              ctx.beginPath(); safeArc(ctx, dx + ph * 6, -26 * hMul - 4 - ph * 16, 3 + ph * 5, 0, Math.PI * 2, 'arc:402'); ctx.fill();
             }
           });
           // ground conduits
@@ -425,7 +426,7 @@ export default function MapCanvas({ state, selectedUid, placingTypeId, animation
           ctx.fillStyle = '#78716c';
           ctx.beginPath(); ctx.moveTo(-22, 0); ctx.lineTo(-15, -9); ctx.lineTo(-7, 0); ctx.closePath(); ctx.fill();
           ctx.fillStyle = '#44403c'; ctx.fillRect(9, -7, 13, 7);
-          ctx.fillStyle = '#292524'; ctx.beginPath(); ctx.arc(12, 0, 2.4, 0, Math.PI * 2); ctx.arc(19, 0, 2.4, 0, Math.PI * 2); ctx.fill();
+          ctx.fillStyle = '#292524'; ctx.beginPath(); safeArc(ctx, 12, 0, 2.4, 0, Math.PI * 2, 'arc:428'); safeArc(ctx, 19, 0, 2.4, 0, Math.PI * 2, 'arc:428'); ctx.fill();
           if (level >= 4) annex(1, 14, '#57534e');
           break;
         }
@@ -433,7 +434,7 @@ export default function MapCanvas({ state, selectedUid, placingTypeId, animation
           const flicker = 0.7 + Math.sin(t / 340) * 0.3;
           // ground rune circle
           ctx.strokeStyle = `rgba(34,211,238,${0.35 * flicker + night * 0.3})`; ctx.lineWidth = 2;
-          ctx.beginPath(); ctx.ellipse(0, 0, 26, 13, 0, 0, Math.PI * 2); ctx.stroke();
+          ctx.beginPath(); safeEllipse(ctx, 0, 0, 26, 13, 0, 0, Math.PI * 2, 'ellipse:436'); ctx.stroke();
           const shard = (dx: number, h: number, w: number, c1: string, c2: string) => {
             const bobY = Math.sin(t / 800 + dx) * (dx === 0 ? 2.2 : 0.8);
             ctx.fillStyle = c1;
@@ -468,8 +469,8 @@ export default function MapCanvas({ state, selectedUid, placingTypeId, animation
             ctx.fillStyle = '#292524'; ctx.fillRect(dx - 5, -H - 20, 10, 4);
             ctx.fillStyle = 'rgba(214,211,209,0.5)';
             for (let i = 0; i < 4; i++) {
-              const ph = ((t / 1300 + i / 4 + ci * 0.37) % 1);
-              ctx.beginPath(); ctx.arc(dx + ph * 12 - 3, -H - 24 - ph * 20, 3 + ph * 6, 0, Math.PI * 2); ctx.fill();
+              const ph = phase01(t / 1300 + i / 4 + ci * 0.37);
+              ctx.beginPath(); safeArc(ctx, dx + ph * 12 - 3, -H - 24 - ph * 20, 3 + ph * 6, 0, Math.PI * 2, 'arc:472'); ctx.fill();
             }
           });
           // molten glow windows
@@ -491,12 +492,12 @@ export default function MapCanvas({ state, selectedUid, placingTypeId, animation
           box(34, H, '#6b4a14');
           // dome vault with rotating spoke door
           ctx.fillStyle = '#b45309';
-          ctx.beginPath(); ctx.arc(0, -H, 16, Math.PI, 0); ctx.fill();
+          ctx.beginPath(); safeArc(ctx, 0, -H, 16, Math.PI, 0, 'arc:494'); ctx.fill();
           ctx.fillStyle = '#92400e';
-          ctx.beginPath(); ctx.arc(0, -H, 11, Math.PI, 0); ctx.fill();
+          ctx.beginPath(); safeArc(ctx, 0, -H, 11, Math.PI, 0, 'arc:496'); ctx.fill();
           ctx.strokeStyle = '#fbbf24'; ctx.lineWidth = 2;
-          ctx.beginPath(); ctx.arc(0, -H - 4, 6, t / 1600, t / 1600 + Math.PI * 1.4); ctx.stroke();
-          ctx.beginPath(); ctx.arc(0, -H - 4, 3, t / 1600 + 2, t / 1600 + 5); ctx.stroke();
+          ctx.beginPath(); safeArc(ctx, 0, -H - 4, 6, t / 1600, t / 1600 + Math.PI * 1.4, 'arc:498'); ctx.stroke();
+          ctx.beginPath(); safeArc(ctx, 0, -H - 4, 3, t / 1600 + 2, t / 1600 + 5, 'arc:499'); ctx.stroke();
           glowDot(0, -H - 4, 3.5, '#facc15', 0.8);
           // corner turrets
           [-19, 19].forEach((dx) => { box(8, 16, '#78350f', undefined, undefined, dx, 0); beacon(dx, -18, '#fbbf24'); });
@@ -507,9 +508,9 @@ export default function MapCanvas({ state, selectedUid, placingTypeId, animation
         case 'habitat': {
           const home = (dx: number, r: number, c1: string, c2: string) => {
             ctx.fillStyle = c1;
-            ctx.beginPath(); ctx.moveTo(dx - r, 0); ctx.lineTo(dx - r, -r * 0.7); ctx.arc(dx, -r * 0.7, r, Math.PI, 0); ctx.lineTo(dx + r, 0); ctx.closePath(); ctx.fill();
+            ctx.beginPath(); ctx.moveTo(dx - r, 0); ctx.lineTo(dx - r, -r * 0.7); safeArc(ctx, dx, -r * 0.7, r, Math.PI, 0, 'arc:510'); ctx.lineTo(dx + r, 0); ctx.closePath(); ctx.fill();
             ctx.fillStyle = c2;
-            ctx.beginPath(); ctx.arc(dx, -r * 0.7, r * 0.96, Math.PI * 1.08, Math.PI * 1.62); ctx.lineTo(dx, -r * 0.7); ctx.closePath(); ctx.fill();
+            ctx.beginPath(); safeArc(ctx, dx, -r * 0.7, r * 0.96, Math.PI * 1.08, Math.PI * 1.62, 'arc:512'); ctx.lineTo(dx, -r * 0.7); ctx.closePath(); ctx.fill();
             ctx.fillStyle = winCol; ctx.fillRect(dx - 2.5, -r * 0.75, 5, 6);
             ctx.fillStyle = '#44403c'; ctx.fillRect(dx - 2, -5, 4, 5);
           };
@@ -533,7 +534,7 @@ export default function MapCanvas({ state, selectedUid, placingTypeId, animation
           const ang = Math.sin(t / 1100) * 0.7 - Math.PI / 2;
           ctx.strokeStyle = '#c4b5fd'; ctx.lineWidth = 2.4;
           ctx.beginPath(); ctx.moveTo(0, -H * 0.8); ctx.lineTo(Math.cos(ang) * 20, -H * 0.8 + Math.sin(ang) * 20); ctx.stroke();
-          ctx.beginPath(); ctx.arc(Math.cos(ang) * 20, -H * 0.8 + Math.sin(ang) * 20, 6, ang - 1.1, ang + 1.1); ctx.stroke();
+          ctx.beginPath(); safeArc(ctx, Math.cos(ang) * 20, -H * 0.8 + Math.sin(ang) * 20, 6, ang - 1.1, ang + 1.1, 'arc:536'); ctx.stroke();
           ctx.save(); ctx.globalCompositeOperation = 'lighter'; ctx.globalAlpha = 0.16 + night * 0.12;
           ctx.fillStyle = '#a78bfa';
           ctx.beginPath(); ctx.moveTo(0, -H * 0.8); ctx.lineTo(Math.cos(ang - 0.16) * 46, -H * 0.8 + Math.sin(ang - 0.16) * 46); ctx.lineTo(Math.cos(ang + 0.16) * 46, -H * 0.8 + Math.sin(ang + 0.16) * 46); ctx.closePath(); ctx.fill();
@@ -579,8 +580,8 @@ export default function MapCanvas({ state, selectedUid, placingTypeId, animation
           const ang = -0.9 + Math.sin(t / 1500) * 0.45;
           const hx = Math.cos(ang) * 17, hy = -H * 0.85 + Math.sin(ang) * 9;
           ctx.fillStyle = '#9a3412';
-          ctx.beginPath(); ctx.arc(0, -H * 0.85, 9, 0, Math.PI * 2); ctx.fill();
-          ctx.fillStyle = '#c2410c'; ctx.beginPath(); ctx.arc(-2, -H * 0.85 - 3, 5, 0, Math.PI * 2); ctx.fill();
+          ctx.beginPath(); safeArc(ctx, 0, -H * 0.85, 9, 0, Math.PI * 2, 'arc:582'); ctx.fill();
+          ctx.fillStyle = '#c2410c'; ctx.beginPath(); safeArc(ctx, -2, -H * 0.85 - 3, 5, 0, Math.PI * 2, 'arc:583'); ctx.fill();
           ctx.strokeStyle = '#fdba74'; ctx.lineWidth = 3.4;
           ctx.beginPath(); ctx.moveTo(0, -H * 0.85); ctx.lineTo(hx * 1.7, hy - 8); ctx.stroke();
           glowDot(hx * 1.7, hy - 8, 3.4, '#fb923c', 0.7 + Math.sin(t / 200) * 0.25);
@@ -602,18 +603,18 @@ export default function MapCanvas({ state, selectedUid, placingTypeId, animation
           });
           const pulse = 1 + Math.sin(t / 620) * 0.045;
           const R = 48 * pulse * (1 + (level - 1) * 0.03);
-          const grad = ctx.createRadialGradient(0, -14, 6, 0, -14, R);
+          const grad = safeRadialGradient(ctx, 0, -14, 6, 0, -14, R, 'radialGradient:605');
           grad.addColorStop(0, 'rgba(96,165,250,0.04)');
           grad.addColorStop(0.75, `rgba(96,165,250,${0.13 + night * 0.08})`);
           grad.addColorStop(1, 'rgba(147,197,253,0.5)');
           ctx.fillStyle = grad;
-          ctx.beginPath(); ctx.arc(0, -14, R, 0, Math.PI * 2); ctx.fill();
+          ctx.beginPath(); safeArc(ctx, 0, -14, R, 0, Math.PI * 2, 'arc:610'); ctx.fill();
           ctx.strokeStyle = 'rgba(147,197,253,0.75)'; ctx.lineWidth = 1.6; ctx.stroke();
           // rotating hex shimmer arcs on the bubble
           ctx.strokeStyle = 'rgba(191,219,254,0.55)'; ctx.lineWidth = 2;
           for (let i = 0; i < 3; i++) {
             const a0 = t / 700 + (i * Math.PI * 2) / 3;
-            ctx.beginPath(); ctx.arc(0, -14, R * 0.82, a0, a0 + Math.PI * 0.5); ctx.stroke();
+            ctx.beginPath(); safeArc(ctx, 0, -14, R * 0.82, a0, a0 + Math.PI * 0.5, 'arc:616'); ctx.stroke();
           }
           break;
         }
@@ -627,16 +628,16 @@ export default function MapCanvas({ state, selectedUid, placingTypeId, animation
             const a = (i / 6) * Math.PI * 2;
             const on = Math.floor(t / 320) % 6 === i;
             ctx.fillStyle = on ? '#4ade80' : 'rgba(74,222,128,0.3)';
-            ctx.beginPath(); ctx.arc(Math.cos(a) * 30, Math.sin(a) * 15, 2, 0, Math.PI * 2); ctx.fill();
+            ctx.beginPath(); safeArc(ctx, Math.cos(a) * 30, Math.sin(a) * 15, 2, 0, Math.PI * 2, 'arc:630'); ctx.fill();
           }
           // hangar arch behind pad
           box(30, 20 * hMul, '#475569', undefined, undefined, -20, -4);
           ctx.fillStyle = '#1e293b';
-          ctx.beginPath(); ctx.arc(-20, -4 - 20 * hMul, 10, Math.PI, 0); ctx.fill();
+          ctx.beginPath(); safeArc(ctx, -20, -4 - 20 * hMul, 10, Math.PI, 0, 'arc:635'); ctx.fill();
           // fuel tanks
           [16, 25].forEach((dx) => {
             ctx.fillStyle = '#94a3b8'; ctx.fillRect(dx, -16, 7, 16);
-            ctx.fillStyle = '#cbd5e1'; ctx.beginPath(); ctx.arc(dx + 3.5, -16, 3.5, Math.PI, 0); ctx.fill();
+            ctx.fillStyle = '#cbd5e1'; ctx.beginPath(); safeArc(ctx, dx + 3.5, -16, 3.5, Math.PI, 0, 'arc:639'); ctx.fill();
           });
           // rocket with flickering engine
           const bob = Math.sin(t / 800) * 1.6;
@@ -652,7 +653,7 @@ export default function MapCanvas({ state, selectedUid, placingTypeId, animation
           ctx.fillStyle = '#ef4444';
           ctx.beginPath(); ctx.moveTo(-6, -3); ctx.lineTo(-13, 5); ctx.lineTo(-6, 3); ctx.closePath(); ctx.fill();
           ctx.beginPath(); ctx.moveTo(6, -3); ctx.lineTo(13, 5); ctx.lineTo(6, 3); ctx.closePath(); ctx.fill();
-          ctx.fillStyle = winCol; ctx.beginPath(); ctx.arc(0, -18 * hMul, 3, 0, Math.PI * 2); ctx.fill();
+          ctx.fillStyle = winCol; ctx.beginPath(); safeArc(ctx, 0, -18 * hMul, 3, 0, Math.PI * 2, 'arc:655'); ctx.fill();
           ctx.restore();
           glowDot(2, 2 + bob, 6, '#fb923c', 0.55 * eng);
           break;
@@ -662,16 +663,16 @@ export default function MapCanvas({ state, selectedUid, placingTypeId, animation
           [-24, 24].forEach((dx) => { box(10, 30 * hMul, '#3f3f46', undefined, undefined, dx, 0); });
           const R = 26 * (1 + (level - 1) * 0.035);
           const cy = -34 * hMul;
-          const grad = ctx.createRadialGradient(0, cy, 2, 0, cy, R * 1.15);
+          const grad = safeRadialGradient(ctx, 0, cy, 2, 0, cy, R * 1.15, 'radialGradient:665');
           grad.addColorStop(0, 'rgba(240,171,252,0.95)');
           grad.addColorStop(0.45, 'rgba(192,38,211,0.75)');
           grad.addColorStop(0.8, 'rgba(124,58,237,0.4)');
           grad.addColorStop(1, 'rgba(124,58,237,0)');
           ctx.fillStyle = grad;
-          ctx.beginPath(); ctx.arc(0, cy, R * 1.15, 0, Math.PI * 2); ctx.fill();
+          ctx.beginPath(); safeArc(ctx, 0, cy, R * 1.15, 0, Math.PI * 2, 'arc:671'); ctx.fill();
           // spiral arms
           ctx.save();
-          ctx.beginPath(); ctx.arc(0, cy, R, 0, Math.PI * 2); ctx.clip();
+          ctx.beginPath(); safeArc(ctx, 0, cy, R, 0, Math.PI * 2, 'arc:674'); ctx.clip();
           ctx.strokeStyle = 'rgba(245,208,254,0.85)';
           for (let arm = 0; arm < 3; arm++) {
             ctx.lineWidth = 5 - arm;
@@ -688,20 +689,20 @@ export default function MapCanvas({ state, selectedUid, placingTypeId, animation
           ctx.restore();
           // segmented metal ring
           ctx.strokeStyle = '#d6d3d1'; ctx.lineWidth = 3;
-          ctx.beginPath(); ctx.arc(0, cy, R + 2, 0, Math.PI * 2); ctx.stroke();
+          ctx.beginPath(); safeArc(ctx, 0, cy, R + 2, 0, Math.PI * 2, 'arc:691'); ctx.stroke();
           ctx.strokeStyle = '#a78bfa'; ctx.lineWidth = 5;
           for (let i = 0; i < 6; i++) {
             const a0 = t / 2600 + (i * Math.PI) / 3;
-            ctx.beginPath(); ctx.arc(0, cy, R + 6, a0, a0 + 0.55); ctx.stroke();
+            ctx.beginPath(); safeArc(ctx, 0, cy, R + 6, a0, a0 + 0.55, 'arc:695'); ctx.stroke();
           }
           // inward-sucked particles
           ctx.fillStyle = '#f0abfc';
           for (let i = 0; i < 8; i++) {
-            const u = ((t / 1500 + i / 8) % 1);
+            const u = phase01(t / 1500 + i / 8);
             const a = i * 2.4 + t / 900;
             const rr = R * (1.35 - u * 1.1);
             ctx.globalAlpha = 0.9 * (1 - u * 0.5);
-            ctx.beginPath(); ctx.arc(Math.cos(a) * rr, cy + Math.sin(a) * rr, 2, 0, Math.PI * 2); ctx.fill();
+            ctx.beginPath(); safeArc(ctx, Math.cos(a) * rr, cy + Math.sin(a) * rr, 2, 0, Math.PI * 2, 'arc:704'); ctx.fill();
           }
           ctx.globalAlpha = 1;
           glowDot(0, cy, 10, '#c026d3', 0.55 + night * 0.4);
@@ -746,7 +747,7 @@ export default function MapCanvas({ state, selectedUid, placingTypeId, animation
           ctx.fillStyle = '#fbcfe8';
           for (let i = 0; i < 4; i++) {
             const a = t / 1000 + i * 1.7;
-            ctx.beginPath(); ctx.arc(Math.cos(a) * 18, -H * 0.5 + Math.sin(a * 1.7) * 8, 1.6, 0, Math.PI * 2); ctx.fill();
+            ctx.beginPath(); safeArc(ctx, Math.cos(a) * 18, -H * 0.5 + Math.sin(a * 1.7) * 8, 1.6, 0, Math.PI * 2, 'arc:749'); ctx.fill();
           }
           if (level >= 4) annex(-1, 16, '#951c47');
           wins(-7, -H * 0.68, 3, 3);
@@ -761,8 +762,8 @@ export default function MapCanvas({ state, selectedUid, placingTypeId, animation
           const dx = Math.cos(rot) * 6, dy = -H - 8 + Math.sin(rot * 0.7) * 3;
           ctx.strokeStyle = '#7dd3fc'; ctx.lineWidth = 2.4;
           ctx.beginPath(); ctx.moveTo(0, -H); ctx.lineTo(dx, dy); ctx.stroke();
-          ctx.beginPath(); ctx.arc(dx, dy, 10, rot * 0.4, rot * 0.4 + Math.PI * 1.25); ctx.stroke();
-          ctx.beginPath(); ctx.arc(dx, dy, 6, rot * 0.4 + 0.4, rot * 0.4 + Math.PI * 0.9); ctx.stroke();
+          ctx.beginPath(); safeArc(ctx, dx, dy, 10, rot * 0.4, rot * 0.4 + Math.PI * 1.25, 'arc:764'); ctx.stroke();
+          ctx.beginPath(); safeArc(ctx, dx, dy, 6, rot * 0.4 + 0.4, rot * 0.4 + Math.PI * 0.9, 'arc:765'); ctx.stroke();
           glowDot(dx, dy, 3, '#38bdf8', 0.7);
           // sweep beam
           ctx.save(); ctx.globalCompositeOperation = 'lighter'; ctx.globalAlpha = 0.10;
@@ -789,13 +790,13 @@ export default function MapCanvas({ state, selectedUid, placingTypeId, animation
           });
           // golden dome
           ctx.fillStyle = '#b45309';
-          ctx.beginPath(); ctx.arc(0, -H, 12, Math.PI, 0); ctx.fill();
+          ctx.beginPath(); safeArc(ctx, 0, -H, 12, Math.PI, 0, 'arc:792'); ctx.fill();
           ctx.fillStyle = '#f59e0b';
-          ctx.beginPath(); ctx.arc(-3, -H - 4, 7, Math.PI * 0.9, Math.PI * 1.5); ctx.fill();
+          ctx.beginPath(); safeArc(ctx, -3, -H - 4, 7, Math.PI * 0.9, Math.PI * 1.5, 'arc:794'); ctx.fill();
           glowDot(0, -H - 13, 3.4, '#fde68a', 0.75);
           // arched doorway glow
           ctx.fillStyle = night > 0.3 ? '#fde68a' : '#92400e';
-          ctx.beginPath(); ctx.arc(0, -7, 6, Math.PI, 0); ctx.fillRect(-6, -7, 12, 7); ctx.fill();
+          ctx.beginPath(); safeArc(ctx, 0, -7, 6, Math.PI, 0, 'arc:798'); ctx.fillRect(-6, -7, 12, 7); ctx.fill();
           if (level >= 4) { annex(-1, 12, '#7c5a1a'); annex(1, 12, '#7c5a1a'); }
           wins(-11, -18, 4, 1);
           break;
@@ -805,9 +806,9 @@ export default function MapCanvas({ state, selectedUid, placingTypeId, animation
           box(28, H, '#263449');
           // dome slit + sweeping telescope
           ctx.fillStyle = '#cbd5e1';
-          ctx.beginPath(); ctx.arc(0, -H, 14, Math.PI, 0); ctx.fill();
+          ctx.beginPath(); safeArc(ctx, 0, -H, 14, Math.PI, 0, 'arc:808'); ctx.fill();
           ctx.fillStyle = '#64748b';
-          ctx.beginPath(); ctx.arc(2, -H - 1, 11, Math.PI * 1.05, Math.PI * 1.55); ctx.lineTo(2, -H); ctx.closePath(); ctx.fill();
+          ctx.beginPath(); safeArc(ctx, 2, -H - 1, 11, Math.PI * 1.05, Math.PI * 1.55, 'arc:810'); ctx.lineTo(2, -H); ctx.closePath(); ctx.fill();
           const ang = -0.8 + Math.sin(t / 1700) * 0.5;
           const tx = Math.cos(ang) * 26, ty = -H - 10 + Math.sin(ang) * 14;
           ctx.strokeStyle = '#e2e8f0'; ctx.lineWidth = 5;
@@ -833,7 +834,7 @@ export default function MapCanvas({ state, selectedUid, placingTypeId, animation
       // gold trim at high levels: a crown line of lights
       if (gold && typeId !== 'portal' && typeId !== 'crystal' && typeId !== 'spaceport') {
         ctx.fillStyle = '#fbbf24';
-        for (let i = -2; i <= 2; i++) { ctx.beginPath(); ctx.arc(i * 9, -4 - Math.abs(i) * -1, 1.7, 0, Math.PI * 2); ctx.fill(); }
+        for (let i = -2; i <= 2; i++) { ctx.beginPath(); safeArc(ctx, i * 9, -4 - Math.abs(i) * -1, 1.7, 0, Math.PI * 2, 'arc:836'); ctx.fill(); }
       }
 
       if (constructing) {
@@ -866,8 +867,8 @@ export default function MapCanvas({ state, selectedUid, placingTypeId, animation
         beacon(-23, -55 * hMul, '#fbbf24'); beacon(23, -55 * hMul, '#fbbf24');
         ctx.fillStyle = 'rgba(214,211,209,0.4)';
         for (let i = 0; i < 4; i++) {
-          const ph = ((t / 800 + i / 4) % 1);
-          ctx.beginPath(); ctx.arc(-14 + ph * 26, -6 - ph * 12, 2 + ph * 3, 0, Math.PI * 2); ctx.fill();
+          const ph = phase01(t / 800 + i / 4);
+          ctx.beginPath(); safeArc(ctx, -14 + ph * 26, -6 - ph * 12, 2 + ph * 3, 0, Math.PI * 2, 'arc:870'); ctx.fill();
         }
         // progress bar
         ctx.fillStyle = 'rgba(0,0,0,0.65)'; ctx.fillRect(-24, -72 * hMul, 48, 7);
@@ -882,18 +883,18 @@ export default function MapCanvas({ state, selectedUid, placingTypeId, animation
       const bob = moving ? Math.abs(Math.sin(t / 170 + phase)) * 2 : Math.sin(t / 700 + phase) * 0.5;
       // soft shadow
       ctx.fillStyle = 'rgba(0,0,0,0.3)';
-      ctx.beginPath(); ctx.ellipse(p.sx, p.sy + 2, 5, 2.2, 0, 0, Math.PI * 2); ctx.fill();
+      ctx.beginPath(); safeEllipse(ctx, p.sx, p.sy + 2, 5, 2.2, 0, 0, Math.PI * 2, 'ellipse:885'); ctx.fill();
       if (kind === 'robot') {
         const roll = moving ? Math.sin(t / 120 + phase) * 1.6 : 0;
         ctx.fillStyle = '#475569';
-        ctx.beginPath(); ctx.arc(p.sx, p.sy - 2, 3.4, 0, Math.PI * 2); ctx.fill();
+        ctx.beginPath(); safeArc(ctx, p.sx, p.sy - 2, 3.4, 0, Math.PI * 2, 'arc:889'); ctx.fill();
         ctx.fillStyle = '#64748b'; ctx.fillRect(p.sx - 4, p.sy - 17 - bob * 0.4, 8, 11);
         ctx.fillStyle = '#94a3b8'; ctx.fillRect(p.sx - 4, p.sy - 17 - bob * 0.4, 8, 3);
-        ctx.fillStyle = '#0b1020'; ctx.beginPath(); ctx.arc(p.sx, p.sy - 12 - bob * 0.4, 3, 0, Math.PI * 2); ctx.fill();
-        ctx.fillStyle = '#22d3ee'; ctx.beginPath(); ctx.arc(p.sx, p.sy - 12 - bob * 0.4, 1.6, 0, Math.PI * 2); ctx.fill();
+        ctx.fillStyle = '#0b1020'; ctx.beginPath(); safeArc(ctx, p.sx, p.sy - 12 - bob * 0.4, 3, 0, Math.PI * 2, 'arc:892'); ctx.fill();
+        ctx.fillStyle = '#22d3ee'; ctx.beginPath(); safeArc(ctx, p.sx, p.sy - 12 - bob * 0.4, 1.6, 0, Math.PI * 2, 'arc:893'); ctx.fill();
         ctx.strokeStyle = '#94a3b8'; ctx.lineWidth = 1.4;
         ctx.beginPath(); ctx.moveTo(p.sx, p.sy - 17 - bob * 0.4); ctx.lineTo(p.sx, p.sy - 23 - bob * 0.4); ctx.stroke();
-        if (Math.sin(t / 300 + phase) > 0.3) { ctx.fillStyle = '#f87171'; ctx.beginPath(); ctx.arc(p.sx, p.sy - 24 - bob * 0.4, 1.7, 0, Math.PI * 2); ctx.fill(); }
+        if (Math.sin(t / 300 + phase) > 0.3) { ctx.fillStyle = '#f87171'; ctx.beginPath(); safeArc(ctx, p.sx, p.sy - 24 - bob * 0.4, 1.7, 0, Math.PI * 2, 'arc:896'); ctx.fill(); }
         ctx.strokeStyle = '#475569'; ctx.lineWidth = 1.8;
         ctx.beginPath(); ctx.moveTo(p.sx - 4, p.sy - 14 - bob * 0.4); ctx.lineTo(p.sx - 6.5, p.sy - 8 + roll); ctx.stroke();
         ctx.beginPath(); ctx.moveTo(p.sx + 4, p.sy - 14 - bob * 0.4); ctx.lineTo(p.sx + 6.5, p.sy - 8 - roll); ctx.stroke();
@@ -922,15 +923,15 @@ export default function MapCanvas({ state, selectedUid, placingTypeId, animation
         ctx.fillStyle = '#67e8f9'; ctx.fillRect(p.sx + 2.4, by - 10, 4.4, 5.4);
       } else if (kind === 'soldier') { // shield
         ctx.fillStyle = '#94a3b8';
-        ctx.beginPath(); ctx.ellipse(p.sx - 4.6, by - 7, 2.4, 4, 0, 0, Math.PI * 2); ctx.fill();
+        ctx.beginPath(); safeEllipse(ctx, p.sx - 4.6, by - 7, 2.4, 4, 0, 0, Math.PI * 2, 'ellipse:925'); ctx.fill();
       }
       // head + hair/hat
       ctx.fillStyle = '#f2c29b';
-      ctx.beginPath(); ctx.arc(p.sx, by - 13.4, 3.3, 0, Math.PI * 2); ctx.fill();
-      if (kind === 'worker') { ctx.fillStyle = '#facc15'; ctx.beginPath(); ctx.arc(p.sx, by - 14, 3.8, Math.PI, 0); ctx.fill(); ctx.fillRect(p.sx - 4.4, by - 14.4, 8.8, 1.4); }
-      else if (kind === 'scientist') { ctx.fillStyle = '#f8fafc'; ctx.beginPath(); ctx.arc(p.sx, by - 14.2, 3.5, Math.PI, 0); ctx.fill(); }
-      else if (kind === 'soldier') { ctx.fillStyle = '#475569'; ctx.beginPath(); ctx.arc(p.sx, by - 14, 3.9, Math.PI, 0); ctx.fill(); ctx.fillRect(p.sx - 4.2, by - 14.2, 8.4, 1.3); }
-      else { ctx.fillStyle = '#3f2d20'; ctx.beginPath(); ctx.arc(p.sx, by - 14.6, 3.3, Math.PI * 1.02, Math.PI * 1.98); ctx.fill(); }
+      ctx.beginPath(); safeArc(ctx, p.sx, by - 13.4, 3.3, 0, Math.PI * 2, 'arc:929'); ctx.fill();
+      if (kind === 'worker') { ctx.fillStyle = '#facc15'; ctx.beginPath(); safeArc(ctx, p.sx, by - 14, 3.8, Math.PI, 0, 'arc:930'); ctx.fill(); ctx.fillRect(p.sx - 4.4, by - 14.4, 8.8, 1.4); }
+      else if (kind === 'scientist') { ctx.fillStyle = '#f8fafc'; ctx.beginPath(); safeArc(ctx, p.sx, by - 14.2, 3.5, Math.PI, 0, 'arc:931'); ctx.fill(); }
+      else if (kind === 'soldier') { ctx.fillStyle = '#475569'; ctx.beginPath(); safeArc(ctx, p.sx, by - 14, 3.9, Math.PI, 0, 'arc:932'); ctx.fill(); ctx.fillRect(p.sx - 4.2, by - 14.2, 8.4, 1.3); }
+      else { ctx.fillStyle = '#3f2d20'; ctx.beginPath(); safeArc(ctx, p.sx, by - 14.6, 3.3, Math.PI * 1.02, Math.PI * 1.98, 'arc:933'); ctx.fill(); }
     };
 
     /* ------------------------------ main loop ------------------------------ */
@@ -989,15 +990,15 @@ export default function MapCanvas({ state, selectedUid, placingTypeId, animation
       const orbX = ((phase + 0.25) % 1) * (W + 120) - 60;
       const orbY = H * 0.30 - Math.sin(((phase + 0.25) % 1) * Math.PI) * H * 0.16;
       const sunUp = elev > -0.15;
-      const orbGrad = ctx.createRadialGradient(orbX, orbY, 2, orbX, orbY, sunUp ? 52 : 34);
+      const orbGrad = safeRadialGradient(ctx, orbX, orbY, 2, orbX, orbY, sunUp ? 52 : 34, 'radialGradient:992');
       orbGrad.addColorStop(0, sunUp ? 'rgba(253,224,71,0.95)' : 'rgba(196,181,253,0.9)');
       orbGrad.addColorStop(0.35, sunUp ? 'rgba(250,204,21,0.45)' : 'rgba(167,139,250,0.4)');
       orbGrad.addColorStop(1, 'rgba(0,0,0,0)');
       ctx.fillStyle = orbGrad;
-      ctx.beginPath(); ctx.arc(orbX, orbY, sunUp ? 52 : 34, 0, Math.PI * 2); ctx.fill();
+      ctx.beginPath(); safeArc(ctx, orbX, orbY, sunUp ? 52 : 34, 0, Math.PI * 2, 'arc:997'); ctx.fill();
       ctx.fillStyle = sunUp ? '#fde68a' : '#ddd6fe';
-      ctx.beginPath(); ctx.arc(orbX, orbY, sunUp ? 15 : 11, 0, Math.PI * 2); ctx.fill();
-      if (!sunUp) { ctx.fillStyle = 'rgba(10,12,40,0.55)'; ctx.beginPath(); ctx.arc(orbX + 5, orbY - 3, 9, 0, Math.PI * 2); ctx.fill(); }
+      ctx.beginPath(); safeArc(ctx, orbX, orbY, sunUp ? 15 : 11, 0, Math.PI * 2, 'arc:999'); ctx.fill();
+      if (!sunUp) { ctx.fillStyle = 'rgba(10,12,40,0.55)'; ctx.beginPath(); safeArc(ctx, orbX + 5, orbY - 3, 9, 0, Math.PI * 2, 'arc:1000'); ctx.fill(); }
 
       // distant mountain ridges (parallax)
       const ridge = (baseY: number, amp: number, seed: number, colr: string) => {
@@ -1019,11 +1020,11 @@ export default function MapCanvas({ state, selectedUid, placingTypeId, animation
       const center = iso(GRID / 2 - 0.5, GRID / 2 - 0.5);
 
       // soft island grounding shadow
-      const groundG = ctx.createRadialGradient(center.sx, center.sy + 46, 10, center.sx, center.sy + 46, GRID * TW * 0.62);
+      const groundG = safeRadialGradient(ctx, center.sx, center.sy + 46, 10, center.sx, center.sy + 46, GRID * TW * 0.62, 'radialGradient:1022');
       groundG.addColorStop(0, 'rgba(0,0,0,0.5)'); groundG.addColorStop(0.7, 'rgba(0,0,0,0.28)'); groundG.addColorStop(1, 'rgba(0,0,0,0)');
       ctx.fillStyle = groundG;
       ctx.save(); ctx.translate(center.sx, center.sy + 46); ctx.scale(1, 0.55); ctx.translate(-center.sx, -(center.sy + 46));
-      ctx.beginPath(); ctx.arc(center.sx, center.sy + 46, GRID * TW * 0.62, 0, Math.PI * 2); ctx.fill(); ctx.restore();
+      ctx.beginPath(); safeArc(ctx, center.sx, center.sy + 46, GRID * TW * 0.62, 0, Math.PI * 2, 'arc:1026'); ctx.fill(); ctx.restore();
 
       const occupied = new Set(s.buildings.map((b) => `${b.x},${b.y}`));
 
@@ -1100,7 +1101,7 @@ export default function MapCanvas({ state, selectedUid, placingTypeId, animation
                 ctx.beginPath(); ctx.moveTo(px - 3, py - 2); ctx.lineTo(px + 3, py + 2); ctx.stroke();
               }
               ctx.fillStyle = '#4a3423';
-              ctx.beginPath(); ctx.arc(sx - ax, sy - ay, 3, 0, Math.PI * 2); ctx.arc(sx + ax, sy + ay, 3, 0, Math.PI * 2); ctx.fill();
+              ctx.beginPath(); safeArc(ctx, sx - ax, sy - ay, 3, 0, Math.PI * 2, 'arc:1103'); safeArc(ctx, sx + ax, sy + ay, 3, 0, Math.PI * 2, 'arc:1103'); ctx.fill();
             };
             const land = (nx: number, ny: number) => nx >= 0 && ny >= 0 && nx < GRID && ny < GRID && tileAt(s, nx, ny) !== 'water';
             if (land(x - 1, y) && land(x + 1, y)) bridge('x');
@@ -1111,27 +1112,27 @@ export default function MapCanvas({ state, selectedUid, placingTypeId, animation
           if (!occ && hv < 0.34 * (q.decor >= 2 ? 1 : 0.55) && terr === 'grass') {
             // little round tree
             const tx = sx + (hv * 37 % 18) - 9, ty = sy - 3;
-            ctx.fillStyle = 'rgba(0,0,0,0.22)'; ctx.beginPath(); ctx.ellipse(tx + 2, ty + 2, 8, 3, 0, 0, Math.PI * 2); ctx.fill();
+            ctx.fillStyle = 'rgba(0,0,0,0.22)'; ctx.beginPath(); safeEllipse(ctx, tx + 2, ty + 2, 8, 3, 0, 0, Math.PI * 2, 'ellipse:1114'); ctx.fill();
             ctx.fillStyle = '#5b4232'; ctx.fillRect(tx - 1.6, ty - 9, 3.2, 9);
             const sway = animated ? Math.sin(t / 900 + x + y) * 0.8 : 0;
             [[0, -16, 8], [-5, -12, 5.5], [5, -12, 6]].forEach(([dx, dy, r]) => {
-              ctx.fillStyle = '#1e6b3d'; ctx.beginPath(); ctx.arc(tx + dx + sway, ty + dy, r, 0, Math.PI * 2); ctx.fill();
-              ctx.fillStyle = '#2c8a52'; ctx.beginPath(); ctx.arc(tx + dx - 2 + sway, ty + dy - 2, r * 0.62, 0, Math.PI * 2); ctx.fill();
+              ctx.fillStyle = '#1e6b3d'; ctx.beginPath(); safeArc(ctx, tx + dx + sway, ty + dy, r, 0, Math.PI * 2, 'arc:1118'); ctx.fill();
+              ctx.fillStyle = '#2c8a52'; ctx.beginPath(); safeArc(ctx, tx + dx - 2 + sway, ty + dy - 2, r * 0.62, 0, Math.PI * 2, 'arc:1119'); ctx.fill();
             });
           } else if (terr === 'forest' && !occ) {
             const n = q.decor >= 2 ? 3 : 2;
             for (let i = 0; i < n; i++) {
               const tx = sx - 16 + hash2(x, y, i + 2) * 32, ty = sy - 2 + hash2(x, y, i + 9) * 8;
-              ctx.fillStyle = 'rgba(0,0,0,0.25)'; ctx.beginPath(); ctx.ellipse(tx + 2, ty + 2, 9, 3.2, 0, 0, Math.PI * 2); ctx.fill();
+              ctx.fillStyle = 'rgba(0,0,0,0.25)'; ctx.beginPath(); safeEllipse(ctx, tx + 2, ty + 2, 9, 3.2, 0, 0, Math.PI * 2, 'ellipse:1125'); ctx.fill();
               ctx.fillStyle = '#4a3423'; ctx.fillRect(tx - 2, ty - 12, 4, 12);
               const sway = animated ? Math.sin(t / 800 + x * 2 + i) * 1 : 0;
-              ctx.fillStyle = '#14532d'; ctx.beginPath(); ctx.arc(tx + sway, ty - 18, 10, 0, Math.PI * 2); ctx.fill();
-              ctx.fillStyle = '#1f7a44'; ctx.beginPath(); ctx.arc(tx - 3 + sway, ty - 21, 6.5, 0, Math.PI * 2); ctx.fill();
-              ctx.fillStyle = '#35a05f'; ctx.beginPath(); ctx.arc(tx - 4 + sway, ty - 23, 3.4, 0, Math.PI * 2); ctx.fill();
+              ctx.fillStyle = '#14532d'; ctx.beginPath(); safeArc(ctx, tx + sway, ty - 18, 10, 0, Math.PI * 2, 'arc:1128'); ctx.fill();
+              ctx.fillStyle = '#1f7a44'; ctx.beginPath(); safeArc(ctx, tx - 3 + sway, ty - 21, 6.5, 0, Math.PI * 2, 'arc:1129'); ctx.fill();
+              ctx.fillStyle = '#35a05f'; ctx.beginPath(); safeArc(ctx, tx - 4 + sway, ty - 23, 3.4, 0, Math.PI * 2, 'arc:1130'); ctx.fill();
             }
           } else if (terr === 'mountain') {
             ctx.fillStyle = 'rgba(0,0,0,0.28)';
-            ctx.beginPath(); ctx.ellipse(sx + 3, sy + 5, 20, 7, 0, 0, Math.PI * 2); ctx.fill();
+            ctx.beginPath(); safeEllipse(ctx, sx + 3, sy + 5, 20, 7, 0, 0, Math.PI * 2, 'ellipse:1134'); ctx.fill();
             const peak = (dx: number, h: number, w: number) => {
               ctx.fillStyle = '#57534e';
               ctx.beginPath(); ctx.moveTo(sx + dx - w, sy + 3); ctx.lineTo(sx + dx, sy - h); ctx.lineTo(sx + dx + w, sy + 3); ctx.closePath(); ctx.fill();
@@ -1149,7 +1150,7 @@ export default function MapCanvas({ state, selectedUid, placingTypeId, animation
             ctx.beginPath(); ctx.moveTo(sx, sy - 20); ctx.lineTo(sx + 19, sy + 4); ctx.lineTo(sx, sy + 4); ctx.closePath(); ctx.fill();
             const lavaPulse = 0.75 + Math.sin(t / 500 + x) * 0.25;
             ctx.fillStyle = `rgba(249,115,22,${lavaPulse})`;
-            ctx.beginPath(); ctx.ellipse(sx, sy - 17, 6, 3, 0, 0, Math.PI * 2); ctx.fill();
+            ctx.beginPath(); safeEllipse(ctx, sx, sy - 17, 6, 3, 0, 0, Math.PI * 2, 'ellipse:1152'); ctx.fill();
             ctx.strokeStyle = `rgba(251,146,60,${0.8 * lavaPulse})`; ctx.lineWidth = 2.4;
             ctx.beginPath(); ctx.moveTo(sx - 2, sy - 15); ctx.quadraticCurveTo(sx + 4, sy - 6, sx - 3, sy + 3); ctx.stroke();
           } else if (terr === 'crystal' && !occ) {
@@ -1173,9 +1174,9 @@ export default function MapCanvas({ state, selectedUid, placingTypeId, animation
           } else if (terr === 'alien' && !occ) {
             const pulse = 0.6 + 0.4 * Math.sin(t / 600 + x * 2 + y);
             ctx.fillStyle = `rgba(217,70,239,${pulse})`;
-            ctx.beginPath(); ctx.arc(sx - 6, sy - 7, 3.4, 0, Math.PI * 2); ctx.fill();
+            ctx.beginPath(); safeArc(ctx, sx - 6, sy - 7, 3.4, 0, Math.PI * 2, 'arc:1176'); ctx.fill();
             ctx.fillStyle = `rgba(103,232,249,${pulse * 0.9})`;
-            ctx.beginPath(); ctx.arc(sx + 7, sy - 4, 2.6, 0, Math.PI * 2); ctx.fill();
+            ctx.beginPath(); safeArc(ctx, sx + 7, sy - 4, 2.6, 0, Math.PI * 2, 'arc:1178'); ctx.fill();
             ctx.strokeStyle = 'rgba(240,171,252,0.5)'; ctx.lineWidth = 1.6;
             ctx.beginPath(); ctx.moveTo(sx - 6, sy - 4); ctx.lineTo(sx - 6, sy + 2); ctx.moveTo(sx + 7, sy - 2); ctx.lineTo(sx + 7, sy + 2); ctx.stroke();
           } else if (terr === 'snow' && !occ && q.decor >= 2) {
@@ -1192,12 +1193,12 @@ export default function MapCanvas({ state, selectedUid, placingTypeId, animation
           ctx.beginPath(); ctx.moveTo(lx, ly + 4); ctx.lineTo(lx, ly - 12); ctx.stroke();
           ctx.beginPath(); ctx.moveTo(lx, ly - 12); ctx.lineTo(lx - 5, ly - 12); ctx.stroke();
           if (night > 0.25) {
-            const lg = ctx.createRadialGradient(lx - 5, ly - 11, 0, lx - 5, ly - 11, 13);
+            const lg = safeRadialGradient(ctx, lx - 5, ly - 11, 0, lx - 5, ly - 11, 13, 'radialGradient:1195');
             lg.addColorStop(0, `rgba(253,224,171,${0.55 * night})`); lg.addColorStop(1, 'rgba(253,224,171,0)');
-            ctx.fillStyle = lg; ctx.beginPath(); ctx.arc(lx - 5, ly - 11, 13, 0, Math.PI * 2); ctx.fill();
+            ctx.fillStyle = lg; ctx.beginPath(); safeArc(ctx, lx - 5, ly - 11, 13, 0, Math.PI * 2, 'arc:1197'); ctx.fill();
           }
           ctx.fillStyle = night > 0.25 ? '#fde68a' : '#cbd5e1';
-          ctx.beginPath(); ctx.arc(lx - 5, ly - 11, 2.2, 0, Math.PI * 2); ctx.fill();
+          ctx.beginPath(); safeArc(ctx, lx - 5, ly - 11, 2.2, 0, Math.PI * 2, 'arc:1200'); ctx.fill();
         }
 
         // ---- waterfall over the front edge where land meets water below ----
@@ -1211,7 +1212,7 @@ export default function MapCanvas({ state, selectedUid, placingTypeId, animation
           ctx.fillRect(sx - 8 + fxOff, sy + 5, 5, 34);
           ctx.fillRect(sx + 3 - fxOff, sy + 5, 4, 28);
           ctx.fillStyle = 'rgba(224,242,254,0.75)';
-          ctx.beginPath(); ctx.ellipse(sx - 5, sy + 38, 9, 3, 0, 0, Math.PI * 2); ctx.fill();
+          ctx.beginPath(); safeEllipse(ctx, sx - 5, sy + 38, 9, 3, 0, 0, Math.PI * 2, 'ellipse:1214'); ctx.fill();
         }
 
         // ---- cliff skirt on the island's front edges ----
@@ -1254,12 +1255,12 @@ export default function MapCanvas({ state, selectedUid, placingTypeId, animation
       const portal = s.buildings.find((b) => b.typeId === 'portal' && b.status === 'active');
       if (portal) {
         const { sx, sy } = iso(portal.x, portal.y);
-        const pg = ctx.createRadialGradient(sx, sy, 4, sx, sy, 95);
+        const pg = safeRadialGradient(ctx, sx, sy, 4, sx, sy, 95, 'radialGradient:1257');
         pg.addColorStop(0, `rgba(192,38,211,${0.30 + night * 0.22 + Math.sin(t / 500) * 0.04})`);
         pg.addColorStop(1, 'rgba(192,38,211,0)');
         ctx.save(); ctx.globalCompositeOperation = 'lighter';
         ctx.fillStyle = pg;
-        ctx.beginPath(); ctx.ellipse(sx, sy, 95, 48, 0, 0, Math.PI * 2); ctx.fill();
+        ctx.beginPath(); safeEllipse(ctx, sx, sy, 95, 48, 0, 0, Math.PI * 2, 'ellipse:1262'); ctx.fill();
         ctx.restore();
       }
 
@@ -1293,11 +1294,11 @@ export default function MapCanvas({ state, selectedUid, placingTypeId, animation
         }
         const { sx, sy } = iso(b.x, b.y);
         if (q.shadows) {
-          const sh = ctx.createRadialGradient(sx + 7, sy + 5, 2, sx + 7, sy + 5, 40);
+          const sh = safeRadialGradient(ctx, sx + 7, sy + 5, 2, sx + 7, sy + 5, 40, 'radialGradient:1296');
           sh.addColorStop(0, 'rgba(0,0,0,0.42)'); sh.addColorStop(1, 'rgba(0,0,0,0)');
           ctx.fillStyle = sh;
           ctx.save(); ctx.translate(sx + 7, sy + 5); ctx.scale(1, 0.5); ctx.translate(-(sx + 7), -(sy + 5));
-          ctx.beginPath(); ctx.arc(sx + 7, sy + 5, 40, 0, Math.PI * 2); ctx.fill(); ctx.restore();
+          ctx.beginPath(); safeArc(ctx, sx + 7, sy + 5, 40, 0, Math.PI * 2, 'arc:1300'); ctx.fill(); ctx.restore();
         }
         if (b.uid === selRef.current) {
           diamond(sx, sy, TW / 2, TH / 2);
@@ -1318,10 +1319,10 @@ export default function MapCanvas({ state, selectedUid, placingTypeId, animation
           const bdef = buildingDef(b.typeId);
           if (bdef.production && Object.keys(bdef.production).length > 0) {
             for (let k = 0; k < 3; k++) {
-              const u = (t / 5200 + bi * 0.31 + k / 3) % 1;
+              const u = phase01(t / 5200 + bi * 0.31 + k / 3);
               ctx.globalAlpha = (1 - u) * 0.75;
               ctx.fillStyle = bdef.color;
-              ctx.beginPath(); ctx.arc(sx + Math.sin(u * 9 + bi * 2 + k) * 11, sy - 52 - b.level * 3 - u * 30, 2.1, 0, Math.PI * 2); ctx.fill();
+              ctx.beginPath(); safeArc(ctx, sx + Math.sin(u * 9 + bi * 2 + k) * 11, sy - 52 - b.level * 3 - u * 30, 2.1, 0, Math.PI * 2, 'arc:1324'); ctx.fill();
             }
             ctx.globalAlpha = 1;
           }
@@ -1333,7 +1334,7 @@ export default function MapCanvas({ state, selectedUid, placingTypeId, animation
           const wTxt = ctx.measureText(label).width + 14;
           ctx.fillStyle = 'rgba(5,8,22,0.82)';
           ctx.beginPath();
-          if (typeof ctx.roundRect === 'function') ctx.roundRect(sx - wTxt / 2, labelY - 10, wTxt, 18, 9); else ctx.rect(sx - wTxt / 2, labelY - 10, wTxt, 18);
+          if (typeof ctx.roundRect === 'function') ctx.roundRect(sx - wTxt / 2, labelY - 10, wTxt, 18, sanitizeRadius(9)); else ctx.rect(sx - wTxt / 2, labelY - 10, wTxt, 18);
           ctx.fill();
           ctx.strokeStyle = 'rgba(125,211,252,0.5)'; ctx.lineWidth = 1; ctx.stroke();
           ctx.fillStyle = '#e0f2fe'; ctx.fillText(label, sx, labelY + 3);
@@ -1348,13 +1349,13 @@ export default function MapCanvas({ state, selectedUid, placingTypeId, animation
           const u = Math.max(0, (t - bu.t0) / 950);
           ctx.save(); ctx.globalCompositeOperation = 'lighter';
           ctx.strokeStyle = rgba(bu.color, (1 - u) * 0.9); ctx.lineWidth = 3 - u * 2;
-          ctx.beginPath(); ctx.ellipse(bu.x, bu.y - 4, 14 + u * (bu.big ? 74 : 46), (14 + u * (bu.big ? 74 : 46)) * 0.5, 0, 0, Math.PI * 2); ctx.stroke();
+          ctx.beginPath(); safeEllipse(ctx, bu.x, bu.y - 4, 14 + u * (bu.big ? 74 : 46), (14 + u * (bu.big ? 74 : 46)) * 0.5, 0, 0, Math.PI * 2, 'ellipse:1351'); ctx.stroke();
           ctx.fillStyle = bu.color;
           for (let k = 0; k < (bu.big ? 14 : 9); k++) {
             const a = (k / (bu.big ? 14 : 9)) * Math.PI * 2 + u;
             const rr = u * (bu.big ? 62 : 40);
             ctx.globalAlpha = (1 - u) * 0.9;
-            ctx.beginPath(); ctx.arc(bu.x + Math.cos(a) * rr, bu.y - 6 - u * 34 + Math.sin(a) * rr * 0.4, 2.2, 0, Math.PI * 2); ctx.fill();
+            ctx.beginPath(); safeArc(ctx, bu.x + Math.cos(a) * rr, bu.y - 6 - u * 34 + Math.sin(a) * rr * 0.4, 2.2, 0, Math.PI * 2, 'arc:1357'); ctx.fill();
           }
           ctx.globalAlpha = 1; ctx.restore();
         }
@@ -1420,20 +1421,20 @@ export default function MapCanvas({ state, selectedUid, placingTypeId, animation
           const ang = Math.atan2(TH / 2 * v.dir, vx * v.dir);
           const hoverY = p.sy - 7 + Math.sin(t / 240 + v.pos) * 1.2;
           ctx.fillStyle = 'rgba(0,0,0,0.3)';
-          ctx.beginPath(); ctx.ellipse(p.sx, p.sy + 2, 13, 4.5, 0, 0, Math.PI * 2); ctx.fill();
+          ctx.beginPath(); safeEllipse(ctx, p.sx, p.sy + 2, 13, 4.5, 0, 0, Math.PI * 2, 'ellipse:1423'); ctx.fill();
           ctx.save(); ctx.translate(p.sx, hoverY); ctx.rotate(ang);
           ctx.fillStyle = v.color;
-          ctx.beginPath(); ctx.roundRect ? ctx.roundRect(-12, -5, 24, 10, 5) : ctx.rect(-12, -5, 24, 10); ctx.fill();
+          ctx.beginPath(); ctx.roundRect ? ctx.roundRect(-12, -5, 24, 10, sanitizeRadius(5)) : ctx.rect(-12, -5, 24, 10); ctx.fill();
           ctx.fillStyle = 'rgba(255,255,255,0.85)';
-          ctx.beginPath(); ctx.roundRect ? ctx.roundRect(-3, -3.6, 10, 7.2, 3) : ctx.rect(-3, -3.6, 10, 7.2); ctx.fill();
+          ctx.beginPath(); ctx.roundRect ? ctx.roundRect(-3, -3.6, 10, 7.2, sanitizeRadius(3)) : ctx.rect(-3, -3.6, 10, 7.2); ctx.fill();
           ctx.fillStyle = '#fde68a';
-          ctx.beginPath(); ctx.arc(11, 0, 2.2, 0, Math.PI * 2); ctx.fill();
+          ctx.beginPath(); safeArc(ctx, 11, 0, 2.2, 0, Math.PI * 2, 'arc:1430'); ctx.fill();
           ctx.restore();
           if (night > 0.3) {
-            const hg = ctx.createRadialGradient(p.sx, hoverY, 0, p.sx, hoverY, 30);
+            const hg = safeRadialGradient(ctx, p.sx, hoverY, 0, p.sx, hoverY, 30, 'radialGradient:1433');
             hg.addColorStop(0, rgba(v.color, 0.20 * night)); hg.addColorStop(1, rgba(v.color, 0));
             ctx.save(); ctx.globalCompositeOperation = 'lighter';
-            ctx.fillStyle = hg; ctx.beginPath(); ctx.arc(p.sx, hoverY, 30, 0, Math.PI * 2); ctx.fill(); ctx.restore();
+            ctx.fillStyle = hg; ctx.beginPath(); safeArc(ctx, p.sx, hoverY, 30, 0, Math.PI * 2, 'arc:1436'); ctx.fill(); ctx.restore();
           }
         }
       }
@@ -1445,16 +1446,16 @@ export default function MapCanvas({ state, selectedUid, placingTypeId, animation
           const dxp = p.sx + Math.sin(t / 700 + i * 2.1) * 32;
           const dyp = p.sy - 58 + Math.cos(t / 900 + i) * 8;
           ctx.fillStyle = 'rgba(0,0,0,0.18)';
-          ctx.beginPath(); ctx.ellipse(dxp, dyp + 44, 7, 2.6, 0, 0, Math.PI * 2); ctx.fill();
+          ctx.beginPath(); safeEllipse(ctx, dxp, dyp + 44, 7, 2.6, 0, 0, Math.PI * 2, 'ellipse:1448'); ctx.fill();
           ctx.fillStyle = '#dbe7f3';
-          ctx.beginPath(); ctx.ellipse(dxp, dyp, 6.5, 3.2, 0, 0, Math.PI * 2); ctx.fill();
-          ctx.fillStyle = '#7c8aa0'; ctx.beginPath(); ctx.ellipse(dxp, dyp + 1.4, 5, 2, 0, 0, Math.PI * 2); ctx.fill();
+          ctx.beginPath(); safeEllipse(ctx, dxp, dyp, 6.5, 3.2, 0, 0, Math.PI * 2, 'ellipse:1450'); ctx.fill();
+          ctx.fillStyle = '#7c8aa0'; ctx.beginPath(); safeEllipse(ctx, dxp, dyp + 1.4, 5, 2, 0, 0, Math.PI * 2, 'ellipse:1451'); ctx.fill();
           ctx.strokeStyle = 'rgba(226,232,240,0.85)'; ctx.lineWidth = 1.3;
           const spin = Math.sin(t / 40 + i * 7) * 8;
           ctx.beginPath(); ctx.moveTo(dxp - 9, dyp - 3.5); ctx.lineTo(dxp + 9, dyp - 3.5); ctx.stroke();
           ctx.beginPath(); ctx.moveTo(dxp - 3, dyp - 5 + spin * 0.12); ctx.lineTo(dxp + 3, dyp - 5 - spin * 0.12); ctx.stroke();
           ctx.save(); ctx.shadowColor = '#22d3ee'; ctx.shadowBlur = 5;
-          ctx.fillStyle = '#22d3ee'; ctx.beginPath(); ctx.arc(dxp, dyp + 0.6, 1.6, 0, Math.PI * 2); ctx.fill(); ctx.restore();
+          ctx.fillStyle = '#22d3ee'; ctx.beginPath(); safeArc(ctx, dxp, dyp + 0.6, 1.6, 0, Math.PI * 2, 'arc:1457'); ctx.fill(); ctx.restore();
         }
         // periodic capital-ship flyby with engine trail
         const flyCycle = (t / 16000) % 1;
@@ -1465,14 +1466,14 @@ export default function MapCanvas({ state, selectedUid, placingTypeId, animation
           ctx.fillStyle = '#e2e8f0';
           ctx.beginPath(); ctx.moveTo(20, 0); ctx.lineTo(-8, -6); ctx.lineTo(-16, -1); ctx.lineTo(-11, 3); ctx.lineTo(-14, 7); ctx.lineTo(2, 5); ctx.closePath(); ctx.fill();
           ctx.fillStyle = '#94a3b8'; ctx.beginPath(); ctx.moveTo(20, 0); ctx.lineTo(2, 5); ctx.lineTo(-11, 3); ctx.closePath(); ctx.fill();
-          ctx.fillStyle = '#38bdf8'; ctx.beginPath(); ctx.arc(3, -1, 3, 0, Math.PI * 2); ctx.fill();
+          ctx.fillStyle = '#38bdf8'; ctx.beginPath(); safeArc(ctx, 3, -1, 3, 0, Math.PI * 2, 'arc:1468'); ctx.fill();
           const flame = 16 + Math.sin(t / 70) * 5;
           ctx.fillStyle = '#fb923c'; ctx.beginPath(); ctx.moveTo(-15, -2); ctx.lineTo(-15 - flame, 1); ctx.lineTo(-15, 4); ctx.closePath(); ctx.fill();
           ctx.restore();
           ctx.save(); ctx.globalCompositeOperation = 'lighter';
-          const tg = ctx.createRadialGradient(fx - 18, fy + 1, 0, fx - 18, fy + 1, 26);
+          const tg = safeRadialGradient(ctx, fx - 18, fy + 1, 0, fx - 18, fy + 1, 26, 'radialGradient:1473');
           tg.addColorStop(0, 'rgba(251,146,60,0.5)'); tg.addColorStop(1, 'rgba(251,146,60,0)');
-          ctx.fillStyle = tg; ctx.beginPath(); ctx.arc(fx - 18, fy + 1, 26, 0, Math.PI * 2); ctx.fill();
+          ctx.fillStyle = tg; ctx.beginPath(); safeArc(ctx, fx - 18, fy + 1, 26, 0, Math.PI * 2, 'arc:1475'); ctx.fill();
           ctx.restore();
         }
         // ambient particles: motes / embers / spores drifting over the island
@@ -1484,7 +1485,7 @@ export default function MapCanvas({ state, selectedUid, placingTypeId, animation
           const nearVolcano = ((i % 4) === 0);
           ctx.fillStyle = nearVolcano ? 'rgba(251,146,60,0.85)' : 'rgba(253,224,171,0.75)';
           ctx.globalAlpha = 0.3 + 0.5 * Math.abs(Math.sin(t / 700 + seed));
-          ctx.beginPath(); ctx.arc(px, py - (nearVolcano ? (t / 60 + i * 13) % 40 : 0), nearVolcano ? 1.6 : 1.4, 0, Math.PI * 2); ctx.fill();
+          ctx.beginPath(); safeArc(ctx, px, py - (nearVolcano ? (t / 60 + i * 13) % 40 : 0), nearVolcano ? 1.6 : 1.4, 0, Math.PI * 2, 'arc:1487'); ctx.fill();
         }
         ctx.globalAlpha = 1;
         // night fireflies
@@ -1494,7 +1495,7 @@ export default function MapCanvas({ state, selectedUid, placingTypeId, animation
             const fx = center.sx + Math.sin(t / 1200 + i * 1.9) * 250;
             const fy = center.sy + Math.cos(t / 1400 + i * 2.6) * 95 - 10;
             ctx.globalAlpha = night * (0.3 + 0.6 * Math.abs(Math.sin(t / 500 + i * 2)));
-            ctx.beginPath(); ctx.arc(fx, fy, 1.7, 0, Math.PI * 2); ctx.fill();
+            ctx.beginPath(); safeArc(ctx, fx, fy, 1.7, 0, Math.PI * 2, 'arc:1497'); ctx.fill();
           }
           ctx.globalAlpha = 1;
         }
@@ -1521,11 +1522,11 @@ export default function MapCanvas({ state, selectedUid, placingTypeId, animation
           const { sx, sy } = iso(b.x, b.y);
           const colr = buildingDef(b.typeId).color;
           const R = b.typeId === 'portal' ? 130 : b.typeId === 'shield' ? 95 : 62 + b.level * 3;
-          const pg = ctx.createRadialGradient(sx, sy - 6, 2, sx, sy - 6, R);
+          const pg = safeRadialGradient(ctx, sx, sy - 6, 2, sx, sy - 6, R, 'radialGradient:1524');
           pg.addColorStop(0, rgba(colr, 0.20 * night * (b.typeId === 'portal' ? 1.5 : 1)));
           pg.addColorStop(1, rgba(colr, 0));
           ctx.fillStyle = pg;
-          ctx.beginPath(); ctx.ellipse(sx, sy - 4, R, R * 0.52, 0, 0, Math.PI * 2); ctx.fill();
+          ctx.beginPath(); safeEllipse(ctx, sx, sy - 4, R, R * 0.52, 0, 0, Math.PI * 2, 'ellipse:1528'); ctx.fill();
         }
         ctx.restore();
         ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
@@ -1551,7 +1552,7 @@ export default function MapCanvas({ state, selectedUid, placingTypeId, animation
             const sx2 = ((i * 83 + now / 9 + Math.sin(now / 700 + i) * 14) % (W + 20)) - 10;
             const sy2 = ((i * 41 + now / 22) % (H + 20)) - 10;
             ctx.globalAlpha = 0.35 + (i % 5) * 0.1;
-            ctx.beginPath(); ctx.arc(sx2, sy2, 1.4 + (i % 3) * 0.7, 0, Math.PI * 2); ctx.fill();
+            ctx.beginPath(); safeArc(ctx, sx2, sy2, 1.4 + (i % 3) * 0.7, 0, Math.PI * 2, 'arc:1554'); ctx.fill();
           }
           ctx.globalAlpha = 1;
         } else if (slice === 3) { // ash / dust wind
@@ -1561,7 +1562,7 @@ export default function MapCanvas({ state, selectedUid, placingTypeId, animation
             const sx2 = ((i * 61 + now / 6) % (W + 30)) - 15;
             const sy2 = ((i * 37 + Math.sin(now / 900 + i) * 18) % H);
             ctx.globalAlpha = 0.22 + (i % 4) * 0.1;
-            ctx.beginPath(); ctx.arc(sx2, sy2 + H * 0.25, 1.5, 0, Math.PI * 2); ctx.fill();
+            ctx.beginPath(); safeArc(ctx, sx2, sy2 + H * 0.25, 1.5, 0, Math.PI * 2, 'arc:1564'); ctx.fill();
           }
           ctx.globalAlpha = 1;
         }
@@ -1569,18 +1570,18 @@ export default function MapCanvas({ state, selectedUid, placingTypeId, animation
           for (let i = 0; i < 5; i++) {
             const fx = (((t / (60 + i * 9)) + i * 310) % (W + 420)) - 210;
             const fy = H * (0.52 + i * 0.09) + Math.sin(t / 2400 + i * 2) * 10;
-            const fg = ctx.createRadialGradient(fx, fy, 4, fx, fy, 190);
+            const fg = safeRadialGradient(ctx, fx, fy, 4, fx, fy, 190, 'radialGradient:1572');
             fg.addColorStop(0, `rgba(203,213,225,${slice === 4 ? 0.13 : 0.07})`);
             fg.addColorStop(1, 'rgba(203,213,225,0)');
             ctx.fillStyle = fg;
             ctx.save(); ctx.translate(fx, fy); ctx.scale(1, 0.32); ctx.translate(-fx, -fy);
-            ctx.beginPath(); ctx.arc(fx, fy, 190, 0, Math.PI * 2); ctx.fill(); ctx.restore();
+            ctx.beginPath(); safeArc(ctx, fx, fy, 190, 0, Math.PI * 2, 'arc:1577'); ctx.fill(); ctx.restore();
           }
         }
       }
 
       // cinematic vignette
-      const vg = ctx.createRadialGradient(W / 2, H / 2, Math.min(W, H) * 0.42, W / 2, H / 2, Math.max(W, H) * 0.75);
+      const vg = safeRadialGradient(ctx, W / 2, H / 2, Math.min(W, H) * 0.42, W / 2, H / 2, Math.max(W, H) * 0.75, 'radialGradient:1583');
       vg.addColorStop(0, 'rgba(0,0,0,0)');
       vg.addColorStop(1, `rgba(0,0,0,${0.30 + night * 0.14})`);
       ctx.fillStyle = vg; ctx.fillRect(0, 0, W, H);

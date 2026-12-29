@@ -663,3 +663,148 @@ input[type="range"] { width: 100%; accent-color: #22d3ee; padding: 4px 0; }
 .summon-personality { color: #f0abfc !important; font-weight: 700; }
 .bunit { animation: bUnitIn .45s cubic-bezier(.2,1.4,.4,1) both; }
 @keyframes bUnitIn { from { opacity: 0; transform: translateX(-14px) scale(.94); } to { opacity: 1; transform: none; } }
+
+/* ============================================================
+   v5 "TOTAL VISUAL GOD MODE" — unified premium art direction
+   Deep-cosmic shell, glass panels, gradient borders, glow HUD,
+   starfield ambience, cinematic modals. Additive layer only:
+   every class below already exists in the v1–v4 markup.
+   ============================================================ */
+
+/* --- cosmic shell + ambient starfield ----------------------- */
+.app {
+  isolation: isolate;
+  background:
+    radial-gradient(1100px 600px at 85% -10%, rgba(124, 58, 237, 0.22), transparent 60%),
+    radial-gradient(900px 520px at -10% 105%, rgba(14, 165, 233, 0.16), transparent 60%),
+    radial-gradient(700px 420px at 55% 115%, rgba(217, 70, 239, 0.10), transparent 60%),
+    linear-gradient(180deg, #070b1d 0%, #0a0f26 45%, #060a1c 100%);
+}
+.app::before {
+  content: "";
+  position: fixed; inset: -60% 0 0 0; z-index: -1;
+  pointer-events: none;
+  background-image:
+    radial-gradient(1.6px 1.6px at 12% 22%, rgba(255,255,255,.9), transparent 60%),
+    radial-gradient(1.2px 1.2px at 68% 12%, rgba(186,230,253,.85), transparent 60%),
+    radial-gradient(2px 2px at 33% 64%, rgba(255,255,255,.7), transparent 60%),
+    radial-gradient(1.3px 1.3px at 81% 48%, rgba(253,244,255,.8), transparent 60%),
+    radial-gradient(1.5px 1.5px at 47% 85%, rgba(255,255,255,.65), transparent 60%),
+    radial-gradient(1.1px 1.1px at 5% 78%, rgba(186,230,253,.8), transparent 60%),
+    radial-gradient(1.8px 1.8px at 92% 88%, rgba(255,255,255,.55), transparent 60%),
+    radial-gradient(1.2px 1.2px at 24% 40%, rgba(255,255,255,.75), transparent 60%);
+  background-size: 900px 700px;
+  animation: mw-starDrift 140s linear infinite;
+  opacity: .8;
+}
+@keyframes mw-starDrift {
+  from { transform: translate3d(0, 0, 0); }
+  to   { transform: translate3d(-90px, 140px, 0); }
+}
+
+/* --- glass HUD chrome ---------------------------------------- */
+.topbar {
+  background: linear-gradient(180deg, rgba(13, 20, 48, .88), rgba(9, 13, 34, .78));
+  backdrop-filter: blur(14px) saturate(1.3);
+  -webkit-backdrop-filter: blur(14px) saturate(1.3);
+  border-bottom: 1px solid rgba(125, 211, 252, .28);
+  box-shadow: 0 10px 34px rgba(2, 6, 23, .55), inset 0 1px 0 rgba(186, 230, 253, .14);
+}
+.brand { letter-spacing: .14em; text-shadow: 0 0 18px rgba(96, 165, 250, .55), 0 2px 10px rgba(0,0,0,.6); }
+.resource-bar > * {
+  background: linear-gradient(180deg, rgba(30, 41, 82, .72), rgba(13, 20, 48, .72));
+  border: 1px solid rgba(125, 211, 252, .22);
+  border-radius: 999px;
+  box-shadow: inset 0 1px 0 rgba(186, 230, 253, .12), 0 4px 14px rgba(2, 6, 23, .45);
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
+}
+.sidenav {
+  background: linear-gradient(180deg, rgba(11, 17, 42, .82), rgba(8, 11, 30, .78));
+  backdrop-filter: blur(14px) saturate(1.25);
+  -webkit-backdrop-filter: blur(14px) saturate(1.25);
+  border-right: 1px solid rgba(125, 211, 252, .18);
+  box-shadow: 12px 0 34px rgba(2, 6, 23, .45);
+}
+.bottomnav {
+  background: linear-gradient(180deg, rgba(11, 17, 42, .9), rgba(8, 11, 30, .86));
+  backdrop-filter: blur(14px) saturate(1.25);
+  -webkit-backdrop-filter: blur(14px) saturate(1.25);
+  border-top: 1px solid rgba(125, 211, 252, .22);
+  box-shadow: 0 -10px 30px rgba(2, 6, 23, .5);
+}
+
+/* --- panels & cards: gradient-edge glass --------------------- */
+.panel, .card {
+  background:
+    linear-gradient(180deg, rgba(24, 34, 74, .66), rgba(11, 16, 40, .72)) padding-box,
+    linear-gradient(160deg, rgba(125, 211, 252, .5), rgba(124, 58, 237, .35) 45%, rgba(14, 165, 233, .4)) border-box;
+  border: 1px solid transparent;
+  box-shadow: 0 14px 36px rgba(2, 6, 23, .5), inset 0 1px 0 rgba(186, 230, 253, .1);
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
+}
+.cards-grid > .card { transition: transform .22s ease, box-shadow .22s ease; }
+.cards-grid > .card:hover {
+  transform: translateY(-4px);
+  box-shadow: 0 20px 44px rgba(2, 6, 23, .6), 0 0 0 1px rgba(125, 211, 252, .25), 0 0 26px rgba(56, 189, 248, .18);
+}
+
+/* --- buttons: sheen sweep + glow ------------------------------ */
+.btn { position: relative; overflow: hidden; transition: transform .15s ease, box-shadow .2s ease, filter .2s ease; }
+.btn:hover { filter: brightness(1.12); }
+.btn:active { transform: translateY(1px) scale(.985); }
+.btn::after {
+  content: ""; position: absolute; inset: 0;
+  background: linear-gradient(105deg, transparent 30%, rgba(255,255,255,.28) 50%, transparent 70%);
+  transform: translateX(-120%); pointer-events: none;
+}
+.btn:hover::after { animation: mw-sheen .7s ease; }
+@keyframes mw-sheen { to { transform: translateX(120%); } }
+.btn-primary { box-shadow: 0 8px 24px rgba(37, 99, 235, .45), inset 0 1px 0 rgba(255,255,255,.35); }
+.btn-gold { box-shadow: 0 8px 24px rgba(217, 119, 6, .45), inset 0 1px 0 rgba(255,255,255,.4); }
+
+/* --- views, modals, battle arena ------------------------------ */
+.app main { animation: mw-viewIn .38s cubic-bezier(.22, .9, .3, 1); }
+@keyframes mw-viewIn {
+  from { opacity: 0; transform: translateY(10px) scale(.995); }
+  to { opacity: 1; transform: none; }
+}
+.battle-modal {
+  background:
+    radial-gradient(760px 380px at 50% 0%, rgba(124, 58, 237, .22), transparent 60%),
+    radial-gradient(640px 320px at 50% 110%, rgba(14, 165, 233, .14), transparent 60%),
+    linear-gradient(180deg, rgba(17, 24, 58, .96), rgba(8, 11, 30, .97)) padding-box,
+    linear-gradient(160deg, rgba(125, 211, 252, .65), rgba(217, 70, 239, .45), rgba(14, 165, 233, .5)) border-box;
+  border: 1px solid transparent;
+  box-shadow: 0 30px 80px rgba(0, 0, 0, .65), 0 0 60px rgba(56, 189, 248, .12);
+  animation: mw-modalIn .3s cubic-bezier(.22, .9, .3, 1);
+}
+@keyframes mw-modalIn {
+  from { opacity: 0; transform: translateY(14px) scale(.97); }
+  to { opacity: 1; transform: none; }
+}
+.bunit-bar > * {
+  transition: width .45s cubic-bezier(.3, .8, .3, 1);
+  box-shadow: inset 0 1px 0 rgba(255,255,255,.45);
+}
+
+/* --- Empire canvas frame -------------------------------------- */
+.empire-view canvas {
+  border-radius: 18px;
+  box-shadow: 0 24px 60px rgba(2, 6, 23, .6), 0 0 0 1px rgba(125, 211, 252, .18), 0 0 46px rgba(56, 189, 248, .1);
+}
+
+/* --- scrollbars, selection, focus ------------------------------ */
+* { scrollbar-width: thin; scrollbar-color: rgba(96, 165, 250, .55) rgba(8, 11, 30, .6); }
+*::-webkit-scrollbar { width: 8px; height: 8px; }
+*::-webkit-scrollbar-thumb { background: linear-gradient(180deg, rgba(96,165,250,.7), rgba(124,58,237,.6)); border-radius: 99px; }
+*::-webkit-scrollbar-track { background: rgba(8, 11, 30, .5); }
+::selection { background: rgba(56, 189, 248, .45); color: #fff; }
+:focus-visible { outline: 2px solid rgba(125, 211, 252, .8); outline-offset: 2px; }
+
+/* --- reduced motion: honor the OS setting ---------------------- */
+@media (prefers-reduced-motion: reduce) {
+  .app::before, .app main, .battle-modal, .btn:hover::after { animation: none !important; }
+  .cards-grid > .card, .btn, .bunit-bar > * { transition: none !important; }
+}
