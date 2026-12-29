@@ -1,0 +1,78 @@
+MULTIVERSE WAR — PROJECT STRUCTURE (audit snapshot, 2026-12-29, HEAD d3d0438, branch arena/38b69d68-kiya)
+========================================================================================================
+
+ROOT
+  package.json                  npm manifest — React 19.1, Vite 6, TS 5.7, Vitest 2.1; scripts: dev/build/preview/test/typecheck
+  package-lock.json             dependency lockfile
+  tsconfig.json                 TypeScript project config (strict; build via `tsc -b`)
+  tsconfig.tsbuildinfo          incremental build cache (gitignored)
+  vite.config.ts                Vite config — react plugin, base './', dev 5173 / preview 4173, allowedHosts true
+  index.html                    SPA shell; loads Telegram Web App SDK script; mounts /src/main.tsx
+  netlify.toml                  optional Netlify static deployment config (build + SPA fallback)
+  .env.example                  env template (TELEGRAM_BOT_TOKEN, TELEGRAM_BOT_SECRET, VITE_PUBLIC_GAME_URL, VITE_API_BASE_URL) — no real secrets committed
+  .gitignore                    node_modules, dist, .env*, logs, backups, *.tsbuildinfo, multiverse-war.zip
+  README.md / HANDOVER.md / PROJECT_STATUS.md / IMPLEMENTATION_STATUS.md
+  GAME_DESIGN.md / SYSTEMS.md / BLUEPRINT.md / ROADMAP.md / GRAPHICS.md
+  BACKEND.md                    backend architecture + deployment steps + known limits
+  KNOWN_LIMITATIONS.md / TESTING.md / INFINITE_IDEA_BACKLOG.md / CHANGELOG.md
+  multiverse-war.zip            last release ZIP (v26, gitignored artifact)
+  backups/                      15 historical pre-release ZIPs (gitignored working-tree clutter)
+
+src/
+  main.tsx                      (10 lines) React entry
+  App.tsx                       (1,565 lines) app shell: tick loop, actions, save/load wiring, BattleModal, SettingsView
+  styles.css                    (1,032 lines) single stylesheet; breakpoints 1080/820/640/560px; reduced-motion support
+  vite-env.d.ts                 Vite client types
+  components/
+    views.tsx                   (1,535 lines) Heroes/Galaxy/Fleet/Research/Missions/Inventory/Alliance/Ranking views + panels; GameActions interface
+    MapCanvas.tsx               (1,829 lines) isometric canvas city/galaxy renderer, procedural terrain textures
+    BattleCanvas.tsx            (272 lines) canvas battle playback (projectiles/particles from HP snapshots)
+    HeroPortrait.tsx            (403 lines) procedural SVG hero portraits (52/52; bespoke overrides for 20 Legends)
+  game/
+    types.ts                    (373 lines) contracts: Resources, GameState (~45 fields), kit schema unions, def interfaces
+    data.ts                     (833 lines) CONTENT DATABASE:
+                                  7 resources · 18 buildings · 13 artifacts · 16 techs · 8 ships · 6 commanders
+                                  18 core heroes + 20 legend heroes = 38 (ALL_HEROES)
+                                  6 fusions · 8 echoes (VARIANTS) · 52 combat kits (KITS) · 10 bonds
+                                  48 talents · 7 awakenings · 22 equipment (+sets) · 13 artifacts
+                                  6 realms · 18 planets · 12 campaign + 6 legend-campaign missions
+                                  12 achievements · 5 academy activities · 6 council roles · saga chapters/bosses
+    engine.ts                   (3,250 lines) GAME ENGINE (~190 exports): economy/production, costs, hero growth
+                                  (mastery/talents/equipment/bonds), seeded deterministic combat + full kit layer,
+                                  fleets/groups/commanders/missions, colonies/planetary dev, NPC galactic sim,
+                                  diplomacy, saga, council, duels/tournament, nemesis, prestige/ascension,
+                                  serialize/deserialize (+v26 legacy-roster migration), save recovery, advisor
+    engine.test.ts              (2,010 lines) 138 tests: systems coverage incl. v26 roster-replacement suite
+    canvasSafe.ts               (95 lines) crash-proof canvas geometry helpers (+ 7 tests in canvasSafe.test.ts)
+    audio.ts                    (67 lines) WebAudio-synthesized SFX
+    telegram.ts                 (42 lines) Telegram Mini App detection/haptics (no trusted client ids)
+    cloud.ts                    (42 lines) optional Worker save push (active only with VITE_API_BASE_URL + Telegram)
+
+server/                         OPTIONAL BACKEND (Cloudflare Worker; NOT part of Vite build; NOT deployed)
+  worker.ts                     (285 lines) 8 routes: /health /telegram/validate /save /claim /link/code
+                                  /link/redeem /profile /leaderboard; initData HMAC validation; D1 access; audit log
+  validate.ts                   (93 lines) save sanitization, claim validation, rate limiter, hashed link codes
+  validate.test.ts              (66 lines, 7 tests) · worker.test.ts (180 lines, 7 tests)
+  wrangler.toml.example         deployment template (placeholder database_id)
+  migrations/
+    0001_init.sql               players, alliances, alliance_members + power index
+    0002_v14_claims_links_audit.sql  linked_id, reward_claims, link_codes, audit_log
+
+db/
+  schema.sql                    (65 lines) consolidated D1 schema (same tables as migrations)
+
+bot/
+  telegram-bot.mjs              (79 lines) zero-dependency long-polling Telegram bot; /start /play /help with Mini App button
+
+public/
+  favicon.svg
+  art/                          11 JPG backdrops (~2.0 MB total): verdance, pelagia, sky-empire, sunder, cindermaw,
+                                  rimefall, orrery, galaxy-wide, battle-arena, portal-summon, heroes-hall
+
+dist/                           production build output (gitignored; JS 677,145 B single chunk + CSS 47,751 B)
+node_modules/                   dependencies (excluded from release ZIPs)
+
+TESTS: 159 total (engine 138 + canvasSafe 7 + validate 7 + worker 7) — all passing at audit time.
+BUILD: `tsc -b` clean; `vite build` succeeds (single-chunk >500kB warning).
+DEPLOYED: nothing from this repo is live (no Vercel/Netlify/Cloudflare URL recorded; Worker/bot undeployed).
+RUNTIME MODEL: static React SPA; localStorage saves (primary + rotated backup); optional Worker sync when configured.
