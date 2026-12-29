@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   canAfford, computeCapacity, costAtLevel, deserialize, enemyTeamForRealm, ensureStarterCity, fleetPower,
-  generateTerrain, heroStats, mulberry32, newGame, productionPerSecond, rollHero, rollLegend,
+  advise, generateTerrain, heroStats, mulberry32, newGame, productionPerSecond, recoverSaveState, rollHero, rollLegend,
   serialize, simulateBattle, spend, teamUnits, tick, tradeSell, upgradeCost,
 } from './engine';
 import { CAMPAIGN, HEROES, buildingDef, heroDef } from './data';
@@ -299,5 +299,72 @@ describe('Legends of the Multiverse (v4 prototype roster)', () => {
     const u = teamUnits(s)[0];
     expect(u.passiveKind).toBe('rage');
     expect(u.atk).toBeGreaterThan(40);
+  });
+});
+
+describe('V8 Strategic Advisor (rule-based, BLUEPRINT #2)', () => {
+  it('fresh empire gets actionable, prioritized advice from real state', () => {
+    const s = newGame();
+    const list = advise(s);
+    expect(list.length).toBeGreaterThan(0);
+    expect(list.length).toBeLessThanOrEqual(4);
+    // sorted by descending priority
+    for (let i = 1; i < list.length; i++) expect(list[i - 1].priority).toBeGreaterThanOrEqual(list[i].priority);
+    // deterministic for identical state
+    expect(advise(s).map((a) => a.id)).toEqual(list.map((a) => a.id));
+  });
+  it('flags storage at >=92% capacity with the exact resource', () => {
+    const s = newGame();
+    s.resources.energy = 1e9;
+    const hit = advise(s).find((a) => a.id === 'storage-energy');
+    expect(hit).toBeTruthy();
+    expect(hit!.text).toContain('energy');
+  });
+  it('flags the next sequential campaign reward only when actually complete', () => {
+    const s = newGame();
+    s.stats.buildingsBuilt = 999;
+    expect(advise(s).some((a) => a.id === 'claim-campaign')).toBe(true);
+    s.claimedMissions.push('camp-1');
+    s.stats.buildingsUpgraded = 999;
+    expect(advise(s).some((a) => a.id === 'claim-campaign')).toBe(true);
+    // without progress, no claim advice
+    const s2 = newGame();
+    s2.stats.buildingsBuilt = 0;
+    expect(advise(s2).some((x) => x.id === 'claim-campaign')).toBe(false);
+  });
+  it('never recommends claiming the same reward twice', () => {
+    const s = newGame();
+    s.stats.buildingsBuilt = 999;
+    s.stats.buildingsUpgraded = 999; // camp-2 complete too
+    s.claimedMissions.push('camp-1');
+    const ids = advise(s).map((a) => a.id);
+    expect(ids.filter((x) => x === 'claim-campaign')).toHaveLength(1); // exactly one (camp-2), never camp-1 again
+  });
+});
+
+describe('V8 save integrity — recoverSaveState', () => {
+  it('prefers a valid primary save', () => {
+    const a = newGame(); a.playerName = 'Primary';
+    const b = newGame(); b.playerName = 'Backup';
+    const got = recoverSaveState(serialize(a), serialize(b));
+    expect(got?.playerName).toBe('Primary');
+  });
+  it('falls back to the rotated backup when primary is corrupt', () => {
+    const b = newGame(); b.playerName = 'Backup';
+    const got = recoverSaveState('{"version":1,"buildings":[' , serialize(b));
+    expect(got?.playerName).toBe('Backup');
+  });
+  it('returns null only when both slots are unusable', () => {
+    expect(recoverSaveState(null, null)).toBeNull();
+    expect(recoverSaveState('nope', '{"version":99}')).toBeNull();
+    expect(recoverSaveState(null, 'garbage')).toBeNull();
+  });
+  it('backup of a mid-game state round-trips through the full pipeline', () => {
+    const s = newGame();
+    s.resources.credits += 5000;
+    const got = recoverSaveState('corrupt!', serialize(s));
+    expect(got).not.toBeNull();
+    expect(got!.resources.credits).toBe(s.resources.credits);
+    expect(got!.buildings.length).toBe(s.buildings.length);
   });
 });

@@ -935,3 +935,18 @@ input[type="range"] { width: 100%; accent-color: #22d3ee; padding: 4px 0; }
   .battle-modal::before, .planet-orbs { animation: none !important; }
   .mission-row, .progress-track > div { transition: none !important; }
 }
+
+/* ---- V8: Strategic Advisor + Battle Replay Theater ---- */
+.advisor-panel { margin-bottom: 14px; }
+.advisor-head { display: flex; justify-content: space-between; align-items: baseline; gap: 10px; flex-wrap: wrap; margin-bottom: 8px; }
+.advisor-item { display: flex; gap: 10px; align-items: flex-start; padding: 7px 10px; border-radius: 12px; background: rgba(56, 189, 248, .07); border: 1px solid rgba(125, 211, 252, .18); margin-top: 6px; }
+.advisor-item small { display: block; color: var(--muted, #9fb4d8); margin-top: 1px; }
+.advisor-icon { font-size: 1.15rem; line-height: 1.2; }
+.replay-controls {
+  display: flex; align-items: center; gap: 8px; flex-wrap: wrap;
+  padding: 8px 10px; margin: 4px 0 10px; border-radius: 12px;
+  background: rgba(8, 11, 30, .55); border: 1px solid rgba(125, 211, 252, .22);
+}
+.replay-controls input[type="range"] { flex: 1; min-width: 120px; accent-color: #38bdf8; }
+.battle-log p { cursor: pointer; border-radius: 6px; padding: 1px 6px; }
+.battle-log p:hover { background: rgba(56, 189, 248, .12); }

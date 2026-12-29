@@ -4,7 +4,7 @@ import {
   SHIPS, SIMULATED_RIVALS, TECHS, artifactDef, buildingDef, heroDef, planetDef, realmDef, shipDef, techDef,
 } from '../game/data';
 import {
-  LEGEND_SUMMON_COST, SUMMON_COST, SUMMON10_COST, canAfford, defensePower, empirePower, evolutionCost, explorationMultiplier,
+  LEGEND_SUMMON_COST, SUMMON_COST, SUMMON10_COST, advise, canAfford, defensePower, empirePower, evolutionCost, explorationMultiplier,
   fleetPower, heroPower, heroStats, planetExploreRewards, productionPerSecond, synergyBonus, xpForLevel,
 } from '../game/engine';
 import { sfx } from '../game/audio';
@@ -28,6 +28,8 @@ export interface GameActions {
   fightArena: (rivalIdx: number) => void;
   sellResource: (r: ResourceId, amount: number) => void;
   claimMission: (id: string) => void;
+  hasReplay: boolean;
+  replayLastBattle: () => void;
   claimEvent: () => void;
   createAlliance: (name: string) => void;
   donateAlliance: (amount: number) => void;
@@ -477,6 +479,12 @@ export function MissionsView({ s, act }: { s: GameState; act: GameActions }) {
     <div className="view">
       <div className="view-head"><div><h2>🎯 Missions &amp; Campaign</h2><p>Story chapters, today's contracts and the live dimensional event. Progress is measured from your real stats.</p></div></div>
 
+      <AdvisorPanel s={s} />
+      <div className="btn-row">
+        <button className="btn" disabled={!act.hasReplay} onClick={() => act.replayLastBattle()}>🎬 Replay last battle</button>
+        {!act.hasReplay && <span className="muted">Finish any battle to unlock replay — every frame is the real recorded fight (engine snapshots).</span>}
+      </div>
+
       <section className="panel event-panel">
         <h3>{ev.icon} Live Event — {ev.name}</h3>
         <p>{ev.desc}</p>
@@ -695,6 +703,31 @@ export function RankingView({ s, act }: { s: GameState; act: GameActions }) {
         ))}
       </div>
       <p className="muted">Win arena battles to climb the local board and earn credits, titanium and commander XP. A real shared leaderboard plugs into the Worker backend later (see HANDOVER.md).</p>
+    </div>
+  );
+}
+
+
+/* ================================ ADVISOR (V8) ================================ */
+
+/** Rule-based Strategic Advisor panel — recommendations come from `advise()`
+ *  in the engine (pure function of live state; see BLUEPRINT #2). */
+export function AdvisorPanel({ s }: { s: GameState }) {
+  const items = advise(s);
+  return (
+    <div className="panel advisor-panel">
+      <div className="advisor-head">
+        <b>🧭 ODIN Advisor</b>
+        <span className="muted">rule-based · computed from your live empire state</span>
+      </div>
+      {items.length === 0 ? (
+        <p className="muted" style={{ margin: '4px 0 0' }}>All systems nominal — no urgent recommendations right now, Commander.</p>
+      ) : items.map((a) => (
+        <div key={a.id} className="advisor-item">
+          <span className="advisor-icon">{a.icon}</span>
+          <div><b>{a.title}</b><small>{a.text}</small></div>
+        </div>
+      ))}
     </div>
   );
 }

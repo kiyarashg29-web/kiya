@@ -1,5 +1,7 @@
 import { Component, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import MapCanvas from './components/MapCanvas';
+import { AdvisorPanel } from './components/views';
+import { recoverSaveState } from './game/engine';
 import HeroPortrait from './components/HeroPortrait';
 import {
   AllianceView, FleetView, GalaxyView, HeroesView, InventoryView, MissionsView, RankingView,
@@ -21,7 +23,7 @@ import { initTelegram, isTelegramMiniApp, telegramHaptic, type TelegramUser } fr
 import type {
   BattleResult, Cost, GameState, GraphicsQuality, ResourceId,
 } from './game/types';
-import { SAVE_KEY } from './game/types';
+import { SAVE_KEY, SAVE_BACKUP_KEY } from './game/types';
 
 type ViewKey = 'empire' | 'heroes' | 'galaxy' | 'missions' | 'fleet' | 'research' | 'inventory' | 'alliance' | 'ranking' | 'settings';
 
@@ -62,8 +64,9 @@ class MapErrorBoundary extends Component<{ children: ReactNode }, { err: string 
 function loadInitial(): { state: GameState; welcome: string | null } {
   try {
     const raw = localStorage.getItem(SAVE_KEY);
-    if (raw) {
-      const s = deserialize(raw);
+    const recovered = recoverSaveState(raw, localStorage.getItem(SAVE_BACKUP_KEY));
+    if (recovered) {
+      const s = recovered;
       if (s) {
         const awaySec = Math.floor((Date.now() - s.lastSeenAt) / 1000);
         const before = { ...s.resources };
@@ -90,6 +93,8 @@ export default function App() {
   const [placingTypeId, setPlacingTypeId] = useState<string | null>(null);
   const [toasts, setToasts] = useState<Toast[]>(initial.welcome ? [{ id: 1, text: initial.welcome, kind: 'info' }] : []);
   const [battle, setBattle] = useState<BattleModalData | null>(null);
+  const [lastBattle, setLastBattle] = useState<BattleModalData | null>(null);
+  useEffect(() => { if (battle) setLastBattle(battle); }, [battle]);
   const [summonReveal, setSummonReveal] = useState<SummonReveal[] | null>(null);
   const [flashKey, setFlashKey] = useState(0);
   const [confirm, setConfirm] = useState<{ title: string; text: string; onYes: () => void } | null>(null);
@@ -131,11 +136,21 @@ export default function App() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
+  /* save integrity (V8): rotate previous save to backup slot before overwriting */
+  const persist = useCallback(() => {
+    try {
+      const next = serialize(stateRef.current);
+      const cur = localStorage.getItem(SAVE_KEY);
+      if (cur && cur !== next) { try { localStorage.setItem(SAVE_BACKUP_KEY, cur); } catch { /* ignore */ } }
+      localStorage.setItem(SAVE_KEY, next);
+    } catch { /* storage full/blocked */ }
+  }, []);
+
   /* autosave (debounced) */
   useEffect(() => {
     window.clearTimeout(saveTimer.current);
     saveTimer.current = window.setTimeout(() => {
-      try { localStorage.setItem(SAVE_KEY, serialize(stateRef.current)); } catch { /* storage full/blocked */ }
+      persist();
     }, 400);
   }, [state]);
 
@@ -520,6 +535,8 @@ export default function App() {
       if (gained > 0) { sfx.coin(); pushToast(`⚖️ Sold ${RESOURCE_META[res].name} → +${gained.toLocaleString()} ⬢ credits.`, 'good'); }
       else fail('Nothing to sell at that amount.');
     },
+    hasReplay: lastBattle !== null,
+    replayLastBattle: () => { if (lastBattle) { setBattle(lastBattle); sfx.portal(); } },
     claimMission: (id) => {
       const md = CAMPAIGN.find((m) => m.id === id) ?? DAILY_POOL.find((m) => m.id === id) ?? LEGEND_CAMPAIGN.find((m) => m.id === id);
       if (!md) return;
@@ -659,6 +676,7 @@ export default function App() {
         <main className="main">
           {view === 'empire' && (
             <div className="view empire-view">
+              <AdvisorPanel s={state} />
               <div className="empire-layout">
                 <div className="map-cell panel-flat">
                   <MapErrorBoundary><MapCanvas state={state} selectedUid={selectedUid} placingTypeId={placingTypeId} animations={state.settings.animations} quality={state.settings.graphics} onTile={handleTile} /></MapErrorBoundary>
@@ -788,7 +806,7 @@ export default function App() {
                 },
               })}
               onManualSave={() => {
-                try { localStorage.setItem(SAVE_KEY, serialize(stateRef.current)); pushToast('💾 Saved manually to this browser.', 'good'); sfx.build(); }
+                try { persist(); pushToast('💾 Saved manually to this browser.', 'good'); sfx.build(); }
                 catch { pushToast('⚠️ Browser storage unavailable.', 'error'); }
               }}
             />
@@ -900,6 +918,8 @@ function SelectedBuildingPanel({ state, uid, onUpgrade, onExpedite, onDemolish, 
 
 function BattleModal({ data, onClose }: { data: BattleModalData; onClose: () => void }) {
   const [revealed, setRevealed] = useState(0);
+  const [playing, setPlaying] = useState(true);
+  const [speed, setSpeed] = useState(1);
   const logRef = useRef<HTMLDivElement>(null);
   const total = data.result.log.length;
   const done = revealed >= total;
@@ -915,6 +935,7 @@ function BattleModal({ data, onClose }: { data: BattleModalData; onClose: () => 
   };
   useEffect(() => {
     if (done) { if (data.result.win) sfx.victory(); return; }
+    if (!playing) return;
     const iv = window.setInterval(() => {
       setRevealed((r) => {
         const next = r + 1;
@@ -925,9 +946,9 @@ function BattleModal({ data, onClose }: { data: BattleModalData; onClose: () => 
         }
         return next;
       });
-    }, 380);
+    }, 380 / speed);
     return () => window.clearInterval(iv);
-  }, [done, data.result]);
+  }, [done, data.result, playing, speed]);
   useEffect(() => { logRef.current?.scrollTo({ top: logRef.current.scrollHeight, behavior: 'smooth' }); }, [revealed]);
   return (
     <div className="modal-backdrop">
@@ -972,7 +993,7 @@ function BattleModal({ data, onClose }: { data: BattleModalData; onClose: () => 
         </div>
         <div className="battle-log" ref={logRef}>
           {data.result.log.slice(0, revealed).map((l, i) => (
-            <p key={i} className={[
+            <p key={i} title="Jump to this moment" onClick={() => { setRevealed(i + 1); setPlaying(false); sfx.click(); }} className={[
               l.text.includes('Victory') || l.text.includes('Defeat') ? 'log-final' : '',
               l.text.includes('unleashes') || l.text.includes('uses') ? 'log-skill' : '',
               l.text.includes('CRITICAL') ? 'log-crit' : '',
@@ -980,6 +1001,13 @@ function BattleModal({ data, onClose }: { data: BattleModalData; onClose: () => 
             ].join(' ')}><small>R{l.round}</small> {l.text}</p>
           ))}
           {!done && <p className="muted">⚔️ Battle in progress… ({revealed}/{total})</p>}
+        </div>
+        <div className="replay-controls">
+          <button className="btn btn-small" onClick={() => { if (done) { setRevealed(0); setPlaying(true); } else setPlaying((v) => !v); }}>{done ? '↺ Replay' : playing ? '⏸ Pause' : '▶ Play'}</button>
+          <button className="btn btn-small" onClick={() => { setSpeed((sp) => (sp >= 2 ? 0.5 : sp * 2)); sfx.click(); }}>⏩ {speed}×</button>
+          <button className="btn btn-small" onClick={() => { setRevealed(0); setPlaying(true); sfx.click(); }}>↺ Restart</button>
+          <input type="range" min={0} max={total} value={revealed} aria-label="Battle timeline" onChange={(e) => { setRevealed(Number(e.target.value)); setPlaying(false); }} />
+          <span className="muted">{revealed}/{total} events · click any log line to jump</span>
         </div>
         {done && (
           <>

@@ -238,3 +238,4 @@ export interface GameState {
 
 export const GRID = 16;
 export const SAVE_KEY = 'multiverse-war-save-v1';
+export const SAVE_BACKUP_KEY = 'multiverse-war-save-v1-backup'; // previous known-good save (rotated on each persist)

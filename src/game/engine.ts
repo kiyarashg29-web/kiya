@@ -3,8 +3,7 @@ import {
   artifactDef, buildingDef, heroDef, planetDef, realmDef, shipDef, techDef,
 } from './data';
 import type {
-  BattleResult, CombatUnit, Cost, GameState, OwnedHero, Resources, TerrainKind,
-} from './types';
+  BattleResult, CombatUnit, Cost, GameState, OwnedHero, Resources, TerrainKind, ResourceId } from './types';
 import { GRID } from './types';
 
 /* ---------------------------------- RNG ---------------------------------- */
@@ -654,6 +653,82 @@ export function deserialize(raw: string): GameState | null {
     const merged: GameState = { ...fresh, ...parsed, settings: { ...fresh.settings, ...(parsed.settings ?? {}) }, stats: { ...fresh.stats, ...(parsed.stats ?? {}) } };
     return ensureStarterCity(merged);
   } catch { return null; }
+}
+
+import { CAMPAIGN, DAILY_POOL, DYNAMIC_EVENTS, RESOURCE_META } from './data';
+
+/* ---------------- V8: save recovery + Strategic Advisor ---------------- */
+
+/** Try the primary save, fall back to the rotated backup. Never throws. */
+export function recoverSaveState(primaryRaw: string | null, backupRaw: string | null): GameState | null {
+  if (primaryRaw) { const s = deserialize(primaryRaw); if (s) return s; }
+  if (backupRaw) { const s = deserialize(backupRaw); if (s) return s; }
+  return null;
+}
+
+export interface Advice { id: string; icon: string; title: string; text: string; priority: number }
+
+/**
+ * Rule-based Strategic Advisor (BLUEPRINT #2). Pure function of real game
+ * state — every recommendation is explainable and unit-testable. No AI
+ * service, no hidden state. `now` is injectable for deterministic tests.
+ */
+export function advise(s: GameState, now = Date.now()): Advice[] {
+  const out: Advice[] = [];
+  // 1) next sequential campaign reward waiting to be claimed
+  for (let i = 0; i < CAMPAIGN.length; i++) {
+    const md = CAMPAIGN[i];
+    if (s.claimedMissions.includes(md.id)) continue;
+    const prevOk = i === 0 || s.claimedMissions.includes(CAMPAIGN[i - 1].id);
+    if (prevOk && (s.stats[md.stat] ?? 0) >= md.target) {
+      out.push({ id: 'claim-campaign', icon: '🎁', title: 'Claim campaign reward', text: `“${md.title}” is complete — claim it in Missions.`, priority: 100 });
+    }
+    break; // only the next unclaimed chapter matters
+  }
+  // 2) today's live event complete but unclaimed
+  const daySeed = Math.floor(now / 86400000);
+  const ev = DYNAMIC_EVENTS[daySeed % DYNAMIC_EVENTS.length];
+  const evCur = Math.max(0, (s.stats[ev.stat] ?? 0) - (s.dailyClaimBaseline[ev.stat] ?? 0));
+  const evKey = `${new Date(now).toISOString().slice(0, 10)}-${ev.id}`;
+  if (evCur >= ev.target && s.eventClaimedKey !== evKey) {
+    out.push({ id: 'claim-event', icon: '⛈️', title: 'Live event complete', text: `“${ev.name}” goal reached — claim today's reward before it rotates.`, priority: 96 });
+  }
+  // 3) a daily contract complete but unclaimed (same UTC rotation as Missions UI)
+  const rotated = DAILY_POOL.slice(daySeed % DAILY_POOL.length).concat(DAILY_POOL.slice(0, daySeed % DAILY_POOL.length)).slice(0, 4);
+  for (const md of rotated) {
+    const cur = Math.max(0, (s.stats[md.stat] ?? 0) - (s.dailyClaimBaseline[md.stat] ?? 0));
+    if (cur >= md.target && !s.claimedMissions.includes(`${s.dailyKey}:${md.id}`)) {
+      out.push({ id: 'claim-daily', icon: '☀️', title: 'Daily contract complete', text: `“${md.title}” is done — claim it before midnight UTC.`, priority: 95 });
+      break;
+    }
+  }
+  // 4) storage nearly full on any resource
+  const cap = computeCapacity(s);
+  (Object.keys(cap) as ResourceId[]).forEach((r) => {
+    if (cap[r] > 0 && s.resources[r] >= cap[r] * 0.92) {
+      out.push({ id: `storage-${r}`, icon: '🏦', title: `${RESOURCE_META[r].name} storage nearly full`, text: `${RESOURCE_META[r].icon} ${r} is at ${Math.floor(s.resources[r])}/${Math.floor(cap[r])} — spend it, trade it, or raise storage.`, priority: 80 });
+    }
+  });
+  // 5) open team slots
+  if (s.team.length < 3) {
+    out.push({ id: 'team-slots', icon: '🦸', title: 'Team slots open', text: `Your team fields ${s.team.length}/3 heroes — a full team is strictly stronger.`, priority: 75 });
+  }
+  // 6) laboratory idle
+  if (!s.researchQueue) {
+    const next = TECHS.find((tc) => (s.tech[tc.id] ?? 0) < tc.maxLevel && (!tc.requires || (s.tech[tc.requires] ?? 0) > 0));
+    if (next) out.push({ id: 'research-idle', icon: '🧪', title: 'Laboratory idle', text: `No active research — consider “${next.name}” in the Research tab.`, priority: 70 });
+  }
+  // 7) an affordable upgrade is waiting
+  const affordable = s.buildings.find((b) => b.status === 'active' && b.level < buildingDef(b.typeId).maxLevel && canAfford(s, upgradeCost(b.typeId, b.level)));
+  if (affordable) {
+    out.push({ id: 'upgrade-ready', icon: '⬆️', title: 'Upgrade affordable', text: `You can afford to upgrade your ${buildingDef(affordable.typeId).name} (Lv.${affordable.level} → ${affordable.level + 1}).`, priority: 68 });
+  }
+  // 8) exploration probe affordable with worlds remaining
+  const remaining = PLANETS.filter((pl) => !s.colonies.includes(pl.id)).length;
+  if (s.resources.energy >= 50 && remaining > 0) {
+    out.push({ id: 'explore-ready', icon: '🧭', title: 'Exploration ready', text: `Energy reserves allow an exploration probe (50⚡) — ${remaining} worlds remain uncolonized.`, priority: 60 });
+  }
+  return out.sort((a, b) => b.priority - a.priority).slice(0, 4);
 }
 
 export { ARTIFACTS, BUILDINGS, HEROES, LEGEND_HEROES, PLANETS, REALMS, SHIPS, TECHS };
