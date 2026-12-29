@@ -1874,7 +1874,7 @@ describe('Supreme combat kits v25 Batch A — base 18 full kits', () => {
     const text = r.log.map((l) => l.text).join('\n');
     // drex (1hp) dies fast vs atk120; omnimother revive S1 should bring drex back at 35% at some point OR drex fell log exists
     expect(text).toContain('Genesis Bloom');
-    const drexEnd = r.playerUnits.find((x) => x.heroUid === 'f1');
+    const drexEnd = (r.playerUnits ?? []).find((x) => x.heroUid === 'f1');
     expect(drexEnd).toBeDefined();
   });
 });
