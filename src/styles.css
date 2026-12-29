@@ -564,3 +564,68 @@ body {
   .map-wrap { height: 54vh; }
 }
 .hero-portrait { height: 162px; }
+
+/* ===================== v3: empire robustness + battle/galaxy polish ===================== */
+.map-wrap { position: relative; }
+.map-city-badge {
+  position: absolute; top: 10px; left: 10px; z-index: 3; pointer-events: none;
+  background: linear-gradient(180deg, rgba(10,15,38,.88), rgba(10,15,38,.72));
+  border: 1px solid rgba(125,211,252,.4); border-radius: 999px; padding: 7px 13px;
+  font-size: .82rem; box-shadow: 0 8px 22px rgba(0,0,0,.45), inset 0 1px 0 rgba(255,255,255,.12);
+  backdrop-filter: blur(4px); max-width: calc(100% - 130px); white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+.map-loading {
+  position: absolute; inset: 0; z-index: 4; display: flex; gap: 14px; align-items: center; justify-content: center;
+  background: radial-gradient(circle at 50% 42%, rgba(20,27,61,.72), rgba(5,8,22,.9)); color: #e0f2fe; text-align: left;
+}
+.map-loading small { display: block; color: var(--muted); margin-top: 2px; }
+.map-spinner {
+  width: 38px; height: 38px; border-radius: 50%; flex: 0 0 38px;
+  border: 3px solid rgba(34,211,238,.25); border-top-color: #22d3ee;
+  animation: mapSpin .8s linear infinite; box-shadow: 0 0 18px rgba(34,211,238,.35);
+}
+@keyframes mapSpin { to { transform: rotate(360deg); } }
+.map-error {
+  position: absolute; inset: 0; z-index: 5; display: flex; flex-direction: column; gap: 8px; align-items: center; justify-content: center;
+  background: rgba(5,8,22,.9); text-align: center; padding: 18px;
+}
+.map-error code { max-width: 520px; word-break: break-word; color: #fca5a5; }
+.map-crash code { display: block; margin: 10px 0; color: #fca5a5; word-break: break-word; }
+
+.planet-orbs { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; margin: 4px 0 14px; padding: 6px 2px; }
+.planet-orb {
+  border-radius: 50%; border: 2px solid rgba(255,255,255,.35); cursor: pointer; display: grid; place-items: center;
+  font-size: 1.05rem; transition: transform .16s ease, box-shadow .16s ease; animation: orbFloat 3.4s ease-in-out infinite;
+}
+.planet-orb:hover { transform: scale(1.14); }
+.planet-orb.on { border-color: #facc15; box-shadow: 0 0 0 3px rgba(250,204,21,.35), 0 0 26px rgba(250,204,21,.5) !important; }
+.planet-orb.locked { opacity: .66; cursor: default; }
+@keyframes orbFloat { 0%,100% { transform: translateY(0); } 50% { transform: translateY(-4px); } }
+.planet-orbs-label { display: grid; line-height: 1.3; }
+.planet-orbs-label small { color: var(--muted); }
+.planet-card { scroll-margin-top: 120px; transition: box-shadow .2s, border-color .2s; }
+.planet-card.planet-selected { border-color: #facc15; box-shadow: 0 0 0 2px rgba(250,204,21,.45), 0 0 30px rgba(250,204,21,.28); }
+
+.battle-teams { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-bottom: 10px; }
+.bteam { background: rgba(0,0,0,.32); border: 1px solid var(--line); border-radius: 13px; padding: 9px 10px; display: grid; gap: 6px; align-content: start; }
+.bteam.enemy { border-color: rgba(248,113,113,.35); }
+.bteam-head { font-weight: 900; font-size: .85rem; letter-spacing: .03em; }
+.bunit { display: flex; align-items: center; gap: 7px; font-size: .8rem; transition: opacity .25s, filter .25s, transform .15s; }
+.bunit-ic { width: 27px; height: 27px; flex: 0 0 27px; display: grid; place-items: center; border: 1.6px solid; border-radius: 50%; background: rgba(255,255,255,.06); font-size: 14px; }
+.bunit-name { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-weight: 650; }
+.bunit-bar { width: 72px; height: 8px; flex: 0 0 72px; background: rgba(255,255,255,.13); border-radius: 99px; overflow: hidden; }
+.bunit-bar i { display: block; height: 100%; border-radius: 99px; transition: width .45s ease; }
+.bunit-hp { color: var(--muted); font-size: .72rem; min-width: 58px; text-align: right; }
+.bunit.dead { opacity: .38; filter: grayscale(1); }
+.bunit.acting { transform: scale(1.05); }
+.bunit.acting .bunit-ic { box-shadow: 0 0 14px rgba(250,204,21,.85); border-color: #facc15 !important; }
+
+.achievement-card.claimed { opacity: .65; }
+.achievement-card.ready { border-color: rgba(250,204,21,.65); box-shadow: 0 0 18px rgba(250,204,21,.18); }
+
+input[type="range"] { width: 100%; accent-color: #22d3ee; padding: 4px 0; }
+
+@media (max-width: 640px) {
+  .battle-teams { grid-template-columns: 1fr; }
+  .map-city-badge { font-size: .74rem; }
+}

@@ -1,5 +1,5 @@
 import type {
-  ArtifactDef, BuildingDef, HeroDef, MissionDef, PlanetDef, RealmDef, ShipDef, Stats, TechDef,
+  ArtifactDef, BuildingDef, HeroDef, MissionDef, PlanetDef, RealmDef, ShipDef, StatKey, Stats, TechDef,
 } from './types';
 
 export const RESOURCE_META: Record<string, { name: string; icon: string; color: string }> = {
@@ -232,4 +232,21 @@ export const DYNAMIC_EVENTS = [
   { id: 'awakening', name: 'Ancient Portal Awakening', icon: '🌀', desc: 'Something ancient has noticed you. Explore planets to map its dreams.', stat: 'planetsExplored' as const, target: 3, reward: [c('rareMatter', 60), c('fragments', 40)] },
   { id: 'invasion', name: 'Cosmic Invasion Drill', icon: '👾', desc: 'Scouts report hostile signatures. Prove the invasion would be a mistake.', stat: 'battlesFought' as const, target: 4, reward: [c('titanium', 300), c('energy', 300)] },
   { id: 'discovery', name: 'Lost Civilization Discovery', icon: '🏺', desc: 'A forgotten people have re-emerged. Earn their trust through progress.', stat: 'researchDone' as const, target: 2, reward: [c('fragments', 70), c('crystals', 150)] },
+];
+
+
+export interface AchievementDef { id: string; name: string; desc: string; icon: string; stat: StatKey; target: number; xp: number; }
+export const ACHIEVEMENTS: AchievementDef[] = [
+  { id: 'ach-first-build', name: 'Foundation', desc: 'Build 5 structures in your empire.', icon: '🏗️', stat: 'buildingsBuilt', target: 5, xp: 20 },
+  { id: 'ach-upgrader', name: 'Master Builder', desc: 'Upgrade 5 buildings.', icon: '⬆️', stat: 'buildingsUpgraded', target: 5, xp: 25 },
+  { id: 'ach-recruiter', name: 'Legend Collector', desc: 'Recruit 5 heroes.', icon: '🦸', stat: 'heroesRecruited', target: 5, xp: 30 },
+  { id: 'ach-warrior', name: 'First Blood', desc: 'Win 5 battles.', icon: '⚔️', stat: 'battlesWon', target: 5, xp: 30 },
+  { id: 'ach-veteran', name: 'Realm Conqueror', desc: 'Win 20 battles across the multiverse.', icon: '🏆', stat: 'battlesWon', target: 20, xp: 60 },
+  { id: 'ach-scholar', name: 'Seeker of Knowledge', desc: 'Complete 4 research projects.', icon: '🧪', stat: 'researchDone', target: 4, xp: 40 },
+  { id: 'ach-admiral', name: 'Star Admiral', desc: 'Build 4 starships.', icon: '🚀', stat: 'shipsBuilt', target: 4, xp: 40 },
+  { id: 'ach-explorer', name: 'Pathfinder', desc: 'Explore 6 planets.', icon: '🧭', stat: 'planetsExplored', target: 6, xp: 35 },
+  { id: 'ach-colonist', name: 'New Worlds', desc: 'Found 3 colonies.', icon: '🚩', stat: 'coloniesFounded', target: 3, xp: 50 },
+  { id: 'ach-relic', name: 'Relic Hunter', desc: 'Discover 3 artifacts.', icon: '🏺', stat: 'artifactsFound', target: 3, xp: 50 },
+  { id: 'ach-mentor', name: 'Mentor', desc: 'Level up heroes 10 times.', icon: '⭐', stat: 'heroLevels', target: 10, xp: 35 },
+  { id: 'ach-ally', name: 'Pactbound', desc: 'Earn 300 alliance points.', icon: '🤝', stat: 'alliancePoints', target: 300, xp: 40 },
 ];

@@ -14,7 +14,14 @@ function ac(): AudioContext | null {
 }
 
 let sfxEnabled = true;
+let sfxVolume = 0.7;
+let musicVolume = 0.4;
 export function setSfxEnabled(on: boolean) { sfxEnabled = on; }
+export function setSfxVolume(v: number) { sfxVolume = Math.max(0, Math.min(1, v)); }
+export function setMusicVolume(v: number) {
+  musicVolume = Math.max(0, Math.min(1, v));
+  if (droneGain) droneGain.gain.value = 0.045 * musicVolume;
+}
 
 function tone(freq: number, dur = 0.09, type: OscillatorType = 'sine', vol = 0.05, when = 0, slideTo?: number) {
   if (!sfxEnabled) return;
@@ -23,7 +30,7 @@ function tone(freq: number, dur = 0.09, type: OscillatorType = 'sine', vol = 0.0
   const t = a.currentTime + when;
   o.type = type; o.frequency.setValueAtTime(freq, t);
   if (slideTo) o.frequency.exponentialRampToValueAtTime(Math.max(30, slideTo), t + dur);
-  g.gain.setValueAtTime(vol, t);
+  g.gain.setValueAtTime(vol * sfxVolume, t);
   g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
   o.connect(g).connect(a.destination);
   o.start(t); o.stop(t + dur + 0.02);
@@ -51,7 +58,7 @@ export function setAmbientMusic(on: boolean) {
     return;
   }
   if (droneOsc.length) return;
-  droneGain = a.createGain(); droneGain.gain.value = 0.015; droneGain.connect(a.destination);
+  droneGain = a.createGain(); droneGain.gain.value = 0.045 * musicVolume; droneGain.connect(a.destination);
   [110, 164.8, 220].forEach((f) => {
     const o = a.createOscillator(); o.type = 'sine'; o.frequency.value = f;
     o.connect(droneGain!); o.start(); droneOsc.push(o);

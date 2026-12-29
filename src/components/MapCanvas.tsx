@@ -38,15 +38,24 @@ function hash2(x: number, y: number, s = 0): number {
 
 function lerp(a: number, b: number, t: number) { return a + (b - a) * t; }
 function clamp(v: number, lo: number, hi: number) { return Math.max(lo, Math.min(hi, v)); }
-function hexRgb(hex: string): [number, number, number] {
-  return [parseInt(hex.slice(1, 3), 16), parseInt(hex.slice(3, 5), 16), parseInt(hex.slice(5, 7), 16)];
+function parseColor(c: string): [number, number, number] {
+  // Accepts '#rrggbb' AND 'rgb(r,g,b)' — mixHex() returns rgb() strings, and
+  // feeding one back into a hex-only parser yields NaN, which makes
+  // CanvasGradient.addColorStop() THROW and blank the whole city. Never again.
+  if (c.startsWith('#')) {
+    return [parseInt(c.slice(1, 3), 16) || 0, parseInt(c.slice(3, 5), 16) || 0, parseInt(c.slice(5, 7), 16) || 0];
+  }
+  const m = c.match(/\d+/g);
+  if (m && m.length >= 3) return [Number(m[0]) || 0, Number(m[1]) || 0, Number(m[2]) || 0];
+  return [255, 255, 255];
 }
 function mixHex(h1: string, h2: string, t: number): string {
-  const a = hexRgb(h1), b = hexRgb(h2);
-  return `rgb(${Math.round(lerp(a[0], b[0], t))},${Math.round(lerp(a[1], b[1], t))},${Math.round(lerp(a[2], b[2], t))})`;
+  const a = parseColor(h1), b = parseColor(h2);
+  const tt = Math.max(0, Math.min(1, t));
+  return `rgb(${Math.round(lerp(a[0], b[0], tt))},${Math.round(lerp(a[1], b[1], tt))},${Math.round(lerp(a[2], b[2], tt))})`;
 }
 function rgba(hex: string, alpha: number): string {
-  const [r, g, b] = hexRgb(hex);
+  const [r, g, b] = parseColor(hex);
   return `rgba(${r},${g},${b},${alpha})`;
 }
 
@@ -146,7 +155,7 @@ for (let i = 1; i < GRID - 1; i++) {
 
 interface Walker {
   x: number; y: number; tx: number; ty: number; speed: number; color: string;
-  kind: 'citizen' | 'worker' | 'scientist' | 'soldier'; phase: number; pause: number; rest: number;
+  kind: 'citizen' | 'worker' | 'scientist' | 'soldier' | 'robot'; phase: number; pause: number; rest: number;
 }
 
 interface Props {
@@ -176,6 +185,11 @@ export default function MapCanvas({ state, selectedUid, placingTypeId, animation
   const perfRef = useRef({ ema: 16, scale: 1 });
   const texturesRef = useRef<TextureSet | null>(null);
   const [, setTickRender] = useState(0);
+  const [ready, setReady] = useState(false);
+  const [renderError, setRenderError] = useState<string | null>(null);
+  const readyRef = useRef(false);
+  const errRef = useRef<string | null>(null);
+  const vehiclesRef = useRef<{ axis: 'x' | 'y'; pos: number; dir: number; speed: number; color: string }[]>([]);
 
   const iso = (x: number, y: number) => ({ sx: (x - y) * (TW / 2), sy: (x + y) * (TH / 2) });
   const toGrid = (mx: number, my: number, w: number, h: number) => {
@@ -225,6 +239,12 @@ export default function MapCanvas({ state, selectedUid, placingTypeId, animation
     const ro = new ResizeObserver(resize);
     if (wrapRef.current) ro.observe(wrapRef.current);
 
+    const clampTgt = () => {
+      const tg = camTgt.current;
+      const mx = GRID * TW * tg.zoom * 0.72;
+      const my = GRID * TH * tg.zoom * 0.85 + 160;
+      tg.x = clamp(tg.x, -mx, mx); tg.y = clamp(tg.y, -my, my);
+    };
     const onWheel = (e: WheelEvent) => {
       e.preventDefault();
       const r = canvas.getBoundingClientRect();
@@ -238,6 +258,7 @@ export default function MapCanvas({ state, selectedUid, placingTypeId, animation
       tgt.zoom = newZoom;
       tgt.x = mx - r.width / 2 - wx * newZoom;
       tgt.y = my - r.height / 2 - wy * newZoom;
+      clampTgt();
       void cur;
     };
     canvas.addEventListener('wheel', onWheel, { passive: false });
@@ -298,7 +319,7 @@ export default function MapCanvas({ state, selectedUid, placingTypeId, animation
       };
       const shade = (hex: string, amt: number): string => {
         if (!hex.startsWith('#')) return hex;
-        const [r, g, b] = hexRgb(hex);
+        const [r, g, b] = parseColor(hex);
         const f = (v: number) => clamp(v + amt, 0, 255);
         return `rgb(${f(r)},${f(g)},${f(b)})`;
       };
@@ -860,6 +881,22 @@ export default function MapCanvas({ state, selectedUid, placingTypeId, animation
       // soft shadow
       ctx.fillStyle = 'rgba(0,0,0,0.3)';
       ctx.beginPath(); ctx.ellipse(p.sx, p.sy + 2, 5, 2.2, 0, 0, Math.PI * 2); ctx.fill();
+      if (kind === 'robot') {
+        const roll = moving ? Math.sin(t / 120 + phase) * 1.6 : 0;
+        ctx.fillStyle = '#475569';
+        ctx.beginPath(); ctx.arc(p.sx, p.sy - 2, 3.4, 0, Math.PI * 2); ctx.fill();
+        ctx.fillStyle = '#64748b'; ctx.fillRect(p.sx - 4, p.sy - 17 - bob * 0.4, 8, 11);
+        ctx.fillStyle = '#94a3b8'; ctx.fillRect(p.sx - 4, p.sy - 17 - bob * 0.4, 8, 3);
+        ctx.fillStyle = '#0b1020'; ctx.beginPath(); ctx.arc(p.sx, p.sy - 12 - bob * 0.4, 3, 0, Math.PI * 2); ctx.fill();
+        ctx.fillStyle = '#22d3ee'; ctx.beginPath(); ctx.arc(p.sx, p.sy - 12 - bob * 0.4, 1.6, 0, Math.PI * 2); ctx.fill();
+        ctx.strokeStyle = '#94a3b8'; ctx.lineWidth = 1.4;
+        ctx.beginPath(); ctx.moveTo(p.sx, p.sy - 17 - bob * 0.4); ctx.lineTo(p.sx, p.sy - 23 - bob * 0.4); ctx.stroke();
+        if (Math.sin(t / 300 + phase) > 0.3) { ctx.fillStyle = '#f87171'; ctx.beginPath(); ctx.arc(p.sx, p.sy - 24 - bob * 0.4, 1.7, 0, Math.PI * 2); ctx.fill(); }
+        ctx.strokeStyle = '#475569'; ctx.lineWidth = 1.8;
+        ctx.beginPath(); ctx.moveTo(p.sx - 4, p.sy - 14 - bob * 0.4); ctx.lineTo(p.sx - 6.5, p.sy - 8 + roll); ctx.stroke();
+        ctx.beginPath(); ctx.moveTo(p.sx + 4, p.sy - 14 - bob * 0.4); ctx.lineTo(p.sx + 6.5, p.sy - 8 - roll); ctx.stroke();
+        return;
+      }
       const by = p.sy - bob;
       // legs with stride
       const stride = moving ? Math.sin(t / 150 + phase) * 3.4 : 0;
@@ -895,8 +932,7 @@ export default function MapCanvas({ state, selectedUid, placingTypeId, animation
     };
 
     /* ------------------------------ main loop ------------------------------ */
-    const frame = (now: number) => {
-      raf = requestAnimationFrame(frame);
+    const drawFrame = (now: number) => {
       const animated = animRef.current;
       const q = QUALITY_CFG[qualityRef.current];
       if (!animated && now - lastFrame < 300) return;
@@ -1045,6 +1081,29 @@ export default function MapCanvas({ state, selectedUid, placingTypeId, animation
             ctx.strokeStyle = `rgba(224,242,254,${0.20 + 0.12 * Math.sin(t / 650 + x * 2 + y)})`;
             ctx.lineWidth = 2; ctx.stroke();
           }
+          // wooden bridges where land meets across this water tile
+          if (q.decor >= 1) {
+            const bridge = (axis: 'x' | 'y') => {
+              // half-vector toward each neighboring tile center in iso space
+              const ax = axis === 'x' ? TW * 0.52 : -TW * 0.52;
+              const ay = TH * 0.52;
+              ctx.strokeStyle = '#6e4525'; ctx.lineWidth = 11; ctx.lineCap = 'round';
+              ctx.beginPath(); ctx.moveTo(sx - ax, sy - ay); ctx.lineTo(sx + ax, sy + ay); ctx.stroke();
+              ctx.strokeStyle = '#8a5f36'; ctx.lineWidth = 7;
+              ctx.beginPath(); ctx.moveTo(sx - ax, sy - ay - 1); ctx.lineTo(sx + ax, sy + ay - 1); ctx.stroke();
+              ctx.strokeStyle = '#54371d'; ctx.lineWidth = 1.8;
+              for (let i = -3; i <= 3; i++) {
+                const px = sx + (ax * i) / 3.4, py = sy + (ay * i) / 3.4;
+                // plank tick perpendicular-ish to the deck direction
+                ctx.beginPath(); ctx.moveTo(px - 3, py - 2); ctx.lineTo(px + 3, py + 2); ctx.stroke();
+              }
+              ctx.fillStyle = '#4a3423';
+              ctx.beginPath(); ctx.arc(sx - ax, sy - ay, 3, 0, Math.PI * 2); ctx.arc(sx + ax, sy + ay, 3, 0, Math.PI * 2); ctx.fill();
+            };
+            const land = (nx: number, ny: number) => nx >= 0 && ny >= 0 && nx < GRID && ny < GRID && tileAt(s, nx, ny) !== 'water';
+            if (land(x - 1, y) && land(x + 1, y)) bridge('x');
+            if (land(x, y - 1) && land(x, y + 1)) bridge('y');
+          }
         } else if (q.decor >= 1) {
           /* ---- billboard terrain decor ---- */
           if (!occ && hv < 0.34 * (q.decor >= 2 ? 1 : 0.55) && terr === 'grass') {
@@ -1122,6 +1181,21 @@ export default function MapCanvas({ state, selectedUid, placingTypeId, animation
             ctx.beginPath(); ctx.moveTo(sx - 10, sy + 2); ctx.lineTo(sx - 6, sy - 9); ctx.lineTo(sx - 1, sy + 2); ctx.closePath(); ctx.fill();
             ctx.beginPath(); ctx.moveTo(sx + 3, sy + 2); ctx.lineTo(sx + 8, sy - 6); ctx.lineTo(sx + 12, sy + 2); ctx.closePath(); ctx.fill();
           }
+        }
+
+        // ---- street lamps along roads (glow at night) ----
+        if (isRoad && !occ && q.decor >= 1 && (x + y) % 3 === 0) {
+          const lx = sx + 16, ly = sy - 4;
+          ctx.strokeStyle = '#3f4756'; ctx.lineWidth = 2;
+          ctx.beginPath(); ctx.moveTo(lx, ly + 4); ctx.lineTo(lx, ly - 12); ctx.stroke();
+          ctx.beginPath(); ctx.moveTo(lx, ly - 12); ctx.lineTo(lx - 5, ly - 12); ctx.stroke();
+          if (night > 0.25) {
+            const lg = ctx.createRadialGradient(lx - 5, ly - 11, 0, lx - 5, ly - 11, 13);
+            lg.addColorStop(0, `rgba(253,224,171,${0.55 * night})`); lg.addColorStop(1, 'rgba(253,224,171,0)');
+            ctx.fillStyle = lg; ctx.beginPath(); ctx.arc(lx - 5, ly - 11, 13, 0, Math.PI * 2); ctx.fill();
+          }
+          ctx.fillStyle = night > 0.25 ? '#fde68a' : '#cbd5e1';
+          ctx.beginPath(); ctx.arc(lx - 5, ly - 11, 2.2, 0, Math.PI * 2); ctx.fill();
         }
 
         // ---- waterfall over the front edge where land meets water below ----
@@ -1207,7 +1281,8 @@ export default function MapCanvas({ state, selectedUid, placingTypeId, animation
 
       // ---- buildings (depth sorted) ----
       const sorted = [...s.buildings].sort((a, b) => (a.x + a.y) - (b.x + b.y));
-      for (const b of sorted) {
+      for (let bi = 0; bi < sorted.length; bi++) {
+        const b = sorted[bi];
         const { sx, sy } = iso(b.x, b.y);
         if (q.shadows) {
           const sh = ctx.createRadialGradient(sx + 7, sy + 5, 2, sx + 7, sy + 5, 40);
@@ -1230,6 +1305,19 @@ export default function MapCanvas({ state, selectedUid, placingTypeId, animation
           prog = total > 0 ? 1 - Math.max(0, b.endsAt - Date.now()) / total : 1;
         }
         drawBuilding(sx, sy, b.typeId, b.level, constructing, prog, t, night, q);
+        // resource motes rising from producing buildings (collection shimmer)
+        if (!constructing && q.particles > 0 && animated) {
+          const bdef = buildingDef(b.typeId);
+          if (bdef.production && Object.keys(bdef.production).length > 0) {
+            for (let k = 0; k < 3; k++) {
+              const u = (t / 5200 + bi * 0.31 + k / 3) % 1;
+              ctx.globalAlpha = (1 - u) * 0.75;
+              ctx.fillStyle = bdef.color;
+              ctx.beginPath(); ctx.arc(sx + Math.sin(u * 9 + bi * 2 + k) * 11, sy - 52 - b.level * 3 - u * 30, 2.1, 0, Math.PI * 2); ctx.fill();
+            }
+            ctx.globalAlpha = 1;
+          }
+        }
         if (b.uid === selRef.current || b.typeId === 'core') {
           const labelY = sy - (b.typeId === 'core' ? 118 : 86) - Math.min(24, (b.level - 1) * 3);
           ctx.font = 'bold 11px system-ui, sans-serif'; ctx.textAlign = 'center';
@@ -1248,7 +1336,7 @@ export default function MapCanvas({ state, selectedUid, placingTypeId, animation
       const pop = Math.min(26, population(s) + 4);
       const walkers = walkersRef.current;
       while (walkers.length < pop) {
-        const kinds: Walker['kind'][] = ['citizen', 'citizen', 'worker', 'scientist', 'soldier'];
+        const kinds: Walker['kind'][] = ['citizen', 'citizen', 'worker', 'scientist', 'soldier', 'robot'];
         walkers.push({
           x: 7 + Math.random() * 2, y: 7 + Math.random() * 2, tx: 7, ty: 8,
           speed: 0.55 + Math.random() * 0.85,
@@ -1280,6 +1368,46 @@ export default function MapCanvas({ state, selectedUid, placingTypeId, animation
       for (const wk of sortedWalkers) {
         const moving = animated && wk.pause <= 0;
         drawPerson(wk.x, wk.y, wk.color, wk.phase, wk.kind, moving, t);
+      }
+
+      // ---- hover vehicles cruising the roads ----
+      if (animated) {
+        const vehs = vehiclesRef.current;
+        if (!vehs.length) {
+          vehs.push(
+            { axis: 'x', pos: 2, dir: 1, speed: 1.7, color: '#38bdf8' },
+            { axis: 'x', pos: 12.5, dir: -1, speed: 1.3, color: '#f59e0b' },
+            { axis: 'y', pos: 3.5, dir: 1, speed: 1.45, color: '#a78bfa' },
+          );
+        }
+        for (const v of vehs) {
+          v.pos += v.dir * v.speed * (dtMs / 1000);
+          if (v.pos > 14) { v.pos = 14; v.dir = -1; }
+          if (v.pos < 1) { v.pos = 1; v.dir = 1; }
+          const gx = v.axis === 'x' ? v.pos : 8;
+          const gy = v.axis === 'x' ? 8 : v.pos;
+          if (s.buildings.some((b) => Math.abs(b.x - gx) < 0.6 && Math.abs(b.y - gy) < 0.6)) continue;
+          const p = iso(gx, gy);
+          const vx = v.axis === 'x' ? TW / 2 : -TW / 2;
+          const ang = Math.atan2(TH / 2 * v.dir, vx * v.dir);
+          const hoverY = p.sy - 7 + Math.sin(t / 240 + v.pos) * 1.2;
+          ctx.fillStyle = 'rgba(0,0,0,0.3)';
+          ctx.beginPath(); ctx.ellipse(p.sx, p.sy + 2, 13, 4.5, 0, 0, Math.PI * 2); ctx.fill();
+          ctx.save(); ctx.translate(p.sx, hoverY); ctx.rotate(ang);
+          ctx.fillStyle = v.color;
+          ctx.beginPath(); ctx.roundRect ? ctx.roundRect(-12, -5, 24, 10, 5) : ctx.rect(-12, -5, 24, 10); ctx.fill();
+          ctx.fillStyle = 'rgba(255,255,255,0.85)';
+          ctx.beginPath(); ctx.roundRect ? ctx.roundRect(-3, -3.6, 10, 7.2, 3) : ctx.rect(-3, -3.6, 10, 7.2); ctx.fill();
+          ctx.fillStyle = '#fde68a';
+          ctx.beginPath(); ctx.arc(11, 0, 2.2, 0, Math.PI * 2); ctx.fill();
+          ctx.restore();
+          if (night > 0.3) {
+            const hg = ctx.createRadialGradient(p.sx, hoverY, 0, p.sx, hoverY, 30);
+            hg.addColorStop(0, rgba(v.color, 0.20 * night)); hg.addColorStop(1, rgba(v.color, 0));
+            ctx.save(); ctx.globalCompositeOperation = 'lighter';
+            ctx.fillStyle = hg; ctx.beginPath(); ctx.arc(p.sx, hoverY, 30, 0, Math.PI * 2); ctx.fill(); ctx.restore();
+          }
+        }
       }
 
       // ---- drones & starships ----
@@ -1429,6 +1557,23 @@ export default function MapCanvas({ state, selectedUid, placingTypeId, animation
       vg.addColorStop(1, `rgba(0,0,0,${0.30 + night * 0.14})`);
       ctx.fillStyle = vg; ctx.fillRect(0, 0, W, H);
     };
+    // Safe wrapper: a single draw error must NEVER blank the city again.
+    // The RAF loop is already rescheduled, the error is logged with its
+    // message, and the player gets a visible recovery path (overlay) instead
+    // of staring at an empty screen.
+    const frame = (now: number) => {
+      raf = requestAnimationFrame(frame);
+      try {
+        drawFrame(now);
+        if (!readyRef.current) { readyRef.current = true; setReady(true); }
+      } catch (err) {
+        console.error('[MultiverseWar] Empire renderer error (city preserved in save):', err);
+        if (!errRef.current) {
+          errRef.current = err instanceof Error ? err.message : String(err);
+          setRenderError(errRef.current);
+        }
+      }
+    };
     raf = requestAnimationFrame(frame);
     return () => { cancelAnimationFrame(raf); ro.disconnect(); canvas.removeEventListener('wheel', onWheel); };
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -1468,7 +1613,12 @@ export default function MapCanvas({ state, selectedUid, placingTypeId, animation
           if (d) {
             const dx = p.x - d.sx, dy = p.y - d.sy;
             if (Math.hypot(dx, dy) > 6) d.moved = true;
-            if (d.moved) { camTgt.current.x = d.tx + dx; camTgt.current.y = d.ty + dy; }
+            if (d.moved) {
+              camTgt.current.x = d.tx + dx; camTgt.current.y = d.ty + dy;
+              const tg = camTgt.current;
+              const mx = GRID * TW * tg.zoom * 0.72, my = GRID * TH * tg.zoom * 0.85 + 160;
+              tg.x = clamp(tg.x, -mx, mx); tg.y = clamp(tg.y, -my, my);
+            }
           }
         }}
         onPointerUp={(e) => {
@@ -1483,6 +1633,20 @@ export default function MapCanvas({ state, selectedUid, placingTypeId, animation
         onPointerCancel={(e) => { pointersRef.current.delete(e.pointerId); pinchRef.current = null; dragRef.current = null; }}
         onPointerLeave={() => { hoverRef.current = null; }}
       />
+      {ready && !renderError && (
+        <div className="map-city-badge">🏛️ <b>{state.playerName}</b> — Capital · Commander Lv.{state.commanderLevel} · {state.buildings.length} structures</div>
+      )}
+      {!ready && !renderError && (
+        <div className="map-loading"><div className="map-spinner" /><div><b>Building your empire…</b><small>Restoring your saved city</small></div></div>
+      )}
+      {renderError && (
+        <div className="map-error">
+          <b>⚠️ The city renderer hit an error</b>
+          <span>Your save is safe — this is only a display issue.</span>
+          <code>{renderError}</code>
+          <button className="btn btn-primary btn-small" onClick={() => window.location.reload()}>↻ Reload city</button>
+        </div>
+      )}
       <div className="map-controls">
         <button title="Zoom in" onClick={() => { camTgt.current.zoom = clamp(camTgt.current.zoom * 1.22, 0.42, 2.1); }}>＋</button>
         <button title="Zoom out" onClick={() => { camTgt.current.zoom = clamp(camTgt.current.zoom * 0.82, 0.42, 2.1); }}>－</button>

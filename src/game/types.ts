@@ -185,6 +185,11 @@ export interface BattleResult {
   playerSurvivors: CombatUnit[];
   enemySurvivors: CombatUnit[];
   xpGained: number;
+  /** Full rosters at battle start (for animated HP bars in the battle view). */
+  playerUnits?: CombatUnit[];
+  enemyUnits?: CombatUnit[];
+  /** HP after each log line, aligned with `log` — drives the live health bars. */
+  snapshots?: { p: number[]; e: number[] }[];
 }
 
 export interface GameState {
@@ -215,7 +220,7 @@ export interface GameState {
   alliance: { name: string; level: number; points: number } | null;
   lastSeenAt: number;
   createdAt: number;
-  settings: { sound: boolean; music: boolean; animations: boolean; graphics: GraphicsQuality };
+  settings: { sound: boolean; music: boolean; animations: boolean; graphics: GraphicsQuality; volumeSfx: number; volumeMusic: number };
   nextUid: number;
 }
 

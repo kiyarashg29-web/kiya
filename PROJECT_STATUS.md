@@ -47,7 +47,7 @@ no aspirational claims._
 |---|---|
 | `npm install` | ✅ 106 packages |
 | `npm run build` (tsc + Vite) | ✅ passes; JS ≈390 KB (122 KB gz), CSS ≈28 KB (7 KB gz) |
-| `npm test` (Vitest) | ✅ **20/20 tests pass** (incl. graphics-quality default + old-save backfill) — terrain determinism, production derivation, tick accrual + construction completion, capacity, spend guards, cost scaling, trading, hero stat scaling, summon pool validity, battle determinism, strong-beats-weak, boss > node strength, fleet power, mission stat logic, research completion, save round-trip + corruption rejection, content integrity (6 realms/18 planets/18 heroes) |
+| `npm test` (Vitest) | ✅ **25/25 tests pass** (incl. graphics-quality default + old-save backfill, empire-city recovery, battle snapshots) — terrain determinism, production derivation, tick accrual + construction completion, capacity, spend guards, cost scaling, trading, hero stat scaling, summon pool validity, battle determinism, strong-beats-weak, boss > node strength, fleet power, mission stat logic, research completion, save round-trip + corruption rejection, content integrity (6 realms/18 planets/18 heroes) |
 | `node --check bot/telegram-bot.mjs` | ✅ valid syntax |
 | `tsc server/worker.ts` (WebWorker lib) | ✅ clean |
 | Production preview server | ✅ HTTP 200 for `/`, correct asset serving; preview host allowlist fixed (`allowedHosts: true`) |
@@ -112,3 +112,46 @@ Optional server: server/worker.ts + db/schema.sql (not in the Vite build)
 - ⚠️ Still no headless browser in sandbox — on-device visual/FPS QA remains manual (see GRAPHICS.md)
 
 _Phase-by-phase engineering notes: [`GRAPHICS.md`](GRAPHICS.md)._
+
+## 🏙️ v3 — Empire City Fix + Ultimate Transformation (completed)
+
+### Priority 1 root cause (found & fixed, with regression tests)
+- **Cause**: `MapCanvas` sky gradient called `mixHex(skyBot, …)` where `skyBot` was
+  already an `rgb()` string. The hex-only parser produced `NaN`s → invalid
+  `rgb(NaN,NaN,NaN)` → `addColorStop()` threw on the first draw call of every frame,
+  before any tile/building painted. Result: blank Empire canvas (city present in
+  save/state, never rendered).
+- **Fix**: single `parseColor()` accepting `#hex` and `rgb()`; clamped mix factor.
+- **Hardening**: frame draw wrapped in try/catch (loop survives, error logged to
+  console, recovery overlay with message + Reload button, save untouched); React
+  `MapErrorBoundary` around the canvas; loading spinner until first successful
+  frame; city badge overlay; camera pan/zoom clamped to island bounds.
+- **Empty-city recovery**: `ensureStarterCity()` (called from `deserialize()`)
+  restores Core+Reactor+Vault+Habitat only when the city is empty/missing its core,
+  dedupes/validates placements, heals terrain/heroes/team/resources — and provably
+  never moves or alters an existing valid city (tests assert exact preservation).
+- **Regression tests**: empty-city recovery, exact preservation, duplicate/off-grid
+  cleanup + terrain heal, deserialize healing, battle snapshot alignment (25/25 ✅).
+
+### Gameplay/experience upgrades in v3 (all connected to live systems)
+- Living city: bridges, street lamps (night glow), hover vehicles on roads,
+  robot citizens, resource motes over producers.
+- Combat: engine now emits per-action HP snapshots + full rosters; the battle view
+  animates both teams' HP bars and highlights the acting unit each log line.
+- Galaxy: planet-system orb strip with smooth scroll-to-planet selection.
+- Achievements: 12 lifetime honors with claimable XP/credits (`ACHIEVEMENTS` data).
+- Audio: independent SFX/music volume sliders persisted in settings.
+- Systems cross-linked as before (research→production/combat, artifacts→bonuses,
+  fleet→colonization gate + exploration multiplier, colonies→passive income,
+  buildings→realm unlocks) — unchanged formulas, verified by the test suite.
+
+### Verification performed
+- `npm run build` ✅ · `npm test` ✅ 25/25 · preview serves the new build (HTTP 200,
+  bundle hash matches `dist/`) · color-path audit: every `addColorStop` now receives
+  a parseable `#hex`/`rgb()` value.
+- ⚠️ **Browser visual verification is incomplete in this sandbox** (no headless
+  browser available; downloads limited to allow-listed hosts). The blank-city bug
+  is deterministic and fixed at its root with regression tests, triple-redundant
+  failure handling (safe loop + overlay + error boundary), and the fixed build is
+  live in the preview for immediate visual confirmation — please open Empire there
+  and hard-refresh once to clear any cached bundle.

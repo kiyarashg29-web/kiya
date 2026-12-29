@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { Component, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import MapCanvas from './components/MapCanvas';
 import HeroPortrait from './components/HeroPortrait';
 import {
@@ -7,7 +7,7 @@ import {
 } from './components/views';
 import {
   ARTIFACTS, BUILDINGS, CAMPAIGN, DAILY_POOL, DYNAMIC_EVENTS, HEROES, RESOURCE_META,
-  SIMULATED_RIVALS, buildingDef, heroDef, planetDef, realmDef, shipDef, techDef,
+  ACHIEVEMENTS, SIMULATED_RIVALS, buildingDef, heroDef, planetDef, realmDef, shipDef, techDef,
 } from './game/data';
 import {
   SUMMON_COST, SUMMON10_COST, applyRewards, buildSeconds, canAfford, commanderXpForLevel,
@@ -16,7 +16,7 @@ import {
   maybeFindArtifact, mulberry32, newGame, planetExploreRewards, productionPerSecond, rollHero,
   serialize, simulateBattle, spend, teamUnits, tick, tradeSell, upgradeCost, weakestCostText,
 } from './game/engine';
-import { setAmbientMusic, setSfxEnabled, sfx } from './game/audio';
+import { setAmbientMusic, setMusicVolume, setSfxEnabled, setSfxVolume, sfx } from './game/audio';
 import { initTelegram, isTelegramMiniApp, telegramHaptic, type TelegramUser } from './game/telegram';
 import type {
   BattleResult, Cost, GameState, GraphicsQuality, ResourceId,
@@ -41,6 +41,23 @@ const NAV: { key: ViewKey; label: string; icon: string }[] = [
 interface Toast { id: number; text: string; kind: 'info' | 'good' | 'error'; }
 interface BattleModalData { title: string; result: BattleResult; rewardText: string; accent?: string; }
 interface SummonReveal { heroId: string; duplicate: boolean; }
+
+class MapErrorBoundary extends Component<{ children: ReactNode }, { err: string | null }> {
+  state = { err: null as string | null };
+  static getDerivedStateFromError(err: unknown) { return { err: err instanceof Error ? err.message : String(err) }; }
+  componentDidCatch(err: unknown) { console.error('[MultiverseWar] Empire view crashed (save is safe):', err); }
+  render() {
+    if (this.state.err) return (
+      <div className="panel map-crash">
+        <h3>⚠️ The city view hit an error</h3>
+        <p>Your empire save is intact — this only affects the map display.</p>
+        <code>{this.state.err}</code>
+        <button className="btn btn-primary" onClick={() => window.location.reload()}>↻ Reload city</button>
+      </div>
+    );
+    return this.props.children;
+  }
+}
 
 function loadInitial(): { state: GameState; welcome: string | null } {
   try {
@@ -124,6 +141,8 @@ export default function App() {
 
   /* Telegram init + ESC cancel */
   useEffect(() => {
+    setSfxVolume(((stateRef.current.settings.volumeSfx ?? 70) as number) / 100);
+    setMusicVolume(((stateRef.current.settings.volumeMusic ?? 40) as number) / 100);
     const u = initTelegram();
     if (u) {
       setTgUser(u);
@@ -496,6 +515,19 @@ export default function App() {
       });
       sfx.victory(); pushToast(`🎯 Mission complete: ${md.title} (+${md.xp} XP)`, 'good');
     },
+    claimAchievement: (id) => {
+      const def = ACHIEVEMENTS.find((a) => a.id === id);
+      if (!def) return;
+      const key = `ach:${id}`;
+      if ((state.stats[def.stat] ?? 0) < def.target || state.claimedMissions.includes(key)) return fail('Achievement not earned yet.');
+      mutate((d) => {
+        applyRewards(d, [{ resource: 'credits', amount: 120 + def.target * 15 }]);
+        grantCommanderXp(d, def.xp);
+        d.claimedMissions.push(key);
+        d.lastSeenAt = Date.now(); return true;
+      });
+      sfx.victory(); pushToast(`🏅 Achievement earned: ${def.icon} ${def.name} (+${def.xp} XP)`, 'good');
+    },
     claimEvent: () => {
       const daySeed = Math.floor(Date.now() / 86400000);
       const ev = DYNAMIC_EVENTS[daySeed % DYNAMIC_EVENTS.length];
@@ -609,7 +641,7 @@ export default function App() {
             <div className="view empire-view">
               <div className="empire-layout">
                 <div className="map-cell panel-flat">
-                  <MapCanvas state={state} selectedUid={selectedUid} placingTypeId={placingTypeId} animations={state.settings.animations} quality={state.settings.graphics} onTile={handleTile} />
+                  <MapErrorBoundary><MapCanvas state={state} selectedUid={selectedUid} placingTypeId={placingTypeId} animations={state.settings.animations} quality={state.settings.graphics} onTile={handleTile} /></MapErrorBoundary>
                   <div className="map-legend">
                     <span>👥 {Math.min(housingCapacity(state), 4 + state.commanderLevel * 2 + state.buildings.filter((b) => b.status === 'active').length * 2)}/{housingCapacity(state)} citizens</span>
                     <span>🛡️ Defense {defensePower(state).toLocaleString()}</span>
@@ -701,6 +733,13 @@ export default function App() {
               }}
               onRename={(n) => actions.renamePlayer(n)}
               onGraphics={(q) => actions.setGraphics(q)}
+              onVolume={(kind, v) => {
+                mutate((d) => {
+                  if (kind === 'sfx') d.settings.volumeSfx = v; else d.settings.volumeMusic = v;
+                  d.lastSeenAt = Date.now(); return true;
+                });
+                if (kind === 'sfx') setSfxVolume(v / 100); else setMusicVolume(v / 100);
+              }}
               onExport={() => {
                 const blob = new Blob([serialize(stateRef.current)], { type: 'application/json' });
                 const a = document.createElement('a');
@@ -843,6 +882,16 @@ function BattleModal({ data, onClose }: { data: BattleModalData; onClose: () => 
   const logRef = useRef<HTMLDivElement>(null);
   const total = data.result.log.length;
   const done = revealed >= total;
+  const snapIdx = Math.max(0, Math.min(revealed - 1, (data.result.snapshots?.length ?? 1) - 1));
+  const snap = data.result.snapshots?.[snapIdx];
+  const currentLine = revealed > 0 ? data.result.log[Math.min(revealed - 1, total - 1)]?.text ?? '' : '';
+  const pUnits = data.result.playerUnits ?? data.result.playerSurvivors;
+  const eUnits = data.result.enemyUnits ?? data.result.enemySurvivors;
+  const hpOf = (side: 'p' | 'e', i: number, max: number) => {
+    if (!snap) return max;
+    const v = side === 'p' ? snap.p[i] : snap.e[i];
+    return typeof v === 'number' ? v : max;
+  };
   useEffect(() => {
     if (done) { if (data.result.win) sfx.victory(); return; }
     const iv = window.setInterval(() => {
@@ -870,10 +919,35 @@ function BattleModal({ data, onClose }: { data: BattleModalData; onClose: () => 
           </div>
         )}
         <h3>{data.title}</h3>
-        <div className="battle-versus">
-          <span>🦸 Your team ({data.result.playerSurvivors.length} standing)</span>
-          <span className="vs">VS</span>
-          <span>👾 Enemies ({data.result.enemySurvivors.length} standing)</span>
+        <div className="battle-teams">
+          <div className="bteam">
+            <div className="bteam-head">🦸 Your team</div>
+            {pUnits.map((u, i) => {
+              const hp = hpOf('p', i, u.maxHp);
+              return (
+                <div key={`p${i}`} className={`bunit ${hp <= 0 ? 'dead' : ''} ${currentLine.includes(u.name) ? 'acting' : ''}`}>
+                  <span className="bunit-ic" style={{ borderColor: u.color }}>{u.emoji}</span>
+                  <span className="bunit-name">{u.name}<small>{u.heroUid ? '' : ''}</small></span>
+                  <span className="bunit-bar"><i style={{ width: `${Math.max(0, (hp / u.maxHp) * 100)}%`, background: hp / u.maxHp > 0.35 ? '#4ade80' : '#f87171' }} /></span>
+                  <span className="bunit-hp">{hp}/{u.maxHp}</span>
+                </div>
+              );
+            })}
+          </div>
+          <div className="bteam enemy">
+            <div className="bteam-head">👾 Enemies</div>
+            {eUnits.map((u, i) => {
+              const hp = hpOf('e', i, u.maxHp);
+              return (
+                <div key={`e${i}`} className={`bunit ${hp <= 0 ? 'dead' : ''} ${currentLine.includes(u.name) ? 'acting' : ''}`}>
+                  <span className="bunit-ic" style={{ borderColor: u.color }}>{u.emoji}</span>
+                  <span className="bunit-name">{u.name}</span>
+                  <span className="bunit-bar"><i style={{ width: `${Math.max(0, (hp / u.maxHp) * 100)}%`, background: hp / u.maxHp > 0.35 ? '#f87171' : '#facc15' }} /></span>
+                  <span className="bunit-hp">{hp}/{u.maxHp}</span>
+                </div>
+              );
+            })}
+          </div>
         </div>
         <div className="battle-log" ref={logRef}>
           {data.result.log.slice(0, revealed).map((l, i) => (
@@ -910,10 +984,11 @@ function BattleModal({ data, onClose }: { data: BattleModalData; onClose: () => 
 
 /* -------------------------------- settings -------------------------------- */
 
-function SettingsView({ state, tgUser, onToggle, onRename, onGraphics, onExport, onImport, onReset, onManualSave }: {
+function SettingsView({ state, tgUser, onToggle, onRename, onGraphics, onVolume, onExport, onImport, onReset, onManualSave }: {
   state: GameState; tgUser: TelegramUser | null;
   onToggle: (k: 'sound' | 'music' | 'animations') => void;
   onRename: (n: string) => void; onGraphics: (q: GraphicsQuality) => void;
+  onVolume: (kind: 'sfx' | 'music', v: number) => void;
   onExport: () => void; onImport: (f: File) => void; onReset: () => void; onManualSave: () => void;
 }) {
   const [name, setName] = useState(state.playerName);
@@ -962,7 +1037,13 @@ function SettingsView({ state, tgUser, onToggle, onRename, onGraphics, onExport,
           <Toggle label="UI sound effects (synth)" on={state.settings.sound} onChange={() => onToggle('sound')} />
           <Toggle label="Ambient music drone" on={state.settings.music} onChange={() => onToggle('music')} />
           <Toggle label="World animations (citizens, weather, day/night)" on={state.settings.animations} onChange={() => onToggle('animations')} />
-          <p className="muted tiny">Audio starts only after your first tap/click (browser policy). Turning sound effects off silences new clicks.</p>
+          <label className="field">🔊 Sound effects volume — {state.settings.volumeSfx ?? 70}%
+            <input type="range" min={0} max={100} step={5} value={state.settings.volumeSfx ?? 70} onChange={(e) => onVolume('sfx', Number(e.target.value))} />
+          </label>
+          <label className="field">🎵 Ambient music volume — {state.settings.volumeMusic ?? 40}%
+            <input type="range" min={0} max={100} step={5} value={state.settings.volumeMusic ?? 40} onChange={(e) => onVolume('music', Number(e.target.value))} />
+          </label>
+          <p className="muted tiny">Audio starts only after your first tap/click (browser policy). Turning sound effects off silences new clicks; the sliders independently scale effects and music loudness.</p>
           <button className="btn" onClick={() => sfx.victory()}>🔔 Test victory sound</button>
         </section>
 

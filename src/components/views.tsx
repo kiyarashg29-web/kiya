@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import {
-  ARTIFACTS, BUILDINGS, CAMPAIGN, DAILY_POOL, DYNAMIC_EVENTS, HEROES, PLANETS, REALMS, RESOURCE_META,
+  ACHIEVEMENTS, ARTIFACTS, BUILDINGS, CAMPAIGN, DAILY_POOL, DYNAMIC_EVENTS, HEROES, PLANETS, REALMS, RESOURCE_META,
   SHIPS, SIMULATED_RIVALS, TECHS, artifactDef, buildingDef, heroDef, planetDef, realmDef, shipDef, techDef,
 } from '../game/data';
 import {
@@ -33,6 +33,7 @@ export interface GameActions {
   donateAlliance: (amount: number) => void;
   renamePlayer: (name: string) => void;
   setGraphics: (q: GraphicsQuality) => void;
+  claimAchievement: (id: string) => void;
 }
 
 export function CostLine({ costs, s }: { costs: { resource: ResourceId; amount: number }[]; s: GameState }) {
@@ -168,6 +169,7 @@ export function HeroesView({ s, act }: { s: GameState; act: GameActions }) {
 
 export function GalaxyView({ s, act }: { s: GameState; act: GameActions }) {
   const [realmId, setRealmId] = useState('verdance');
+  const [selPlanet, setSelPlanet] = useState<string | null>(null);
   const realm = realmDef(realmId);
   const unlocked = s.unlockedRealms.includes(realmId);
   const progress = s.realmProgress[realmId] ?? 0;
@@ -211,6 +213,28 @@ export function GalaxyView({ s, act }: { s: GameState; act: GameActions }) {
         ) : <div className="lock-box">🔒 Locked — {realm.unlockText}. Build, research and conquer to open this gate.</div>}
       </div>
 
+      {/* cinematic planet-system strip: pick a world, camera glides to its card */}
+      <div className="planet-orbs" aria-label="Planets in this realm">
+        {PLANETS.filter((pl) => pl.realmId === realmId).map((pl) => {
+          const size = 40 + pl.difficulty * 4;
+          const done = s.colonies.includes(pl.id);
+          return (
+            <button key={pl.id} className={`planet-orb ${selPlanet === pl.id ? 'on' : ''} ${unlocked ? '' : 'locked'}`} title={`${pl.name} — ${pl.kind} (difficulty ${pl.difficulty}/10)`}
+              style={{ width: size, height: size, background: `radial-gradient(circle at 32% 30%, ${realm.accent}, ${realm.sky[0]} 72%)`, boxShadow: `0 0 ${done ? 22 : 12}px ${realm.accent}88, inset -6px -8px 14px rgba(0,0,0,.55)` }}
+              onClick={() => {
+                setSelPlanet(pl.id); sfx.click();
+                if (unlocked) document.getElementById(`planet-${pl.id}`)?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+              }}>
+              <span>{unlocked ? (done ? '🚩' : '🪐') : '🔒'}</span>
+            </button>
+          );
+        })}
+        <div className="planet-orbs-label">
+          <b>{realm.name} system</b>
+          <small>{unlocked ? 'Select a planet to inspect, explore or colonize it.' : realm.unlockText}</small>
+        </div>
+      </div>
+
       {unlocked && (
         <>
           <h3 className="section-title">Realm enemies</h3>
@@ -225,7 +249,7 @@ export function GalaxyView({ s, act }: { s: GameState; act: GameActions }) {
               const explored = s.exploredPlanets.includes(p.id);
               const fleetReady = fleetPower(s) >= p.difficulty * 25;
               return (
-                <article key={p.id} className="card planet-card">
+                <article key={p.id} id={`planet-${p.id}`} className={`card planet-card ${selPlanet === p.id ? 'planet-selected' : ''}`}>
                   <div className="planet-art" style={{ backgroundImage: `url(${import.meta.env.BASE_URL}art/${p.realmId}.jpg)`, backgroundPosition: `${pIdx * 38}% 42%` }}><span>{p.kind}</span></div>
                   <h4>{explored || colonized ? '🪐' : '❓'} {p.name}</h4>
                   <small className="muted">{p.kind} · Difficulty {p.difficulty}/10 · {p.population}</small>
@@ -388,6 +412,25 @@ export function MissionsView({ s, act }: { s: GameState; act: GameActions }) {
               <button className="btn btn-primary" disabled={!done || claimed || !prevClaimed} onClick={() => act.claimMission(md.id)} title={!prevClaimed ? 'Complete the previous chapter first' : ''}>
                 {claimed ? '✓ Done' : done ? (prevClaimed ? 'Claim' : 'Locked') : '…'}
               </button>
+            </article>
+          );
+        })}
+      </div>
+
+      <h3 className="section-title">🏅 Achievements</h3>
+      <p className="muted" style={{ marginTop: -4 }}>Permanent honors earned from your lifetime statistics. Claim commander XP and credits for each one.</p>
+      <div className="cards-grid">
+        {ACHIEVEMENTS.map((a) => {
+          const cur = s.stats[a.stat] ?? 0;
+          const done = cur >= a.target;
+          const claimed = s.claimedMissions.includes(`ach:${a.id}`);
+          return (
+            <article key={a.id} className={`card achievement-card ${claimed ? 'claimed' : ''} ${done && !claimed ? 'ready' : ''}`}>
+              <h4>{a.icon} {a.name} {claimed && <span className="tag tag-good">✓ Earned</span>}</h4>
+              <p>{a.desc}</p>
+              <div className="progress-line"><div className="progress-track"><div style={{ width: `${Math.min(100, (cur / a.target) * 100)}%` }} /></div><span>{Math.min(cur, a.target)} / {a.target}</span></div>
+              <small className="muted">Reward: +{a.xp} commander XP · +{(120 + a.target * 15).toLocaleString()} ⬢</small>
+              <button className="btn btn-primary" disabled={!done || claimed} onClick={() => act.claimAchievement(a.id)}>{claimed ? 'Earned ✓' : done ? 'Claim honor' : 'In progress'}</button>
             </article>
           );
         })}

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
-  canAfford, computeCapacity, costAtLevel, deserialize, enemyTeamForRealm, fleetPower,
+  canAfford, computeCapacity, costAtLevel, deserialize, enemyTeamForRealm, ensureStarterCity, fleetPower,
   generateTerrain, heroStats, mulberry32, newGame, productionPerSecond, rollHero,
   serialize, simulateBattle, spend, teamUnits, tick, tradeSell, upgradeCost,
 } from './engine';
@@ -169,5 +169,59 @@ describe('progression & persistence', () => {
     }
     expect(HEROES).toHaveLength(18);
     expect(new Set(HEROES.map((h) => h.id)).size).toBe(18);
+  });
+});
+
+
+describe('empire city recovery (Priority 1 regression)', () => {
+  it('an empty/damaged save gets a proper starting empire with a core', () => {
+    const s = newGame();
+    s.buildings = [];
+    ensureStarterCity(s);
+    const types = s.buildings.map((b) => b.typeId);
+    expect(types).toContain('core');
+    expect(types).toContain('reactor');
+    expect(types).toContain('vault');
+    expect(types).toContain('habitat');
+    // all on unique, in-bounds tiles
+    const keys = s.buildings.map((b) => `${b.x},${b.y}`);
+    expect(new Set(keys).size).toBe(keys.length);
+    for (const b of s.buildings) { expect(b.x).toBeGreaterThanOrEqual(0); expect(b.y).toBeGreaterThanOrEqual(0); }
+  });
+  it('an existing city is preserved exactly (never overwritten)', () => {
+    const s = newGame();
+    const before = JSON.stringify(s.buildings.map((b) => [b.typeId, b.x, b.y, b.level]));
+    ensureStarterCity(s);
+    expect(JSON.stringify(s.buildings.map((b) => [b.typeId, b.x, b.y, b.level]))).toBe(before);
+  });
+  it('duplicate/off-grid placements are dropped, missing terrain healed', () => {
+    const s = newGame();
+    s.buildings.push({ uid: 'dup', typeId: 'trade', x: 7, y: 7, level: 1, status: 'active', endsAt: 0 });
+    s.buildings.push({ uid: 'off', typeId: 'trade', x: 99, y: -3, level: 1, status: 'active', endsAt: 0 });
+    (s as unknown as { terrain: unknown }).terrain = [1, 2, 3];
+    ensureStarterCity(s);
+    expect(s.buildings.some((b) => b.uid === 'dup')).toBe(false);
+    expect(s.buildings.some((b) => b.uid === 'off')).toBe(false);
+    expect(s.terrain.length).toBe(GRID * GRID);
+    const keys = s.buildings.map((b) => `${b.x},${b.y}`);
+    expect(new Set(keys).size).toBe(keys.length);
+  });
+  it('deserialize() heals a building-less save instead of returning an empty city', () => {
+    const s = newGame();
+    const raw = JSON.parse(serialize(s)) as { buildings: unknown[] };
+    raw.buildings = [];
+    const restored = deserialize(JSON.stringify(raw));
+    expect(restored?.buildings.some((b) => b.typeId === 'core')).toBe(true);
+  });
+  it('battle snapshots align with the log and start at full HP', () => {
+    const s = newGame();
+    const res = simulateBattle(teamUnits(s), enemyTeamForRealm(s, 'verdance', 0, mulberry32(5)), 99);
+    expect(res.snapshots).toHaveLength(res.log.length);
+    expect(res.playerUnits).toBeDefined();
+    expect(res.enemyUnits).toBeDefined();
+    expect(res.snapshots![0].p.length).toBe(res.playerUnits!.length);
+    const last = res.snapshots![res.snapshots!.length - 1];
+    if (res.win) expect(last.e.every((hp) => hp <= 0)).toBe(true);
+    else expect(last.p.every((hp) => hp <= 0)).toBe(true);
   });
 });

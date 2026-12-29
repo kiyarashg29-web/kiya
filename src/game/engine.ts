@@ -224,7 +224,7 @@ export function newGame(): GameState {
     alliance: null,
     lastSeenAt: now,
     createdAt: now,
-    settings: { sound: true, music: false, animations: true, graphics: 'high' },
+    settings: { sound: true, music: false, animations: true, graphics: 'high', volumeSfx: 70, volumeMusic: 40 },
     nextUid: 100,
   };
   state.capacityBonus = computeCapacity(state);
@@ -418,6 +418,9 @@ export function simulateBattle(player: CombatUnit[], enemy: CombatUnit[], seed =
   const P = player.map((u) => ({ ...u }));
   const E = enemy.map((u) => ({ ...u }));
   const log: BattleResult['log'] = [];
+  const snapshots: { p: number[]; e: number[] }[] = [];
+  const snap = () => snapshots.push({ p: P.map((u) => Math.max(0, u.hp)), e: E.map((u) => Math.max(0, u.hp)) });
+  const pushLog = (round: number, text: string) => { log.push({ round, text }); snap(); };
   let round = 0;
   const alive = (arr: CombatUnit[]) => arr.filter((u) => u.hp > 0);
   while (alive(P).length && alive(E).length && round < 30) {
@@ -434,26 +437,26 @@ export function simulateBattle(player: CombatUnit[], enemy: CombatUnit[], seed =
       if (useSkill && weakestAlly && weakestAlly.hp / weakestAlly.maxHp < 0.45 && unit.atk < weakestAlly.atk * 0.75) {
         const heal = Math.round(unit.atk * 1.6);
         weakestAlly.hp = Math.min(weakestAlly.maxHp, weakestAlly.hp + heal);
-        log.push({ round, text: `${unit.emoji} ${unit.name} uses ${unit.skillName} — heals ${weakestAlly.name} for ${heal}.` });
+        pushLog(round,  `${unit.emoji} ${unit.name} uses ${unit.skillName} — heals ${weakestAlly.name} for ${heal}.`);
         continue;
       }
       const target = [...foes].sort((a, b) => a.hp - b.hp)[0]; // focus fire weakest
       if (useSkill) {
         const dmg = Math.max(1, Math.round((unit.atk * 1.8 - target.def * 0.5) * (0.9 + rng() * 0.3)));
         target.hp -= dmg;
-        log.push({ round, text: `${unit.emoji} ${unit.name} unleashes ${unit.skillName} on ${target.name} for ${dmg} damage!` });
+        pushLog(round,  `${unit.emoji} ${unit.name} unleashes ${unit.skillName} on ${target.name} for ${dmg} damage!`);
       } else {
         const crit = rng() < 0.12;
         const dmg = Math.max(1, Math.round((unit.atk - target.def * 0.65) * (0.85 + rng() * 0.35) * (crit ? 1.6 : 1)));
         target.hp -= dmg;
-        log.push({ round, text: `${unit.emoji} ${unit.name} strikes ${target.name} for ${dmg}${crit ? ' CRITICAL!' : ''}.` });
+        pushLog(round,  `${unit.emoji} ${unit.name} strikes ${target.name} for ${dmg}${crit ? ' CRITICAL!' : ''}.`);
       }
-      if (target.hp <= 0) log.push({ round, text: `💀 ${target.name} has fallen!` });
+      if (target.hp <= 0) pushLog(round,  `💀 ${target.name} has fallen!`);
     }
   }
   const win = alive(E).length === 0 && alive(P).length > 0;
-  log.push({ round, text: win ? '🏆 Victory! The realm yields its spoils.' : '☠️ Defeat… regroup, grow stronger, and return.' });
-  return { win, rounds: round, log, playerSurvivors: alive(P), enemySurvivors: alive(E), xpGained: win ? 60 + round * 4 : 15 };
+  pushLog(round,  win ? '🏆 Victory! The realm yields its spoils.' : '☠️ Defeat… regroup, grow stronger, and return.');
+  return { win, rounds: round, log, playerSurvivors: alive(P), enemySurvivors: alive(E), xpGained: win ? 60 + round * 4 : 15, playerUnits: player.map((u) => ({ ...u })), enemyUnits: enemy.map((u) => ({ ...u })), snapshots };
 }
 
 export function weakestCostText(costs: Cost[]): string {
@@ -516,6 +519,77 @@ export function tradeSell(s: GameState, resource: keyof Resources, amount: numbe
   return credits;
 }
 
+/**
+ * EMPTY-CITY RECOVERY + save healing (Priority 1). If a save has no city (fresh,
+ * corrupted, or written by a buggy build), restore a proper starting empire:
+ * Command Core + Reactor + Vault + Habitat on free buildable tiles near the
+ * center. An existing city is NEVER overwritten: valid buildings keep their
+ * exact positions/levels; only out-of-bounds/duplicate placements are dropped,
+ * a missing terrain grid is regenerated, and missing heroes/resources are healed.
+ */
+export function ensureStarterCity(s: GameState): GameState {
+  if (!Array.isArray(s.terrain) || s.terrain.length !== GRID * GRID) {
+    s.terrain = generateTerrain();
+  }
+  // Drop invalid placements, dedupe occupied tiles (keep the first building).
+  const seen = new Set<string>();
+  s.buildings = (s.buildings ?? []).filter((b) => {
+    if (!b || typeof b.x !== 'number' || typeof b.y !== 'number') return false;
+    if (b.x < 0 || b.y < 0 || b.x >= GRID || b.y >= GRID) return false;
+    const key = `${b.x},${b.y}`;
+    if (seen.has(key)) return false;
+    seen.add(key);
+    if (!BUILDINGS.some((d) => d.id === b.typeId)) return false;
+    b.level = Math.max(1, Math.min(10, Math.floor(b.level) || 1));
+    if (b.status !== 'constructing' && b.status !== 'active') b.status = 'active';
+    if (b.status === 'active') b.endsAt = 0;
+    return true;
+  });
+  const freeNearCenter = () => {
+    for (let r = 0; r < GRID; r++) {
+      for (let y = 0; y < GRID; y++) for (let x = 0; x < GRID; x++) {
+        if (Math.max(Math.abs(x - 7), Math.abs(y - 7)) !== r) continue;
+        if (seen.has(`${x},${y}`)) continue;
+        const terr = tileAt(s, x, y);
+        if (terr === 'water' || terr === 'mountain' || terr === 'volcano') continue;
+        return { x, y };
+      }
+    }
+    return { x: 7, y: 7 };
+  };
+  const addIfMissing = (typeId: string, preferred?: { x: number; y: number }) => {
+    if (s.buildings.some((b) => b.typeId === typeId)) return;
+    let spot = preferred && !seen.has(`${preferred.x},${preferred.y}`) && isBuildableTerrain(tileAt(s, preferred.x, preferred.y)) ? preferred : null;
+    if (!spot) spot = freeNearCenter();
+    s.buildings.push({ uid: `b-heal-${typeId}-${s.nextUid ?? 900}`, typeId, x: spot.x, y: spot.y, level: 1, status: 'active', endsAt: 0 });
+    seen.add(`${spot.x},${spot.y}`);
+  };
+  const wasEmpty = s.buildings.length === 0;
+  addIfMissing('core', { x: 7, y: 7 });
+  if (wasEmpty) {
+    addIfMissing('reactor', { x: 9, y: 7 });
+    addIfMissing('vault', { x: 7, y: 9 });
+    addIfMissing('habitat', { x: 9, y: 9 });
+    s.buildings.forEach((b, i) => { b.uid = b.uid && b.uid.length > 2 ? b.uid : `b-heal-${i}`; });
+  }
+  // Heal heroes/team/resources if a damaged save is missing them.
+  if (!Array.isArray(s.heroes) || s.heroes.length === 0) {
+    s.heroes = [
+      { uid: 'h-kael', heroId: 'kael', level: 1, xp: 0, stars: 1, artifactId: null, skillLevel: 1 },
+      { uid: 'h-sister', heroId: 'sister', level: 1, xp: 0, stars: 1, artifactId: null, skillLevel: 1 },
+    ];
+    s.team = ['h-kael', 'h-sister'];
+  }
+  s.team = (s.team ?? []).filter((uid) => s.heroes.some((h) => h.uid === uid)).slice(0, 3);
+  if (s.team.length === 0 && s.heroes.length) s.team = [s.heroes[0].uid];
+  const res = emptyResources();
+  (Object.keys(res) as (keyof Resources)[]).forEach((k) => {
+    const v = s.resources?.[k];
+    if (typeof v !== 'number' || !Number.isFinite(v) || v < 0) s.resources[k] = res[k];
+  });
+  return s;
+}
+
 /* ------------------------------ Persistence ------------------------------ */
 
 export function serialize(s: GameState): string { return JSON.stringify(s); }
@@ -526,7 +600,8 @@ export function deserialize(raw: string): GameState | null {
     if (!parsed || parsed.version !== 1 || !Array.isArray(parsed.buildings) || !parsed.resources) return null;
     // Fill any fields added later so old saves keep loading.
     const fresh = newGame();
-    return { ...fresh, ...parsed, settings: { ...fresh.settings, ...(parsed.settings ?? {}) }, stats: { ...fresh.stats, ...(parsed.stats ?? {}) } };
+    const merged: GameState = { ...fresh, ...parsed, settings: { ...fresh.settings, ...(parsed.settings ?? {}) }, stats: { ...fresh.stats, ...(parsed.stats ?? {}) } };
+    return ensureStarterCity(merged);
   } catch { return null; }
 }
 

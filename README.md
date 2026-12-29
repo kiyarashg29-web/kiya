@@ -66,6 +66,15 @@ while you're away (capped at 8 hours). Export/import your save as JSON in **Sett
 - **16 technologies in 8 trees** — Energy, Military, Economy, Exploration,
   Dimensional, Fleet, Defense, Ancient — with prerequisites, scaling costs/timers.
 - **12 artifacts** — rarity tiers, equip-to-hero, upgrade levels, global bonuses.
+- **Living-city additions (v3)**: wooden bridges over water, glowing street lamps
+  along roads, hover vehicles cruising the road network, robot citizens, and
+  resource motes rising from producing buildings.
+- **Achievements**: 12 lifetime honors in Missions, claimable for XP + credits.
+- **Battle presentation (v3)**: live animated HP bars for both teams (driven by
+  per-action engine snapshots), acting-unit highlighting, damage/crit styling.
+- **Galaxy (v3)**: animated planet-system orb strip — pick a world and the view
+  glides to its card.
+- **Audio (v3)**: independent SFX and music volume sliders (Settings).
 - **Story campaign (12 chapters), 4 rotating daily missions, a live daily event**
   (Dimensional Storm, Resource Surge, Portal Awakening, Cosmic Invasion, Lost
   Civilization), all measured from your real lifetime stats.
@@ -89,6 +98,27 @@ while you're away (capped at 8 hours). Export/import your save as JSON in **Sett
 - **Vitest** unit tests for the engine (19 tests).
 - **Optional backend**: Cloudflare Worker (`server/worker.ts`) + D1 schema
   (`db/schema.sql`) + zero-dependency Telegram bot (`bot/telegram-bot.mjs`).
+
+## 🏙️ Empire screen — critical fix (v3)
+
+**Bug:** the capital city did not appear on the Empire page. Root cause was in the
+v2 renderer's sky gradient: `mixHex()` returns an `rgb(...)` string, but the final
+sky stop fed that string back into a hex-only parser, producing
+`rgb(NaN,NaN,NaN)`. `CanvasGradient.addColorStop()` **throws** on an invalid color,
+and because the sky is drawn first, the exception aborted every frame before a
+single tile or building was painted — a permanently blank city.
+
+**Fix & hardening (v3):**
+- Color parsing now accepts both `#hex` and `rgb()` (single `parseColor` path).
+- The whole frame draw is wrapped in a safe loop: any future draw error is logged
+  (`console.error('[MultiverseWar] Empire renderer error …')`), the RAF loop keeps
+  running, and the player sees a recovery overlay instead of a blank screen.
+  A React error boundary guards the Empire view too.
+- **Empty-city recovery**: `ensureStarterCity()` heals damaged/empty saves to a
+  proper starting empire (Core + Reactor + Vault + Habitat) on load — while never
+  overwriting an existing city's buildings or positions.
+- Loading state + city badge ("🏛️ \<player\> — Capital") on the map, plus clamped
+  camera bounds (pan/zoom can no longer lose the island off-screen).
 
 ## 🎨 Graphics overhaul (v2)
 

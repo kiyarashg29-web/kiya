@@ -116,3 +116,23 @@ Quality applies instantly (mid-session) and persists in the save.
 - Verified here: production build, 20/20 engine tests, HTTP serving of build + art.
   No headless browser exists in this sandbox, so on-device FPS/visual QA on real
   phones remains a manual step (see HANDOVER.md).
+
+
+## v3 addendum — Empire visibility fix & living-city details
+
+- **Root cause (blank city)**: sky gradient stop fed an `rgb()` string into a
+  hex-only parser → `rgb(NaN,NaN,NaN)` → `addColorStop` threw before any world
+  drawing. Fixed via unified `parseColor()` (hex + rgb) and mix clamping; the
+  frame loop is now exception-safe (see PROJECT_STATUS.md) so a draw fault can
+  never silently blank the city again — it logs and shows a recovery overlay.
+- **Bridges**: plank decks with rails/posts spawn on water tiles with land on
+  both opposing sides (both iso axes).
+- **Street lamps**: posts along road tiles every third tile, radial glow at night.
+- **Hover vehicles**: three craft cruise the y=8 / x=8 road cross, banking along
+  their axis, skipping tiles occupied by buildings, with night underglow.
+- **Robot citizens**: boxy walkers with glowing eye, antenna beacon and rolling
+  wheel, animated alongside organic citizens.
+- **Resource motes**: colored sparks rise and fade cyclically above producing
+  buildings (particle-budget aware; disabled on Low).
+- **Battle HP bars**: `simulateBattle` records HP snapshots after every action;
+  the modal renders both rosters with animated bars and acting-unit emphasis.
