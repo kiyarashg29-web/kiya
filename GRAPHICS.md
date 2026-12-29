@@ -211,3 +211,37 @@ Quality applies instantly (mid-session) and persists in the save.
 - `npm run build` ✅ · `npm test` ✅ **37/37** · all 3 new art files HTTP 200
   from the preview · v5 safety intact (0 raw `ctx.arc(`; phase01 root-cause
   fix present). ⚠️ No browser in sandbox — visual sign-off remains user-side.
+
+---
+
+## v7 addendum — LEVEL ∞ / ABSOLUTE VISUAL ASCENSION (2026-12-29)
+
+### New original key art (AI-generated, PIL-resized ≤1280px JPEG)
+- `public/art/sky-empire.jpg` (77KB) — cosmic golden-hour panorama now
+  **composited inside the canvas renderer** (cover-fit `drawImage` over the
+  procedural gradient every frame once loaded; graceful fallback to pure
+  gradient before load/on error). Existing night/dusk tinting still drives
+  mood; stars/sun/moon draw above it as before.
+- `public/art/heroes-hall.jpg` (150KB) — Hall of Legends banner atop the
+  Heroes screen (collection count now read from real state in the banner).
+
+### Empire renderer (MapCanvas.tsx — actual world graphics, all safe-geometry wrapped)
+- **Beach fringe**: sandy shoreline strokes on land tiles bordering water
+  (direction-aware per neighbor) — natural terrain transitions.
+- **Ambient-occlusion contact shadows** under every building.
+- **Cloud shadows**: three soft multiply-blended shadows drift over the
+  island on independent cycles (moving light/depth; decor-tier gated).
+- **Daytime birds**: a five-bird flock glides across the sky on a ~28s cycle
+  with flapping wing strokes (daytime only, respects animations setting).
+- All additions reuse phase01/safeEllipse; zero raw canvas geometry calls.
+
+### Screens/UI system
+- Hero portraits idle-bob on hover; mission rows get gradient-edge glass +
+  ready-state glow; progress tracks shimmer with eased fill; research pips
+  glow; battle modal gains drifting CSS embers over the v6 arena art;
+  Galaxy orbit strip slowly pans. Reduced-motion honored throughout.
+
+### Verification
+- `npm run build` ✅ · `npm test` ✅ **37/37** · sky/hall art HTTP 200 ·
+  preview on new bundle · v5 safety intact. ⚠️ No browser in sandbox —
+  visual sign-off remains user-side (hard-refresh once).

@@ -191,6 +191,7 @@ export default function MapCanvas({ state, selectedUid, placingTypeId, animation
   const readyRef = useRef(false);
   const errRef = useRef<string | null>(null);
   const vehiclesRef = useRef<{ axis: 'x' | 'y'; pos: number; dir: number; speed: number; color: string }[]>([]);
+  const skyImgRef = useRef<HTMLImageElement | null>(null); // v7 generated sky panorama, loaded once
   const prevStatusRef = useRef(new Map<string, string>());
   const burstsRef = useRef<{ x: number; y: number; t0: number; color: string; big: boolean }[]>([]);
 
@@ -1022,6 +1023,25 @@ export default function MapCanvas({ state, selectedUid, placingTypeId, animation
       const sky = ctx.createLinearGradient(0, 0, 0, H);
       sky.addColorStop(0, skyTop); sky.addColorStop(0.75, skyBot); sky.addColorStop(1, mixHex(skyBot, '#f59e0b', duskWarm * 0.45));
       ctx.fillStyle = sky; ctx.fillRect(0, 0, W, H);
+      // v7: generated sky panorama composited over the gradient; night/dusk tints still drive mood
+      if (!skyImgRef.current) {
+        const im = new Image();
+        im.src = `${import.meta.env.BASE_URL}art/sky-empire.jpg`;
+        skyImgRef.current = im;
+      }
+      const skyIm = skyImgRef.current;
+      if (skyIm && skyIm.complete && skyIm.naturalWidth > 0) {
+        const ir = skyIm.naturalWidth / skyIm.naturalHeight;
+        let dw = W, dh = W / ir;
+        if (dh < H) { dh = H; dw = H * ir; }
+        ctx.save();
+        ctx.globalAlpha = 0.92;
+        ctx.drawImage(skyIm, (W - dw) / 2, (H - dh) / 2, dw, dh);
+        ctx.restore();
+        ctx.fillStyle = `rgba(8,12,38,${(night * 0.5).toFixed(3)})`;
+        ctx.fillRect(0, 0, W, H);
+        if (duskWarm > 0.03) { ctx.fillStyle = `rgba(245,158,11,${(duskWarm * 0.1).toFixed(3)})`; ctx.fillRect(0, 0, W, H); }
+      }
 
       // stars (fade in at night)
       if (night > 0.12) {
@@ -1047,6 +1067,21 @@ export default function MapCanvas({ state, selectedUid, placingTypeId, animation
       ctx.fillStyle = sunUp ? '#fde68a' : '#ddd6fe';
       ctx.beginPath(); safeArc(ctx, orbX, orbY, sunUp ? 15 : 11, 0, Math.PI * 2, 'arc:999'); ctx.fill();
       if (!sunUp) { ctx.fillStyle = 'rgba(10,12,40,0.55)'; ctx.beginPath(); safeArc(ctx, orbX + 5, orbY - 3, 9, 0, Math.PI * 2, 'arc:1000'); ctx.fill(); }
+      // v7: daytime birds gliding across on a slow cycle
+      if (night < 0.55 && animated) {
+        const bx0 = phase01(t / 28000) * (W + 260) - 130;
+        const by0 = H * 0.15 + Math.sin(t / 3000) * 8;
+        ctx.strokeStyle = 'rgba(226,232,255,0.7)'; ctx.lineWidth = 1.6; ctx.lineCap = 'round';
+        for (let i = 0; i < 5; i++) {
+          const px = bx0 - i * 27, py = by0 + (i % 2) * 9 - i * 2 + Math.sin(t / 500 + i * 1.7) * 2;
+          const flap = Math.sin(t / 240 + i * 1.3) * 3.4;
+          ctx.beginPath();
+          ctx.moveTo(px - 6, py - flap);
+          ctx.quadraticCurveTo(px, py + 2, px + 1, py);
+          ctx.quadraticCurveTo(px + 3, py + 2, px + 7, py - flap);
+          ctx.stroke();
+        }
+      }
 
       // distant mountain ridges (parallax)
       const ridge = (baseY: number, amp: number, seed: number, colr: string) => {
@@ -1166,6 +1201,16 @@ export default function MapCanvas({ state, selectedUid, placingTypeId, animation
             if (land(x, y - 1) && land(x, y + 1)) bridge('y');
           }
         } else if (q.decor >= 1) {
+        // v7 beach fringe: sandy shore on land tiles bordering water
+        if (terr !== 'mountain' && terr !== 'volcano') { // (water handled above; terr narrowed by TS)
+          const nbW = (dx: number, dy: number) => x + dx >= 0 && y + dy >= 0 && x + dx < GRID && y + dy < GRID && tileAt(s, x + dx, y + dy) === 'water';
+          ctx.strokeStyle = 'rgba(237,201,140,0.5)'; ctx.lineWidth = 3.4; ctx.lineCap = 'round';
+          const edge = (x1: number, y1: number, x2: number, y2: number) => { ctx.beginPath(); ctx.moveTo(x1, y1); ctx.lineTo(x2, y2); ctx.stroke(); };
+          if (nbW(1, 0)) edge(sx + TW / 2, sy, sx, sy + TH / 2);
+          if (nbW(0, 1)) edge(sx, sy + TH / 2, sx - TW / 2, sy);
+          if (nbW(-1, 0)) edge(sx - TW / 2, sy, sx, sy - TH / 2);
+          if (nbW(0, -1)) edge(sx, sy - TH / 2, sx + TW / 2, sy);
+        }
           /* ---- billboard terrain decor ---- */
           if (!occ && hv < 0.34 * (q.decor >= 2 ? 1 : 0.55) && terr === 'grass') {
             // little round tree
@@ -1371,6 +1416,9 @@ export default function MapCanvas({ state, selectedUid, placingTypeId, animation
           const total = buildSeconds(b.typeId, b.level) * 1000;
           prog = total > 0 ? 1 - Math.max(0, b.endsAt - Date.now()) / total : 1;
         }
+        // v7 ambient-occlusion contact shadow grounds every structure
+        ctx.fillStyle = 'rgba(6,10,26,0.22)';
+        ctx.beginPath(); safeEllipse(ctx, sx + 3, sy + 5, TW * 0.52, TH * 0.52, 0, 0, Math.PI * 2, 'ao-shadow'); ctx.fill();
         drawBuilding(sx, sy, b.typeId, b.level, constructing, prog, t, night, q);
         // resource motes rising from producing buildings (collection shimmer)
         if (!constructing && q.particles > 0 && animated) {
@@ -1419,6 +1467,18 @@ export default function MapCanvas({ state, selectedUid, placingTypeId, animation
         }
       }
 
+      // v7 cloud shadows sweep the island — moving light and depth
+      if (q.decor >= 1 && animated) {
+        ctx.save();
+        ctx.globalCompositeOperation = 'multiply';
+        for (let i = 0; i < 3; i++) {
+          const cxx = center.sx + (phase01(t / 58000 + i / 3) - 0.35) * GRID * TW * 1.15;
+          const cyy = center.sy + (phase01(t / 73000 + i * 0.37) - 0.35) * GRID * TH * 1.15;
+          ctx.fillStyle = 'rgba(92,114,186,0.30)';
+          ctx.beginPath(); safeEllipse(ctx, cxx, cyy, 150, 52, 0, 0, Math.PI * 2, 'cloud-shadow'); ctx.fill();
+        }
+        ctx.restore();
+      }
       // ---- citizens ----
       const pop = Math.min(26, population(s) + 4);
       const walkers = walkersRef.current;

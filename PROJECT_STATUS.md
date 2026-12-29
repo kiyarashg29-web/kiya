@@ -236,3 +236,18 @@ Marvel names/logos/art/dialogue).
   saves, and the v3 Empire fix. Backup: `backups/multiverse-war-pre-v6-v5.zip`.
 - **Verified:** build ✅ · tests ✅ 37/37 · art HTTP 200 · preview on new
   bundle. ⚠️ Browser visual QA unavailable in sandbox (user-side check).
+
+---
+
+## v7 addendum — LEVEL ∞ visual ascension (2026-12-29)
+
+- **Renderer:** generated sky panorama composited in-canvas (graceful
+  fallback), beach fringe shores, AO contact shadows, drifting cloud
+  shadows, daytime bird flock, + v6 building tiers/water currents retained.
+- **Art:** sky-empire.jpg + heroes-hall.jpg added (11 art files total now).
+- **UI:** Hall of Legends banner (live collection count), portrait idle bob,
+  mission-row glass + ready glow, progress shimmer, battle embers, galaxy pan.
+- **Preserved:** v5 canvas safety (0 raw arc/ellipse/gradient calls), all
+  gameplay/saves. Backup: `backups/multiverse-war-pre-v7-v6.zip`.
+- **Verified:** build ✅ · tests ✅ 37/37 · art HTTP 200. ⚠️ Browser visual
+  QA unavailable in sandbox (user-side check on live preview).

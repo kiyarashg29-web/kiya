@@ -72,6 +72,12 @@ export function HeroesView({ s, act }: { s: GameState; act: GameActions }) {
   const teamPower = s.team.reduce((a, uid) => { const h = s.heroes.find((x) => x.uid === uid); return a + (h ? heroPower(s, h) : 0); }, 0);
   return (
     <div className="view">
+      <div className="heroes-banner" style={{ backgroundImage: `linear-gradient(90deg, rgba(7,10,28,.9) 26%, rgba(7,10,28,.45) 62%, rgba(7,10,28,.12)), url(${import.meta.env.BASE_URL}art/heroes-hall.jpg)`, backgroundSize: 'cover', backgroundPosition: 'center 40%' }}>
+        <div>
+          <h2>🏛️ Hall of Legends</h2>
+          <p>Every hero you have summoned stands in this hall — {s.heroes.length} of {ALL_HEROES.length} gathered. Duplicates empower the original (+XP).</p>
+        </div>
+      </div>
       <div className="view-head">
         <div>
           <h2>🦸 Hero Command</h2>
