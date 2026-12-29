@@ -1,5 +1,17 @@
 # MULTIVERSE WAR — Changelog
 
+## v27 — Evolution & Stability pass: saves, economy truth, buildings/research correctness, onboarding (183/183 tests)
+
+A stability-and-coherence mission over the v26 game — no rebuild, hero roster/kits/portraits/progression untouched, save format compatible.
+
+- **Save safety (P0/P1):** bounded 3-generation backup rotation (oldest-first, primary last, identical-content no-op); damaged saves are preserved verbatim and surfaced via a Recovery screen (download/import/new-empire) instead of silent overwrite; `sanitizeLoadedState()` repairs corrupt fields (NaN/negatives/illegal refs) without discarding legitimate progress; write errors are visible (save-status chip). Autosave is now scheduled — actions debounce 500 ms, passive checkpoints every 15 s, flush on pagehide — instead of a full write every tick.
+- **Economy truth (P2):** `gain()` counts only resources actually received under capacity; production decomposed into buildings/tech/colonies/trade/upkeep/multiplier with an in-game breakdown panel; storage ≥90%/full is warned in the header. Formulas unchanged.
+- **Buildings & research (P3/P4):** upgrades keep operating at current level (`pendingLevel`) until completion — no offline cliff; Observatory really boosts artifact finds; Embassy really boosts alliance points; tier-2 research requires an active laboratory; building/tech descriptions corrected to match engine math.
+- **Fleets/onboarding (P6/P8):** escort gating shown honestly (trade-pact requirement, readiness warnings); empire-only contextual onboarding derived from live state (skippable, save-aware); Strategic Advisor gained negative-credits, low-readiness, missing-lab and undefended-colony rules.
+- **Performance (P10):** battle modal/canvas code-split into lazy chunks (main 684,610 B). `npm audit fix` applied nothing without `--force` (6 dev-chain findings need breaking majors — documented, not forced).
+- **Verified, unchanged:** colonies/development/trade routes, fleet composition/formation/commander math, NPC diplomacy persistence, procedural exploration (P5/P6/P7 source-verified).
+- Reports: `IMPLEMENTATION_REPORT.md`, `SAVE_MIGRATION_REPORT.md`, `ECONOMY_BALANCE_REPORT.md`, `PERFORMANCE_REPORT.md`, `BROWSER_QA_REPORT.md` (browser QA **not executed** — no browser in sandbox; manual checklist included), `KNOWN_LIMITATIONS.md`.
+
 ## v26 — Roster Replacement: A Brand-New Original Cast (159/159 tests)
 
 The legacy 52-character roster was **removed entirely** from the playable game and replaced (not expanded) by a new original multi-universe cast of the same size and balance slots.

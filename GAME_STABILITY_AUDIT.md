@@ -92,3 +92,21 @@ Deterministic combat & economy tick math; building placement/terrain/demolish-wi
 
 ## Positive notes
 `structuredClone` mutation pattern keeps tick/actions pure-ish and testable; seeded RNG makes balance tests deterministic; single-file content DB makes description audits tractable.
+
+
+## Resolution status (v27, final)
+
+- F1 silent `newGame()` overwrite — **fixed** (recovery screen + damaged-raw preservation).
+- F2 single-generation ~1-tick backup — **fixed** (3-generation rotation).
+- F3 swallowed storage errors — **fixed** (save-status chip, honest manual-save).
+- F4 full-save write every ~1.4 s — **fixed** (`SaveScheduler`: 500 ms action debounce, 15 s passive checkpoint, pagehide flush, identical-content no-op).
+- F5 deserialize poison / throwing lookups — **fixed** (`sanitizeLoadedState()`, non-throwing `heroDef()` fallback).
+- F6 `gain()` counted requested not received — **fixed** (actual-received accounting).
+- F7 silent storage overflow — **fixed** (header ≥90%/full warnings + advisor rule + breakdown panel).
+- F8 upgrade-offline cliff — **fixed** (`pendingLevel` upgrades stay operational).
+- F9 description mismatches — **fixed** (fleetcmd/observatory/embassy/lab gates + energy/eco/dim/anc effect texts now match engine math).
+- F10 reset left stale backup — **fixed** (`clearSaveChain` on reset/new-empire).
+- F11 `heroDef()` throws — **fixed** (fallback; hero content untouched).
+- F12 dead `LEGEND_UNIVERSES` / single chunk / npm vulns — **partial**: battle layer code-split; `LEGEND_UNIVERSES` left per hero-freeze constraints; 6 audit findings remain (need breaking majors, not forced).
+
+Full detail: `IMPLEMENTATION_REPORT.md`.

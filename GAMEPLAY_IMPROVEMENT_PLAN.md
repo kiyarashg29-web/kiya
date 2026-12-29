@@ -61,3 +61,8 @@ Docs: IMPLEMENTATION_REPORT, SAVE_MIGRATION_REPORT, ECONOMY_BALANCE_REPORT, PERF
 
 ## Explicitly out of scope (by mission rule)
 Hero roster/kits/portraits/progression/balance/collection UI; universe-metadata correction for hero defs (F12/H1 from prior audit); multiplayer deployment; new currencies/systems; engine/framework replacement.
+
+
+## Final status (v27, 2026-12-29)
+
+P0 ✅ · P1 ✅ · P2 ✅ · P3 ✅ · P4 ✅ · P5 ✅ verified · P6 ◐ verified + gating honesty · P7 ✅ verified · P8 ✅ · P9 ◐ state legibility only · P10 ◐ code-split done, audit fix limited · P11 ⛔ browser QA not executed (no browser in sandbox — manual checklist in `BROWSER_QA_REPORT.md`; engine suite 183/183) · P12 ✅ reports + `multiverse-war-final.zip`. Detail: `IMPLEMENTATION_REPORT.md`.
