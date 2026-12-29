@@ -1,6 +1,11 @@
 # MULTIVERSE WAR — Implementation Status (live)
 
-Updated: 2026-12-29 · Build: ✅ · Tests: **143/143 ✓** · Branch: `arena/38b69d68-kiya` · HEAD: see `git log`
+Updated: 2026-12-29 · Build: ✅ · Tests: **155/155 ✓** · Branch: `arena/38b69d68-kiya` · HEAD: see `git log`
+
+## Supreme combat kits (v25) ✅
+- All 52 characters (38 heroes + 6 fusions + 8 echoes) have complete 10-slot kits: named basic, triggered secondary, Special 1 (signature skill, 20 mechanical kinds), Special 2 (Skill Lv2+, rotation), Special 3 (40 energy, Mastery 3+), defensive trigger (<40% HP), mechanical passive, Ultimate (100 energy, Mastery 2+ or Awakened, ×1.25 empowered), signature opener, unique mechanic (17 kinds), and forms where identity implies (start/low-HP transformations).
+- Energy/shields/statuses (vulnerability, weakness, DoT, buffs) implemented in `simulateBattle`; kit-less units unchanged. Profiles display the full kit + unlock states + strengths/weaknesses. Ultimate SFX synthesized.
+- IP boundary honored: kits authored from each original hero's own defined powers; no third-party characters/names/powers copied.
 
 ## Infinite Multiverse hero transformation (v20–v24) ✅
 - **M1 (v20):** Multiverse DNA (10 dims) on all heroes; deterministic 8-dimension personality engine (loyalty drift, profiles); 8 original timeline-variant Echoes with transparent rescue odds; six-class counter ring in real combat + realm/boss/saga enemy classes.

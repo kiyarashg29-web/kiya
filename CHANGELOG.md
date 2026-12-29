@@ -1,5 +1,15 @@
 # MULTIVERSE WAR — Changelog
 
+## v25 — Supreme combat kits: every character fully kit-complete — 2026-12-29
+- Every playable character (38 heroes + 6 fusions + 8 echoes = 52) now has a complete, functional 10-slot combat kit built on their own defined powers: named Basic Attack, triggered Secondary Attack, Special 1 (their signature skill, with 20 mechanical kinds — pierce/drain/mend/cleave/scaling/reckless/rally/mark/shields/revive/haste…), Special 2 (skill-level gate, 7 kinds), Special 3 (40 energy, 7 kinds), Defensive trigger (<40% HP: barriers, second winds, phase-dodges, counters, team aegis, venom wards), mechanical Passive, energy Ultimate (100, Mastery 2+ or Awakened; empirically empowered ×1.25 when Awakened or in form), Signature Opener (first action), Unique Mechanic (17 kinds: momentum, executioner, glass-cannon, thorns, vampire, ignite, shadowbane, def-strip, death-phase, overcharge, combo-master…), and identity Forms (start/low-HP transformations with stat mods and emoji swaps).
+- Real systems underneath: energy economy, shields that absorb, vulnerability/weakness/buff timers, damage-over-time, death-cheat and death-phase killing-blow negations, team ATK buffs, ally haste strikes, one revive per battle. Kit-less enemy units behave exactly as before.
+- Character profiles now show the full kit with unlock states and requirements, forms, derived strengths/weaknesses, power level, skill level and mastery progress.
+- Drex's Salvage Instinct (+15% battle loot) and Tova's Quartermaster (−20% training cost) implemented as real passives; Lyra's deathcheat and Orun's pierce passives implemented in combat.
+- Ultimate SFX added (synthesized, plays when an Ultimate line appears in the battle replay).
+- Authenticity boundary (unchanged): kits are authored for the original Legends roster from each hero's own skills/passives/lore. No third-party franchise characters, names, or powers were copied; names that evoke inspirations remain the pre-existing original roster's own.
+- Tests 155/155 (52-character completeness, unique ultimates/signatures, slot firing, unlock gates, forms, shields, deathcheat, revive, mirror kits, old-save compat).
+
+
 ## v24 — Infinite Multiverse M5: counters matrix + mission close-out — 2026-12-29
 - Sixfold Ring UI in Heroes: full counter matrix, per-hero matchup multipliers, realm-class labels; ring completeness test (every class beats exactly one, loses to exactly one; Defender/Cosmic Entity neutral).
 - Tests 143/143.

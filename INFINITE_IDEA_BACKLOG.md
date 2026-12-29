@@ -19,13 +19,19 @@ Every idea from the Master Blueprint (§01–§41 + Categories A–X) carries a 
 | IM-12 | Combination attacks | ✅ Implemented | combo strike in `simulateBattle` |
 | IM-13 | Classes & counters (no universal superior) | ✅ Implemented | `CLASS_RING`, `classAdvantage`, counters matrix UI |
 | IM-14 | Discovery & collection (rescues, transparent odds) | ✅ Implemented | Echo rescue chances printed; fusions; summons |
-| IM-15 | Visual identity per hero/awakening/fusion/rank | 🟡 Partial | Procedural SVG portraits + rarity/echo/awakening badges; no hand-animated art (by design — original assets only) |
+| IM-15 | Visual identity per hero/awakening/fusion/rank | 🟡 Partial | Procedural SVG portraits + rarity/echo/awakening badges + form emoji swaps; no hand-animated art (by design — original assets only) |
 | IM-16 | Multiverse DNA (10 dims) | ✅ Implemented | `dnaOf`, drives awakenings/equipment/council fit |
 | IM-17 | Hero Echoes (alternate-timeline purpose) | ✅ Implemented | Echo panel + inherited progression |
 | IM-18 | Hero Nemesis (intensity/adaptation/rewards) | ✅ Implemented | `heroNemesisFor`, `recordHeroNemesisBattle` |
 | IM-19 | Hero Council (6 seats, real bonuses + decisions) | ✅ Implemented | `appointCouncil`, `councilDecision`, 7 bonus hooks |
 | IM-20 | Interconnection (academy→mastery→talents; quests→awakening; DNA→equipment; bonds→combos; nemesis→legacy; council→economy) | ✅ Implemented | shared `heroStatMods` pipeline + gate wiring |
-| IM-21 | Animated portraits / cinematic presentation | 🟡 Partial | Combo logs + rarity tags + procedural portraits; no sprite animation pipeline |
+| IM-21 | Animated portraits / cinematic presentation | 🟡 Partial | Combo/Ultimate logs + rarity tags + procedural portraits + ultimate SFX; no sprite animation pipeline |
+| IM-22 | Supreme requirement: complete 10-slot kit per character | ✅ Implemented (52/52) | `KITS`, `kitOf`, battle-layer resolvers, kit profile panel; completeness tests |
+| IM-23 | Character-specific ultimates (unique name/effect/energy cost) | ✅ Implemented | `ultimateNameOf` (unique across 52, tested), energy 100, distinct kinds |
+| IM-24 | Transformations/forms with stat + ability mods | ✅ Implemented (identity forms) | `KitForm` start/lowhp transforms in `toUnit`/`simulateBattle` |
+| IM-25 | Power progression integration (level/skill/mastery/talent/awakening/equipment) | ✅ Implemented | S2=SkillLv2, S3=Mastery3, Ult=Mastery2/Awakened; empowered ×1.25; talents/equipment feed heroStats |
+| IM-26 | Visual/audio per ability | 🟡 Partial | Distinct log presentation per ability + ultimate SFX; canvas projectiles from HP deltas (no per-ability sprite anims) |
+| IM-27 | Authentic franchise powers (Marvel/DC/anime characters) | 🚫 Rejected by IP boundary | Original roster only — kits authored from each hero's own defined powers; no copied characters/names/art |
 
 ## Core systems (implemented & tested)
 | Idea group | Status | Evidence |

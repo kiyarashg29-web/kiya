@@ -4,7 +4,7 @@ import {
   advanceGalacticDay, advise, ascend, applyHeroBattleLegacy, appointCouncil, CLASS_RING, councilBonusScale, councilDecision, councilFit, runAcademyTraining, questChapterFor, questTeamFor, recordQuestBattle, duelTeamFor, recordDuel, enterTournament, tournamentTeamFor, recordTournamentBattle, awakeningOptionsFor, awakeningStatus, awakenHero, bestBondsFor, bondKey, bondRelation, comboNameFor, hallOfFame, heroNemesisFor, heroNemesisTeam, legacyScore, recordHeroNemesisBattle, chooseTalent, classAdvantage, dnaOf, EQUIP_MAX_LEVEL, equipmentModsFor, equipmentUpgradeCost, equipItem, FORGE_TIERS, forgeEquipment, heroStatMods, masteryRankOf, masteryTitle, PERSONALITY_DIMS, personalityOf, respecTalents, rescueVariant, unequipItem, upgradeEquipment, variantStatus, fuseHeroes, fusionStatus, grantHeroXp, heroRankOf, isFavorite, nextLevelPreview, toggleFavorite, xpForLevel, adjustHeroLoyalty, councilChairOf, disasterRoll, heroLoyaltyOf, loyaltyTickHourly, revealSecretCiv, runGalacticElection, buildPlanetDefense, colonyDailyEvent, colonyDefensePower, colonyProduction, colonyTickHourly, planetDevOf, setPlanetSpecialization, setTradeRoute, surveyPlanet, upgradePlanet, beginSagaBoss, makeSagaDecision, sagaBossTeam, sagaBossWon, sagaEndingForScore, sagaHarmonyScore, sagaObjectiveStatus, assignCommander, assignGroupCommander, awardCommanderXp, commanderLevelOf, createFleetGroup, deleteFleetGroup, detachShip, fleetSynergyMult, fleetUpkeepPerSecond, groupPower, logisticsDiscount, maintainFleet, raiderPower, recruitCommander, readinessMult, returnShip, runFleetMission, setGroupFormation, spendReadiness, bondSummary, bossRushReward, bossRushTeam, buildMegastructureStage, civicPulse, civById, claimConquestTier, conquestStatus, declareWarOn, deepScanPlanet, defensePower, embargoCiv, fleetBattle, galacticNews, giftCiv, generateProceduralPlanet, districtBonusMap, districtsOf, exploreOutcome, forgeArtifact, isDiscovered, legacyBonusPct, pushChronicle, resolveInvasion, shipUpgradeCost, signPact, signTradePact, upgradeShip, marketMultiplier, npcCivilizations, pushJournal, realmStanding, generateTerrain, heroStats, mulberry32, nemesisReward, nemesisTeam, newGame, productionPerSecond, recordNemesisBattle, recoverSaveState, rollHero, rollLegend,
   serialize, simulateBattle, spend, teamUnits, tick, tradeSell, upgradeCost,
 } from './engine';
-import { ALL_HEROES, ACADEMY, CAMPAIGN, COUNCIL_ROLES, EQUIPMENT, FUSIONS, HEROES, SHIPS, VARIANTS, buildingDef, equipmentById, heroDef, kitOf, talentsForClass, ultimateNameOf } from './data';
+import { ALL_HEROES, ACADEMY, CAMPAIGN, COUNCIL_ROLES, EQUIPMENT, FUSION_HEROES, FUSIONS, HEROES, SHIPS, VARIANTS, buildingDef, equipmentById, heroDef, kitOf, talentsForClass, ultimateNameOf } from './data';
 import { GRID } from './types';
 import type { GameState, OwnedHero } from './types';
 import type { CombatUnit } from './types';
@@ -1876,5 +1876,75 @@ describe('Supreme combat kits v25 Batch A — base 18 full kits', () => {
     expect(text).toContain('Genesis Bloom');
     const drexEnd = (r.playerUnits ?? []).find((x) => x.heroUid === 'f1');
     expect(drexEnd).toBeDefined();
+  });
+});
+
+describe('Supreme combat kits v25 Batch B — full roster (52 characters)', () => {
+  const roster = [...ALL_HEROES, ...FUSION_HEROES, ...VARIANTS.map((v) => v.def)];
+  const geared = (heroId: string, uid = 'k1', level = 15): OwnedHero => ({ uid, heroId, level, xp: 0, stars: 4, artifactId: null, skillLevel: 5, masteryXp: 1500 });
+  const tank = (atk = 25, hp = 900000) => ({ name: 'Tank', emoji: '🛡️', color: '#888', hp, maxHp: hp, atk, def: 30, spd: 5, skillName: 'Slam', side: 'enemy' as const });
+  it('every one of the 52 characters has a complete kit; resolved ultimates are all unique', () => {
+    expect(roster).toHaveLength(52);
+    const ultNames = new Map<string, string>();
+    const sigNames = new Set<string>();
+    for (const def of roster) {
+      const kit = kitOf(def.id);
+      expect(kit, def.id).toBeDefined();
+      for (const slot of [kit!.basicName, kit!.secondary.name, kit!.special2.name, kit!.special3.name, kit!.defensive.name, kit!.signature.name]) {
+        expect(slot.length, `${def.id} slot`).toBeGreaterThan(2);
+      }
+      expect(kit!.ultimate?.kind, def.id).toBeTruthy();
+      expect(def.skillName, def.id).toBeTruthy(); // Special 1 exists for every hero
+      const ult = ultimateNameOf(def);
+      expect(ultNames.has(ult), `duplicate ultimate "${ult}" (${def.id} vs ${ultNames.get(ult)})`).toBe(false);
+      ultNames.set(ult, def.id);
+      expect(sigNames.has(kit!.signature.name), `duplicate signature ${kit!.signature.name}`).toBe(false);
+      sigNames.add(kit!.signature.name);
+    }
+    expect(ultNames.size).toBe(52);
+  });
+  it('cross-batch spot checks: legend, fusion and echo kits fire signature + ultimate in real battles', () => {
+    const cases: [string, string][] = [
+      ['stormlord', 'Clouds Gather'],
+      ['bulwark-titan', 'First Impact'],
+      ['nyx-queen', 'First Annotation'],
+      ['celestial-mechanism', 'First Alignment'],
+    ];
+    for (const [heroId, sig] of cases) {
+      const s = newGame();
+      s.heroes = [geared(heroId)];
+      s.team = ['k1'];
+      const r = simulateBattle(teamUnits(s), [tank()], 4242);
+      const text = r.log.map((l) => l.text).join('\n');
+      expect(text, heroId).toContain(sig);
+      expect(text, heroId).toContain('ULTIMATE');
+      expect(text, heroId).toContain(ultimateNameOf(heroDef(heroId)));
+    }
+  });
+  it('glass-cannon mechanic trades HP for attack (bandit-r9)', () => {
+    const s = newGame();
+    const h = geared('bandit-r9');
+    s.heroes = [h];
+    s.team = ['k1'];
+    const u = teamUnits(s)[0];
+    const base = heroStats(s, h);
+    expect(u.atk).toBeGreaterThan(base.atk);
+    expect(u.maxHp).toBeLessThan(base.hp);
+  });
+  it('mirror duel opponent carries the same kit', () => {
+    const s = newGame();
+    s.heroes = [geared('stormlord')];
+    s.team = ['k1'];
+    const mirror = duelTeamFor(s, 'k1', () => 0.5)[0];
+    expect(mirror.kit?.heroId).toBe('stormlord');
+    expect(mirror.energy).toBe(15);
+  });
+  it('old saves (pre-kit fields) still load and kits resolve from data alone', () => {
+    const raw = JSON.parse(serialize(newGame())) as Record<string, unknown>;
+    delete raw.bondXp; delete raw.council; delete raw.heroQuests; delete raw.equipment; delete raw.heroNemesis; delete raw.councilCd; delete raw.tourneyStage; delete raw.tourneyHero;
+    const healed = deserialize(JSON.stringify(raw));
+    expect(healed).not.toBeNull();
+    expect(kitOf('kael')).toBeDefined();
+    expect(kitOf('nonexistent-hero')).toBeUndefined();
   });
 });
