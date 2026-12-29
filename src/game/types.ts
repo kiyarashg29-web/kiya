@@ -38,6 +38,9 @@ export interface PlacedBuilding {
   level: number;
   status: 'constructing' | 'active';
   endsAt: number; // timestamp ms, 0 when active
+  /** v27: target level while an upgrade is in progress. The building stays
+   *  operational at its current `level` until construction completes. */
+  pendingLevel?: number;
 }
 
 export type TerrainKind = 'grass' | 'forest' | 'mountain' | 'crystal' | 'ruin' | 'water' | 'volcano' | 'snow' | 'alien';

@@ -1030,3 +1030,10 @@ input[type="range"] { width: 100%; accent-color: #22d3ee; padding: 4px 0; }
 
 /* ---- Supreme combat kits (v25) ---- */
 .kit-box { display: grid; gap: 3px; background: rgba(8,15,36,.55); border: 1px solid rgba(251,191,36,.28); border-radius: 10px; padding: 10px 12px; margin: 4px 0; }
+
+/* v27 save status + recovery */
+.save-chip { align-self: center; font-size: 12px; font-weight: 700; padding: 4px 10px; border-radius: 999px; border: 1px solid rgba(148,197,255,.35); color: #bfe3ff; background: rgba(20,40,70,.55); white-space: nowrap; }
+.save-chip.save-warning { color: #ffd9a0; border-color: rgba(250,204,21,.55); background: rgba(80,55,10,.55); }
+.save-chip.save-unavailable { color: #ffb3b3; border-color: rgba(248,113,113,.6); background: rgba(80,20,20,.55); }
+.recovery-wrap { min-height: 100vh; display: flex; align-items: center; justify-content: center; padding: 24px; }
+.recovery-panel { max-width: 640px; width: 100%; }

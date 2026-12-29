@@ -1101,6 +1101,107 @@ export function ensureStarterCity(s: GameState): GameState {
 
 export function serialize(s: GameState): string { return JSON.stringify(s); }
 
+
+/**
+ * v27 save hardening: coerce a merged (fresh-defaults + parsed) state into a
+ * structurally sound one before it reaches the simulation/UI. Valid saves
+ * pass through with values unchanged; corrupt entries are repaired to safe
+ * defaults or dropped (unknown ids, out-of-grid tiles, dangling queues).
+ * Never throws; never discards whole progress for a local defect.
+ */
+export function sanitizeLoadedState(s: GameState): GameState {
+  const finite = (v: unknown, fallback: number): number => (typeof v === 'number' && Number.isFinite(v) ? v : fallback);
+  const intIn = (v: unknown, fallback: number, lo: number, hi: number): number => Math.min(hi, Math.max(lo, Math.round(finite(v, fallback))));
+  // Resources: finite, non-negative.
+  const res = emptyResources();
+  (Object.keys(res) as ResourceId[]).forEach((k) => { s.resources[k] = Math.max(0, finite(s.resources?.[k], res[k])); });
+  // Stats: numeric fields only, finite & non-negative.
+  if (s.stats && typeof s.stats === 'object') {
+    (Object.keys(s.stats) as (keyof typeof s.stats)[]).forEach((k) => {
+      const v = (s.stats as unknown as Record<string, unknown>)[k];
+      if (typeof v !== 'number' || !Number.isFinite(v) || v < 0) (s.stats as unknown as Record<string, unknown>)[k] = 0;
+    });
+  } else { s.stats = Object.assign({}, s.stats) as GameState['stats']; }
+  // Buildings: known types, in-grid integer coords, clamped levels, unique uids/tiles.
+  const defById = new Map(BUILDINGS.map((b) => [b.id, b]));
+  const seenUid = new Set<string>(); const seenTile = new Set<string>();
+  s.buildings = (Array.isArray(s.buildings) ? s.buildings : []).filter((b) => {
+    if (!b || typeof b !== 'object') return false;
+    const def = defById.get(b.typeId as string);
+    if (!def) return false;
+    if (!Number.isInteger(b.x) || !Number.isInteger(b.y) || b.x < 0 || b.y < 0 || b.x >= GRID || b.y >= GRID) return false;
+    const tile = `${b.x},${b.y}`;
+    if (seenTile.has(tile)) return false;
+    b.level = intIn(b.level, 1, 1, def.maxLevel);
+    b.status = b.status === 'constructing' ? 'constructing' : 'active';
+    b.endsAt = b.status === 'active' ? 0 : Math.max(0, finite(b.endsAt, 0));
+    if (b.pendingLevel !== undefined) {
+      const pl = Math.round(finite(b.pendingLevel, b.level));
+      if (b.status === 'constructing' && pl > b.level && pl <= def.maxLevel) b.pendingLevel = pl; else delete b.pendingLevel;
+    }
+    let uid = typeof b.uid === 'string' && b.uid.length > 0 ? b.uid : `b-fix-${b.x}-${b.y}`;
+    if (seenUid.has(uid)) uid = `${uid}-fix${seenUid.size}`;
+    b.uid = uid; seenUid.add(uid); seenTile.add(tile);
+    return true;
+  });
+  // Terrain: exact length + known kinds, else fall back to the starter terrain.
+  const TERRAIN_KINDS: TerrainKind[] = ['grass', 'forest', 'mountain', 'crystal', 'ruin', 'water', 'volcano', 'snow', 'alien'];
+  if (!Array.isArray(s.terrain) || s.terrain.length !== GRID * GRID || !s.terrain.every((t) => TERRAIN_KINDS.includes(t))) {
+    s.terrain = generateTerrain();
+  }
+  // Technology / ships / fleet upgrades: known ids, clamped values.
+  const techById = new Map(TECHS.map((t) => [t.id, t]));
+  const tech: Record<string, number> = {};
+  if (s.tech && typeof s.tech === 'object') for (const [id, v] of Object.entries(s.tech)) { const d = techById.get(id); if (d) tech[id] = intIn(v, 0, 0, d.maxLevel); }
+  s.tech = tech;
+  const shipIds = new Set(SHIPS.map((x) => x.id));
+  const cleanCounts = (rec: Record<string, number> | undefined, hi: number) => {
+    const out: Record<string, number> = {};
+    if (rec && typeof rec === 'object') for (const [id, v] of Object.entries(rec)) if (shipIds.has(id)) out[id] = intIn(v, 0, 0, hi);
+    return out;
+  };
+  s.ships = cleanCounts(s.ships, 100000);
+  s.fleetUpgrades = cleanCounts(s.fleetUpgrades, 5);
+  // Queues: references must resolve and times must be finite.
+  if (s.researchQueue && !(techById.has(s.researchQueue.techId) && Number.isFinite(s.researchQueue.endsAt))) s.researchQueue = null;
+  if (s.shipyardQueue && !(shipIds.has(s.shipyardQueue.shipId) && Number.isFinite(s.shipyardQueue.endsAt))) s.shipyardQueue = null;
+  // Colonies/explored: strings only; colonies must reference a known planet.
+  const planetIds = new Set<string>([...PLANETS.map((p) => p.id), ...(Array.isArray(s.proceduralPlanets) ? s.proceduralPlanets.map((p) => p.id) : [])]);
+  s.exploredPlanets = (Array.isArray(s.exploredPlanets) ? s.exploredPlanets : []).filter((x) => typeof x === 'string');
+  s.colonies = [...new Set((Array.isArray(s.colonies) ? s.colonies : []).filter((x) => typeof x === 'string' && planetIds.has(x)))];
+  if (s.planetOwners && typeof s.planetOwners === 'object') {
+    const owners: Record<string, string> = {};
+    for (const [pid, owner] of Object.entries(s.planetOwners)) if (planetIds.has(pid) && typeof owner === 'string' && owner.length > 0) owners[pid] = owner;
+    s.planetOwners = owners;
+  }
+  // Galactic civs: reset to the deterministic seed only if structurally absent.
+  if (!Array.isArray(s.galCivs) || s.galCivs.length === 0 || !s.galCivs.every((c) => c && typeof c.id === 'string')) s.galCivs = initialGalCivs();
+  // Heroes: objects with string uid+heroId survive; numeric fields coerced.
+  const seenHero = new Set<string>();
+  s.heroes = (Array.isArray(s.heroes) ? s.heroes : []).filter((h) => {
+    if (!h || typeof h !== 'object' || typeof (h as OwnedHero).uid !== 'string' || typeof (h as OwnedHero).heroId !== 'string') return false;
+    if (seenHero.has(h.uid)) return false;
+    seenHero.add(h.uid);
+    h.level = intIn(h.level, 1, 1, 1000);
+    h.xp = Math.max(0, finite(h.xp, 0));
+    h.stars = intIn(h.stars, 1, 1, 10);
+    h.skillLevel = intIn(h.skillLevel, 1, 1, 10);
+    if (h.masteryXp !== undefined) h.masteryXp = Math.max(0, finite(h.masteryXp, 0));
+    return true;
+  });
+  s.team = (Array.isArray(s.team) ? s.team : []).filter((u) => typeof u === 'string' && seenHero.has(u));
+  // Scalars & timestamps.
+  s.commanderLevel = intIn(s.commanderLevel, 1, 1, 10000);
+  s.commanderXp = Math.max(0, finite(s.commanderXp, 0));
+  s.fleetReadiness = Math.min(100, Math.max(0, finite(s.fleetReadiness, 100)));
+  s.lastSeenAt = Number.isFinite(s.lastSeenAt) && s.lastSeenAt > 0 ? s.lastSeenAt : Date.now();
+  s.galDay = Number.isFinite(s.galDay) && s.galDay >= 0 ? Math.floor(s.galDay) : Math.floor(Date.now() / 86400000);
+  s.nextUid = intIn(s.nextUid, 100, 1, Number.MAX_SAFE_INTEGER);
+  if (!Array.isArray(s.claimedMissions)) s.claimedMissions = [];
+  if (!Array.isArray(s.unlockedRealms) || s.unlockedRealms.length === 0) s.unlockedRealms = ['verdance'];
+  return s;
+}
+
 export function deserialize(raw: string): GameState | null {
   try {
     const parsed = JSON.parse(raw) as GameState;
@@ -1125,7 +1226,7 @@ export function deserialize(raw: string): GameState | null {
     };
     if (merged.bondXp) merged.bondXp = remapKeys(merged.bondXp) as GameState['bondXp'];
     if (merged.heroNemesis) merged.heroNemesis = remapKeys(merged.heroNemesis) as GameState['heroNemesis'];
-    return ensureStarterCity(merged);
+    return ensureStarterCity(sanitizeLoadedState(merged));
   } catch { return null; }
 }
 

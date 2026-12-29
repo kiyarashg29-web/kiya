@@ -64,7 +64,7 @@ export const HEROES: HeroDef[] = [
   H({ id: 'matris', name: 'Matris', title: 'Seed of All Realms', rarity: 'Cosmic', heroClass: 'Support', color: '#f0abfc', emoji: '🌸', backstory: 'Every Greenwild World-Tree dreams of her. She dreams of gardens large enough for everyone, and is planting accordingly.', skillName: 'Worldseed Bloom', skillText: 'Full-team revive burst + damage.', base: { hp: 600, atk: 55, def: 32, spd: 17 }, synergyTag: 'aetherwild' }),
 ];
 
-export const heroDef = (id: string) => ALL_HEROES.find((h) => h.id === id) ?? FUSIONS.find((f) => f.def.id === id)?.def ?? VARIANTS.find((v) => v.def.id === id)!.def;
+export const heroDef = (id: string) => ALL_HEROES.find((h) => h.id === id) ?? FUSIONS.find((f) => f.def.id === id)?.def ?? VARIANTS.find((v) => v.def.id === id)?.def ?? HEROES[0]!; // v27 stability: never throw on a stale/foreign id
 export const RARITY_WEIGHT: Record<string, number> = { Common: 42, Uncommon: 26, Rare: 17, Epic: 9, Legendary: 4, Mythic: 1.5, Cosmic: 0.5 };
 export const RARITY_COLOR: Record<string, string> = { Common: '#9ca3af', Uncommon: '#4ade80', Rare: '#38bdf8', Epic: '#c084fc', Legendary: '#f59e0b', Mythic: '#ef4444', Cosmic: '#e879f9' };
 

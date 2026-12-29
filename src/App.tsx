@@ -12,7 +12,6 @@ import { claimConquestTier, deepScanPlanet, declareWarOn, embargoCiv, fleetBattl
 import { ascend, bossRushReward, bossRushTeam, buildMegastructureStage, exploreOutcome, forgeArtifact, pushChronicle, pushJournal } from './game/engine';
 import { nemesisReward, nemesisTeam, recordNemesisBattle } from './game/engine';
 import { AdvisorPanel, CivicPanel, DistrictsPanel, LegacyPanel, MegastructurePanel } from './components/views';
-import { recoverSaveState } from './game/engine';
 import HeroPortrait from './components/HeroPortrait';
 import {
   AllianceView, FleetView, GalaxyView, HeroesView, InventoryView, MissionsView, RankingView,
@@ -34,7 +33,7 @@ import { initTelegram, isTelegramMiniApp, telegramHaptic, type TelegramUser } fr
 import type {
   BattleResult, Cost, GameState, GraphicsQuality, ResourceId,
 } from './game/types';
-import { SAVE_KEY, SAVE_BACKUP_KEY } from './game/types';
+import { browserStorage, clearSaveChain, firstValidInChain, preserveDamaged, readSaveChain, rotateAndWrite, SaveScheduler, type SaveChain, type SaveStatus } from './game/persistence';
 
 type ViewKey = 'empire' | 'heroes' | 'galaxy' | 'missions' | 'fleet' | 'research' | 'inventory' | 'alliance' | 'ranking' | 'settings';
 
@@ -72,10 +71,10 @@ class MapErrorBoundary extends Component<{ children: ReactNode }, { err: string 
   }
 }
 
-function loadInitial(): { state: GameState; welcome: string | null } {
+function loadInitial(): { state: GameState | null; welcome: string | null; recovery: SaveChain | null } {
   try {
-    const raw = localStorage.getItem(SAVE_KEY);
-    const recovered = recoverSaveState(raw, localStorage.getItem(SAVE_BACKUP_KEY));
+    const chain = readSaveChain(browserStorage);
+    const recovered = firstValidInChain(chain, (raw) => deserialize(raw));
     if (recovered) {
       const s = recovered;
       if (s) {
@@ -88,16 +87,48 @@ function loadInitial(): { state: GameState; welcome: string | null } {
         const welcome = awaySec > 90
           ? `🌌 Welcome back, Commander! While you were away (capped at 8h): ${gained || 'production accrued'}${events.length ? ' · ' + events.map((e) => e.text).join(' ') : ''}`
           : null;
-        return { state: s, welcome };
+        return { state: s, welcome, recovery: null };
       }
     }
-  } catch { /* corrupted save -> fresh start below */ }
-  return { state: newGame(), welcome: '🌌 Welcome to Multiverse War, Commander! Your empire core is online. Build, recruit, and open the portal.' };
+    // v27: damaged saves are NEVER silently overwritten with a fresh game.
+    // Preserve the raw bytes and let the player choose how to proceed.
+    if (chain.anyRaw) {
+      preserveDamaged(browserStorage, chain);
+      return { state: null, welcome: null, recovery: chain };
+    }
+  } catch { /* storage unavailable -> fresh start below (no raw data to preserve) */ }
+  return { state: newGame(), welcome: '🌌 Welcome to Multiverse War, Commander! Your empire core is online. Build, recruit, and open the portal.', recovery: null };
+}
+
+
+/** v27: shown only when every save generation is unreadable but raw data
+ *  exists. Damaged saves are preserved (also under dedicated storage keys);
+ *  the player explicitly chooses recovery, import, or a new empire. */
+function RecoveryScreen({ onDownload, onNewEmpire, onImportFile }: {
+  onDownload: () => void;
+  onNewEmpire: () => void;
+  onImportFile: (f: File) => void;
+}) {
+  return (
+    <div className="recovery-wrap">
+      <div className="panel recovery-panel">
+        <h2>⚠ Save recovery</h2>
+        <p>Your saved empire could not be read — the save data stored in this browser appears damaged. <b>Nothing has been overwritten.</b> Your damaged save data has been preserved safely.</p>
+        <p className="muted">Choose how to proceed:</p>
+        <div className="btn-row wrap">
+          <button className="btn btn-primary" onClick={onDownload}>⬇️ Download recovery copy</button>
+          <label className="btn file-btn">⬆️ Import a valid save file<input type="file" accept="application/json,.json" hidden onChange={(e) => { const f = e.target.files?.[0]; if (f) onImportFile(f); e.target.value = ''; }} /></label>
+          <button className="btn btn-danger" onClick={onNewEmpire}>🌌 Start a new empire</button>
+        </div>
+        <p className="muted">Tip: if you previously exported a save from Settings, import that file here to restore your empire exactly. Starting a new empire keeps the damaged copy stored (under recovery keys) but begins fresh.</p>
+      </div>
+    </div>
+  );
 }
 
 export default function App() {
   const initial = useMemo(loadInitial, []);
-  const [state, setState] = useState<GameState>(initial.state);
+  const [state, setState] = useState<GameState>(() => initial.state ?? newGame());
   const stateRef = useRef(state);
   const [view, setView] = useState<ViewKey>('empire');
   const [selectedUid, setSelectedUid] = useState<string | null>('b-core');
@@ -111,7 +142,10 @@ export default function App() {
   const [confirm, setConfirm] = useState<{ title: string; text: string; onYes: () => void } | null>(null);
   const [tgUser, setTgUser] = useState<TelegramUser | null>(null);
   const toastId = useRef(10);
-  const saveTimer = useRef<number | undefined>(undefined);
+  const schedulerRef = useRef(new SaveScheduler());
+  const [saveStatus, setSaveStatus] = useState<SaveStatus>('saved');
+  const [recoveryNeeded, setRecoveryNeeded] = useState<boolean>(initial.recovery !== null);
+  const recoveryRef = useRef(recoveryNeeded);
 
   const commit = useCallback((d: GameState) => { stateRef.current = d; setState(d); }, []);
   const mutate = useCallback((fn: (d: GameState) => boolean | string) => {
@@ -119,6 +153,7 @@ export default function App() {
     const r = fn(d);
     if (r === false) return false;
     commit(d);
+    schedulerRef.current.markAction();
     return r;
   }, [commit]);
 
@@ -130,12 +165,37 @@ export default function App() {
 
   const fail = useCallback((text: string) => { pushToast(text, 'error'); sfx.error(); telegramHaptic('error'); return false; }, [pushToast]);
 
+  /* v27 persistence: bounded 3-generation rotation; honest status; the
+     scheduler decides WHEN (actions ~0.5s, passive checkpoints 15s, forced
+     on page hide) instead of rewriting the whole save every tick. */
+  const persist = useCallback((force = false): SaveStatus => {
+    if (recoveryRef.current) return 'unavailable';
+    const sched = schedulerRef.current;
+    if (!force && !sched.dirty) return 'saved';
+    let status: SaveStatus;
+    try {
+      status = rotateAndWrite(browserStorage, serialize(stateRef.current));
+    } catch { status = 'unavailable'; }
+    if (status === 'saved') {
+      sched.notePersisted(Date.now());
+      void pushCloudSave(stateRef.current); // V14: optional Worker sync (no-op unless deployed + in Telegram)
+    }
+    setSaveStatus(status);
+    return status;
+  }, []);
+  const persistRef = useRef(persist);
+  persistRef.current = persist;
+
+
   /* ----------------------------- game loop ----------------------------- */
   useEffect(() => {
     const iv = window.setInterval(() => {
+      if (recoveryRef.current) return; // recovery screen owns the UI; never touch saves
       const d = structuredClone(stateRef.current) as GameState;
       const events = tick(d);
       commit(d);
+      schedulerRef.current.markPassive();
+      if (schedulerRef.current.due(Date.now())) persistRef.current();
       for (const e of events) {
         pushToast(e.text, e.kind === 'level' || e.kind === 'realm' ? 'good' : 'info');
         if (e.kind === 'building' || e.kind === 'research' || e.kind === 'ship') sfx.complete();
@@ -147,24 +207,17 @@ export default function App() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  /* save integrity (V8): rotate previous save to backup slot before overwriting */
-  const persist = useCallback(() => {
-    try {
-      const next = serialize(stateRef.current);
-      const cur = localStorage.getItem(SAVE_KEY);
-      if (cur && cur !== next) { try { localStorage.setItem(SAVE_BACKUP_KEY, cur); } catch { /* ignore */ } }
-      localStorage.setItem(SAVE_KEY, next);
-      void pushCloudSave(stateRef.current); // V14: optional Worker sync (no-op unless deployed + in Telegram)
-    } catch { /* storage full/blocked */ }
-  }, []);
-
-  /* autosave (debounced) */
+  /* final synchronous-ish flush when the page is hidden/closed */
   useEffect(() => {
-    window.clearTimeout(saveTimer.current);
-    saveTimer.current = window.setTimeout(() => {
-      persist();
-    }, 400);
-  }, [state]);
+    const flush = () => { if (schedulerRef.current.forceDue()) persistRef.current(true); };
+    const onVis = () => { if (document.visibilityState === 'hidden') flush(); };
+    document.addEventListener('visibilitychange', onVis);
+    window.addEventListener('pagehide', flush);
+    return () => {
+      document.removeEventListener('visibilitychange', onVis);
+      window.removeEventListener('pagehide', flush);
+    };
+  }, []);
 
   /* Telegram init + ESC cancel */
   useEffect(() => {
@@ -1049,6 +1102,53 @@ export default function App() {
   const goView = (v: ViewKey) => { setView(v); sfx.click(); };
 
   /* -------------------------------- render -------------------------------- */
+  if (recoveryNeeded) {
+    return (
+      <RecoveryScreen
+        onDownload={() => {
+          const payload = { primary: initial.recovery?.primary ?? null, backups: initial.recovery?.backups ?? [], note: 'Multiverse War damaged-save recovery copy (raw slot contents).' };
+          const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' });
+          const link = document.createElement('a');
+          link.href = URL.createObjectURL(blob); link.download = 'multiverse-war-recovery.json'; link.click();
+          URL.revokeObjectURL(link.href);
+        }}
+        onNewEmpire={() => setConfirm({
+          title: 'Start a new empire?',
+          text: 'Your damaged save data stays preserved under recovery keys, but this browser will start a brand-new commander. This cannot be undone.',
+          onYes: () => {
+            clearSaveChain(browserStorage);
+            recoveryRef.current = false;
+            setRecoveryNeeded(false);
+            const fresh = newGame();
+            commit(fresh);
+            schedulerRef.current.reset();
+            schedulerRef.current.markAction();
+            persist(true);
+            setSelectedUid('b-core');
+            pushToast('🌌 New empire founded. Welcome, Commander!', 'good');
+          },
+        })}
+        onImportFile={(file) => {
+          const reader = new FileReader();
+          reader.onload = () => {
+            const s = deserialize(String(reader.result));
+            if (s) {
+              recoveryRef.current = false;
+              setRecoveryNeeded(false);
+              commit(s);
+              schedulerRef.current.markAction();
+              persist(true);
+              pushToast('💾 Save imported successfully — empire restored.', 'good');
+            } else {
+              pushToast('⚠️ That file is not a valid Multiverse War save. Your preserved data is untouched.', 'error');
+            }
+          };
+          reader.readAsText(file);
+        }}
+      />
+    );
+  }
+
   return (
     <div className="app">
       <header className="topbar">
@@ -1076,6 +1176,9 @@ export default function App() {
               {(pps[r] ?? 0) > 0 && <span className="res-pps">+{(pps[r] ?? 0).toFixed(1)}/s</span>}
             </div>
           ))}
+        </div>
+        <div className={`save-chip save-${saveStatus}`} title="Local save status — your empire is stored in this browser (primary + 3 rotating backups). Export regularly from Settings.">
+          {saveStatus === 'warning' ? '⚠ Save warning' : saveStatus === 'unavailable' ? '⛔ Storage unavailable' : schedulerRef.current.actionPending ? '💾 Saving…' : '💾 Saved'}
         </div>
       </header>
 
@@ -1221,16 +1324,20 @@ export default function App() {
                 title: 'Reset your empire?',
                 text: 'This permanently deletes your local save and starts a brand-new commander. Export a backup first if unsure.',
                 onYes: () => {
-                  try { localStorage.removeItem(SAVE_KEY); } catch { /* noop */ }
+                  clearSaveChain(browserStorage);
+                  schedulerRef.current.reset();
                   const fresh = newGame();
                   commit(fresh);
+                  schedulerRef.current.markAction();
+                  persist(true);
                   setSelectedUid('b-core'); setPlacingTypeId(null); setView('empire');
                   pushToast('🌌 New empire founded. Welcome, Commander!', 'good');
                 },
               })}
               onManualSave={() => {
-                try { persist(); pushToast('💾 Saved manually to this browser.', 'good'); sfx.build(); }
-                catch { pushToast('⚠️ Browser storage unavailable.', 'error'); }
+                const st = persist(true);
+                if (st === 'saved') { pushToast('💾 Saved manually to this browser.', 'good'); sfx.build(); }
+                else pushToast('⚠️ Save FAILED — browser storage is full or blocked. Export a save file (above) to keep a copy.', 'error');
               }}
             />
           )}
