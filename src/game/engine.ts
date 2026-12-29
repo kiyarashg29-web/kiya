@@ -19,6 +19,41 @@ export function mulberry32(seed: number) {
   };
 }
 
+
+/** v27: a building contributes iff it is active, or it is mid-UPGRADE
+ *  (status 'constructing' with a pendingLevel — it keeps working at its
+ *  current level until the upgrade completes). Fresh constructions
+ *  (no pendingLevel) remain offline, as before. */
+export function buildingOperational(b: PlacedBuilding): boolean {
+  return b.status === 'active' || (b.status === 'constructing' && b.pendingLevel !== undefined);
+}
+
+export function artifactFindChance(s: GameState, base: number): number {
+  const obsLevels = s.buildings.filter((b) => b.typeId === 'observatory' && buildingOperational(b)).reduce((acc, b) => acc + b.level, 0);
+  return Math.min(0.95, base + obsLevels * 0.01);
+}
+
+export function allianceDonationPoints(s: GameState, amount: number): number {
+  const basePts = amount >= 1000 ? 110 : 30;
+  const embassyLevels = s.buildings.filter((b) => b.typeId === 'embassy' && buildingOperational(b)).reduce((acc, b) => acc + b.level, 0);
+  return Math.round(basePts * (1 + embassyLevels * 0.1));
+}
+
+/** v27 research gate shared by the App handler and the Research UI. */
+export function canResearch(s: GameState, techId: string): { ok: boolean; reason: string } {
+  const def = techDef(techId);
+  if (!def) return { ok: false, reason: 'Unknown technology.' };
+  const lvl = s.tech[techId] ?? 0;
+  if (lvl >= def.maxLevel) return { ok: false, reason: `${def.name} is already at max level.` };
+  if (s.researchQueue) return { ok: false, reason: 'The laboratory is busy with another technology.' };
+  if (def.requires && (s.tech[def.requires] ?? 0) < 1) return { ok: false, reason: `Requires ${techDef(def.requires).name} first.` };
+  // Tier-2 technologies (those with a prerequisite) need an operational laboratory.
+  if (def.requires && !s.buildings.some((b) => b.typeId === 'lab' && buildingOperational(b))) {
+    return { ok: false, reason: 'Advanced technology requires an operational Research Laboratory.' };
+  }
+  return { ok: true, reason: '' };
+}
+
 /* ------------------------------- Resources ------------------------------- */
 
 export const emptyResources = (): Resources => ({
@@ -33,7 +68,7 @@ export const BASE_CAPACITY: Resources = { energy: 500, credits: 600, titanium: 5
 export function computeCapacity(s: GameState): Resources {
   const cap: Resources = { ...BASE_CAPACITY };
   for (const b of s.buildings) {
-    if (b.status !== 'active') continue;
+    if (!buildingOperational(b)) continue;
     const def = buildingDef(b.typeId);
     if (!def.capacity) continue;
     (Object.entries(def.capacity) as [keyof Resources, number][]).forEach(([r, v]) => { cap[r] += v * b.level; });
@@ -101,7 +136,7 @@ function productionBuckets(s: GameState): ProductionBuckets {
   const addTo = (target: Partial<Resources>, r: keyof Resources, v: number) => { target[r] = (target[r] ?? 0) + v; };
   const dMult = districtBonusMap(s);
   for (const b of s.buildings) {
-    if (b.status !== 'active') continue;
+    if (!buildingOperational(b)) continue;
     const def = buildingDef(b.typeId);
     if (def.production) (Object.entries(def.production) as [keyof Resources, number][]).forEach(([r, v]) => addTo(buckets.buildings, r, v * b.level * (dMult.get(b.uid) ?? 1)));
   }
@@ -178,7 +213,7 @@ export function defensePower(s: GameState): number {
   const dMult = districtBonusMap(s);
   let p = 0;
   for (const b of s.buildings) {
-    if (b.status !== 'active') continue;
+    if (!buildingOperational(b)) continue;
     p += (buildingDef(b.typeId).defense ?? 0) * b.level * (dMult.get(b.uid) ?? 1);
   }
   const colonyDef = colonyDefensePower(s);
@@ -189,7 +224,7 @@ export function fleetPower(s: GameState): number {
   let p = 0;
   for (const [id, n] of Object.entries(s.ships)) p += shipDef(id).power * n * (1 + (s.fleetUpgrades[id] ?? 0) * 0.08);
   const mult = 1 + (s.tech['fleet-1'] ?? 0) * 0.10 + (s.tech['fleet-2'] ?? 0) * 0.20;
-  const hasFleetcmd = s.buildings.some((b) => b.typeId === 'fleetcmd' && b.status === 'active');
+  const hasFleetcmd = s.buildings.some((b) => b.typeId === 'fleetcmd' && buildingOperational(b));
   return Math.round(p * mult * (hasFleetcmd ? 1.15 : 1) * formationFleetMult(s, s.ships) * commanderFleetMultFor(s, s.mainCommander, s.formation) * fleetSynergyMult(s.ships) * readinessMult(s) * (1 + 0.04 * councilBonusScale(s, 'strategist')));
 }
 
@@ -209,12 +244,12 @@ export function empirePower(s: GameState): number {
 
 export function housingCapacity(s: GameState): number {
   let n = 6;
-  for (const b of s.buildings) if (b.typeId === 'habitat' && b.status === 'active') n += (buildingDef('habitat').housing ?? 0) * b.level;
+  for (const b of s.buildings) if (b.typeId === 'habitat' && buildingOperational(b)) n += (buildingDef('habitat').housing ?? 0) * b.level;
   return n;
 }
 export function population(s: GameState): number {
   // Citizens arrive over time; derived from housing use + commander level.
-  return Math.min(housingCapacity(s), 4 + s.commanderLevel * 2 + s.buildings.filter((b) => b.status === 'active').length * 2);
+  return Math.min(housingCapacity(s), 4 + s.commanderLevel * 2 + s.buildings.filter((b) => buildingOperational(b)).length * 2);
 }
 
 /* ------------------------------- New game -------------------------------- */
@@ -379,6 +414,7 @@ export function tick(s: GameState, now = Date.now(), dtCapSeconds = 8 * 3600): T
 
   for (const b of s.buildings) {
     if (b.status === 'constructing' && b.endsAt > 0 && b.endsAt <= now) {
+      if (b.pendingLevel !== undefined) { b.level = b.pendingLevel; delete b.pendingLevel; }
       b.status = 'active'; b.endsAt = 0;
       events.push({ kind: 'building', text: `${buildingDef(b.typeId).icon} ${buildingDef(b.typeId).name} Lv.${b.level} complete!` });
     }
@@ -1379,7 +1415,7 @@ export interface District { id: string; family: string; name: string; members: s
 
 /** Connected same-family clusters of ≥3 adjacent active buildings (4-neighborhood). */
 export function districtsOf(s: GameState): District[] {
-  const active = s.buildings.filter((b) => b.status === 'active');
+  const active = s.buildings.filter((b) => buildingOperational(b));
   const byPos = new Map(active.map((b) => [`${b.x},${b.y}`, b] as const));
   const seen = new Set<string>();
   const out: District[] = [];
@@ -1417,7 +1453,7 @@ export function civicPulse(s: GameState): CivicPulse {
   const housing = housingCapacity(s);
   const pop = population(s);
   let jobs = 0;
-  for (const b of s.buildings) if (b.status === 'active') jobs += 2 + b.level * 2;
+  for (const b of s.buildings) if (buildingOperational(b)) jobs += 2 + b.level * 2;
   jobs += Object.values(s.ships).reduce((a, n) => a + n * 2, 0);
   const employmentPct = pop > 0 ? Math.round((Math.min(pop, jobs) / pop) * 100) : 100;
   const spare = housing > 0 ? 1 - pop / housing : 0;

@@ -25,7 +25,7 @@ import {
   LEGEND_SUMMON_COST, SUMMON_COST, SUMMON10_COST, applyRewards, buildSeconds, canAfford, commanderXpForLevel, rollLegend,
   computeCapacity, costAtLevel, defensePower, deserialize, empirePower, enemyTeamForRealm,
   evolutionCost, fleetPower, gain, grantCommanderXp, grantHeroXp, housingCapacity, isBuildableTerrain,
-  maybeFindArtifact, mulberry32, newGame, planetExploreRewards, productionPerSecond, rollHero,
+  maybeFindArtifact, artifactFindChance, allianceDonationPoints, buildingOperational, canResearch, mulberry32, newGame, planetExploreRewards, productionPerSecond, rollHero,
   serialize, simulateBattle, spend, teamUnits, tick, tradeSell, upgradeCost, weakestCostText,
 } from './game/engine';
 import { setAmbientMusic, setMusicVolume, setSfxEnabled, setSfxVolume, sfx } from './game/audio';
@@ -275,9 +275,9 @@ export default function App() {
     const r = mutate((d) => {
       const bb = d.buildings.find((x) => x.uid === uid)!;
       if (!spend(d, costs)) return false;
-      bb.level += 1;
+      bb.pendingLevel = bb.level + 1;
       bb.status = 'constructing';
-      bb.endsAt = Date.now() + buildSeconds(def.id, bb.level) * 1000;
+      bb.endsAt = Date.now() + buildSeconds(def.id, bb.pendingLevel) * 1000;
       d.stats.buildingsUpgraded += 1;
       grantCommanderXp(d, 12);
       d.lastSeenAt = Date.now();
@@ -285,7 +285,7 @@ export default function App() {
     });
     if (r === false) return fail(`Not enough resources to upgrade ${def.name}.`);
     sfx.build();
-    pushToast(`⬆️ ${def.name} upgrading to Lv.${b.level + 1} — crew on site!`, 'good');
+    pushToast(`⬆️ ${def.name} upgrading to Lv.${b.level + 1} — it keeps operating at Lv.${b.level} until the upgrade completes.`, 'good');
   };
 
   const expediteBuilding = (uid: string) => {
@@ -370,7 +370,7 @@ export default function App() {
       summary = finishBattle(d, result, boss ? `👑 Boss: ${realm.boss.name}` : `⚔️ ${realm.name} node ${node + 1}`, winRewards, boss ? 160 : 80, boss);
       if (result.win) {
         d.realmProgress[realmId] = boss ? 6 : Math.min(5, node + 1);
-        summary += maybeArtifactNote(d, boss ? 0.35 + 0.10 * councilBonusScale(d, 'intel') : 0.08 + 0.10 * councilBonusScale(d, 'intel'));
+        summary += maybeArtifactNote(d, artifactFindChance(d, boss ? 0.35 + 0.10 * councilBonusScale(d, 'intel') : 0.08 + 0.10 * councilBonusScale(d, 'intel')));
         if (boss) summary += ` ${realm.name} conquered!`;
         const un = ['verdance', 'rimefall', 'cindermaw', 'sunder', 'pelagia', 'orrery'];
         void un;
@@ -538,6 +538,8 @@ export default function App() {
     startResearch: (techId) => {
       const def = techDef(techId);
       const lvl = state.tech[techId] ?? 0;
+      const gate = canResearch(state, techId);
+      if (!gate.ok) return fail(gate.reason);
       const costs = def.cost.map((c) => ({ resource: c.resource, amount: Math.round(c.amount * (1 + lvl * 0.6)) }));
       const r = mutate((d) => {
         if (d.researchQueue || lvl >= def.maxLevel) return false;
@@ -552,7 +554,7 @@ export default function App() {
     buildShip: (shipId) => {
       const def = shipDef(shipId);
       const r = mutate((d) => {
-        if (d.shipyardQueue || !d.buildings.some((b) => b.typeId === 'spaceport' && b.status === 'active')) return false;
+        if (d.shipyardQueue || !d.buildings.some((b) => b.typeId === 'spaceport' && buildingOperational(b))) return false;
         if (!spend(d, def.cost)) return false;
         d.shipyardQueue = { shipId, endsAt: Date.now() + def.seconds * 1000 };
         d.lastSeenAt = Date.now(); return true;
@@ -579,7 +581,7 @@ export default function App() {
         note = `🧭 Exploring ${p.name}: ${rewards.map((c) => `${RESOURCE_META[c.resource].icon}${c.amount}`).join(' ')} · ${outcome.kind}${outcome.rewards.length ? ': ' + outcome.rewards.map((c) => `${RESOURCE_META[c.resource].icon}${c.amount}`).join(' ') : ''}`;
         const firstTime = d.stats.planetsExplored <= 99;
         void firstTime;
-        note += maybeArtifactNote(d, 0.12);
+        note += maybeArtifactNote(d, artifactFindChance(d, 0.12));
         d.lastSeenAt = Date.now(); return true;
       });
       if (r === false) return fail('Exploration costs 50 ⚡ and needs the realm unlocked.');
@@ -1056,7 +1058,7 @@ export default function App() {
       sfx.victory(); pushToast('🤝 Alliance founded! (Local to this device in single-player mode.)', 'good');
     },
     donateAlliance: (amount) => {
-      const pts = amount >= 1000 ? 110 : 30;
+      const pts = allianceDonationPoints(state, amount);
       const r = mutate((d) => {
         if (!d.alliance || !spend(d, [{ resource: 'credits', amount }])) return false;
         d.alliance.points += pts;
@@ -1065,7 +1067,7 @@ export default function App() {
         d.lastSeenAt = Date.now(); return true;
       });
       if (r === false) return fail('Donation needs an alliance and enough credits.');
-      sfx.coin(); pushToast(`🤝 Donated ${amount}⬢ → +${pts} alliance points.`, 'good');
+      sfx.coin(); pushToast(`🤝 Donated ${amount}⬢ → +${pts} alliance points${pts > (amount >= 1000 ? 110 : 30) ? ' (Embassy bonus applied)' : ''}.`, 'good');
     },
     setGraphics: (q) => {
       mutate((d) => { d.settings.graphics = q; d.lastSeenAt = Date.now(); return true; });
@@ -1417,7 +1419,7 @@ function SelectedBuildingPanel({ state, uid, onUpgrade, onExpedite, onDemolish, 
         <div>
           <h3>{def.name}</h3>
           <small>Lv.{b.level} / {def.maxLevel} · Tile ({b.x}, {b.y})</small>
-          <div>{constructing ? <span className="tag tag-warn">🏗️ Building — {fmtTime(b.endsAt - Date.now())} left</span> : <span className="tag tag-good">● Active</span>}</div>
+          <div>{b.pendingLevel !== undefined ? <span className="tag tag-warn">⬆️ Upgrading to Lv.{b.pendingLevel} — still operating at Lv.{b.level} · {fmtTime(b.endsAt - Date.now())} left</span> : constructing ? <span className="tag tag-warn">🏗️ Building — offline until complete · {fmtTime(b.endsAt - Date.now())} left</span> : <span className="tag tag-good">● Active</span>}</div>
         </div>
       </div>
       <p>{def.desc}</p>
@@ -1431,7 +1433,7 @@ function SelectedBuildingPanel({ state, uid, onUpgrade, onExpedite, onDemolish, 
       </div>
       {constructing ? (
         <div className="construction-progress">
-          <div className="progress-track big"><div style={{ width: `${Math.max(4, 100 - ((b.endsAt - Date.now()) / (buildSeconds(def.id, b.level) * 1000)) * 100)}%` }} /></div>
+          <div className="progress-track big"><div style={{ width: `${Math.max(4, 100 - ((b.endsAt - Date.now()) / (buildSeconds(def.id, b.pendingLevel ?? b.level) * 1000)) * 100)}%` }} /></div>
           <button className="btn btn-gold wide" onClick={onExpedite}>⚡ Expedite — finish now (50⚡)</button>
         </div>
       ) : b.level < def.maxLevel ? (
@@ -1440,7 +1442,7 @@ function SelectedBuildingPanel({ state, uid, onUpgrade, onExpedite, onDemolish, 
         </button>
       ) : <div className="notice good">Max level reached. 👑</div>}
       {def.id !== 'core' && <button className="btn btn-danger wide ghost-danger" onClick={onDemolish}>🧨 Demolish (40% salvage)</button>}
-      <p className="muted tiny">Upgrades pause this building’s output while crews work — expedite with energy if you’re in a hurry.</p>
+      <p className="muted tiny">{b.pendingLevel !== undefined ? `While upgrading, this building keeps working at Lv.${b.level}; the new level applies when construction finishes.` : 'New buildings are offline until construction finishes. Expedite with energy if you’re in a hurry.'}</p>
     </div>
   );
 }

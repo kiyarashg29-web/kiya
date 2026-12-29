@@ -247,3 +247,65 @@ describe('v27 economy correctness', () => {
     expect(Number.isFinite(s2.resources.credits)).toBe(true);
   });
 });
+
+describe('v27 buildings/research correctness', () => {
+  it('upgrading building stays operational at current level; new level applies on completion; fresh builds stay offline', async () => {
+    const { buildingOperational, computeCapacity, defensePower, productionPerSecond, tick } = await import('./engine');
+    const s = newGame();
+    const reactor = s.buildings.find((b) => b.typeId === 'reactor')!;
+    const before = productionPerSecond(s).energy ?? 0;
+    const capBefore = computeCapacity(s).energy;
+    const defBefore = defensePower(s);
+    // Simulate the App upgrade path: pendingLevel set, still constructing.
+    reactor.pendingLevel = reactor.level + 1;
+    reactor.status = 'constructing';
+    reactor.endsAt = Date.now() + 60_000;
+    expect(buildingOperational(reactor)).toBe(true);
+    expect(productionPerSecond(s).energy).toBeCloseTo(before, 9); // no production cliff
+    expect(computeCapacity(s).energy).toBe(capBefore);
+    expect(defensePower(s)).toBe(defBefore);
+    // Complete the upgrade via tick.
+    tick(s, reactor.endsAt + 1000);
+    expect(reactor.level).toBe(2);
+    expect(reactor.pendingLevel).toBeUndefined();
+    expect(reactor.status).toBe('active');
+    expect(productionPerSecond(s).energy ?? 0).toBeGreaterThan(before);
+    // Fresh construction (no pendingLevel) is still offline.
+    const fresh = { uid: 'nb', typeId: 'reactor', x: 0, y: 0, level: 1, status: 'constructing' as const, endsAt: Date.now() + 5000 };
+    expect(buildingOperational(fresh)).toBe(false);
+  });
+
+  it('observatory levels raise artifact find chance; embassy levels raise donation points', async () => {
+    const { allianceDonationPoints, artifactFindChance } = await import('./engine');
+    const s = newGame();
+    expect(artifactFindChance(s, 0.1)).toBeCloseTo(0.1, 9);
+    s.buildings.push({ uid: 'obs', typeId: 'observatory', x: 4, y: 4, level: 3, status: 'active', endsAt: 0 });
+    expect(artifactFindChance(s, 0.1)).toBeCloseTo(0.13, 9);
+    expect(allianceDonationPoints(s, 100)).toBe(30);
+    s.buildings.push({ uid: 'emb', typeId: 'embassy', x: 5, y: 4, level: 2, status: 'active', endsAt: 0 });
+    expect(allianceDonationPoints(s, 100)).toBe(36); // +10%/level ×2
+    expect(allianceDonationPoints(s, 1000)).toBe(132);
+  });
+
+  it('canResearch gates tier-2 techs behind an operational laboratory', async () => {
+    const { canResearch } = await import('./engine');
+    const s = newGame();
+    s.tech = { 'energy-1': 1 };
+    expect(canResearch(s, 'energy-2').ok).toBe(false); // no lab yet
+    s.buildings.push({ uid: 'lab1', typeId: 'lab', x: 6, y: 6, level: 1, status: 'active', endsAt: 0 });
+    expect(canResearch(s, 'energy-2').ok).toBe(true);
+    // tier-1 needs no lab
+    const s2 = newGame();
+    expect(canResearch(s2, 'energy-1').ok).toBe(true);
+    // prerequisite still enforced before lab check
+    const s3 = newGame();
+    s3.buildings.push({ uid: 'lab1', typeId: 'lab', x: 6, y: 6, level: 1, status: 'active', endsAt: 0 });
+    expect(canResearch(s3, 'energy-2').ok).toBe(false);
+    // maxed + queue busy
+    s.tech['energy-2'] = 3;
+    expect(canResearch(s, 'energy-2').ok).toBe(false);
+    const s4 = newGame();
+    s4.researchQueue = { techId: 'energy-1', endsAt: Date.now() + 5000 };
+    expect(canResearch(s4, 'eco-1').ok).toBe(false);
+  });
+});

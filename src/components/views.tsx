@@ -5,7 +5,7 @@ import {
 } from '../game/data';
 import {
   LEGEND_SUMMON_COST, SUMMON_COST, SUMMON10_COST, advise, bondSummary, canAfford, civicPulse, districtsOf, FORMATIONS, FORGE_COST, galacticNews, isDiscovered, shipUpgradeCost, npcCivilizations, realmStanding, defensePower, empirePower, evolutionCost, explorationMultiplier,
-  alliedSupportPower, commanderLevelOf, sagaObjectiveStatus, fusionStatus, heroRankOf, isFavorite, nextLevelPreview, dnaOf, personalityOf, variantStatus, masteryRankOf, masteryTitle, MASTERY_THRESHOLDS, awakeningOptionsFor, awakeningStatus, equipmentUpgradeCost, talentRespecCost, FORGE_TIERS, bondRelation, bestBondsFor, heroNemesisFor, legacyScore, councilFit, questChapterFor, hallOfFame, CLASS_RING, classAdvantage, kitUnlocksFor, DEV_TIERS, DEV_UPGRADE_COSTS, PLANET_SURVEY_COST, devTierName, planetDefenseCost, planetDevOf, fleetPower, fleetUpkeepPerSecond, groupPower, CONQUEST_TIERS, conquestStatus, heroPower, heroStats, maintainFleetCost, planetExploreRewards, productionPerSecond, productionBreakdown, computeCapacity, synergyBonus, xpForLevel,
+  alliedSupportPower, commanderLevelOf, sagaObjectiveStatus, fusionStatus, heroRankOf, isFavorite, nextLevelPreview, dnaOf, personalityOf, variantStatus, masteryRankOf, masteryTitle, MASTERY_THRESHOLDS, awakeningOptionsFor, awakeningStatus, equipmentUpgradeCost, talentRespecCost, FORGE_TIERS, bondRelation, bestBondsFor, heroNemesisFor, legacyScore, councilFit, questChapterFor, hallOfFame, CLASS_RING, classAdvantage, kitUnlocksFor, DEV_TIERS, DEV_UPGRADE_COSTS, PLANET_SURVEY_COST, devTierName, planetDefenseCost, planetDevOf, fleetPower, fleetUpkeepPerSecond, groupPower, CONQUEST_TIERS, conquestStatus, heroPower, heroStats, maintainFleetCost, planetExploreRewards, productionPerSecond, productionBreakdown, computeCapacity, buildingOperational, synergyBonus, xpForLevel,
 } from '../game/engine';
 import { sfx } from '../game/audio';
 import HeroPortrait from './HeroPortrait';
@@ -1057,7 +1057,9 @@ export function ResearchView({ s, act }: { s: GameState; act: GameActions }) {
             {TECHS.filter((t) => t.category === cat).map((t) => {
               const lvl = s.tech[t.id] ?? 0;
               const maxed = lvl >= t.maxLevel;
-              const locked = t.requires ? (s.tech[t.requires] ?? 0) < 1 : false;
+              const prereqLocked = t.requires ? (s.tech[t.requires] ?? 0) < 1 : false;
+              const labLocked = !!t.requires && !s.buildings.some((b) => b.typeId === 'lab' && buildingOperational(b));
+              const locked = prereqLocked || labLocked;
               const costs = costFor(t, lvl);
               return (
                 <article key={t.id} className={`card ${locked ? 'card-locked' : ''}`}>
@@ -1065,7 +1067,7 @@ export function ResearchView({ s, act }: { s: GameState; act: GameActions }) {
                   <p>{t.desc}</p>
                   <small className="good">{t.effectText}</small>
                   <div className="level-pips">{Array.from({ length: t.maxLevel }).map((_, i) => <span key={i} className={i < lvl ? 'on' : ''} />)}</div>
-                  <small className="muted">{locked ? `🔒 Requires ${techDef(t.requires!).name}` : maxed ? 'MAX level' : `Next level ${lvl + 1} · ${fmtTime(t.seconds * (1 + lvl * 0.5) * 1000)}`}</small>
+                  <small className="muted">{prereqLocked ? `🔒 Requires ${techDef(t.requires!).name}` : labLocked ? '🔒 Requires an active Research Laboratory' : maxed ? 'MAX level' : `Next level ${lvl + 1} · ${fmtTime(t.seconds * (1 + lvl * 0.5) * 1000)}`}</small>
                   {!maxed && !locked && (
                     <div className="card-foot"><CostLine s={s} costs={costs} />
                       <button className="btn btn-primary" disabled={!!q || !canAfford(s, costs)} onClick={() => act.startResearch(t.id)}>Research</button></div>
@@ -1502,7 +1504,7 @@ export function DistrictsPanel({ s }: { s: GameState }) {
       {ds.length === 0 ? (
         <p className="muted" style={{ margin: '4px 0 0' }}>No districts yet — place 3+ same-family buildings side by side (energy, industry, commerce, housing, science, military, orbital) for +15% output.</p>
       ) : ds.map((d) => (
-        <div key={d.id} className="district-row"><span>{d.name}</span><small>{d.members.length} buildings · +{d.bonusPct}% production & defense for members</small></div>
+        <div key={d.id} className="district-row"><span>{d.name}</span><small>{d.members.length} buildings · +{d.bonusPct}% production & defense for members — {d.members.map((uid) => { const b = s.buildings.find((x) => x.uid === uid); return b ? `${buildingDef(b.typeId).icon} ${buildingDef(b.typeId).name} Lv.${b.level}` : ''; }).filter(Boolean).join(', ')}</small></div>
       ))}
     </div>
   );
