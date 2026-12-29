@@ -1,11 +1,11 @@
 import { useState } from 'react';
 import {
   ACHIEVEMENTS, ALL_HEROES, ARTIFACTS, BUILDINGS, CAMPAIGN, DAILY_POOL, DYNAMIC_EVENTS, HEROES, LEGEND_CAMPAIGN, LEGEND_HEROES, MEGASTRUCTURE, PLANETS, REALMS, RESOURCE_META,
-  COMMANDERS, COMMANDER_RECRUIT_COST, SAGA_CHAPTERS, SHIPS, SIMULATED_RIVALS, TECHS, artifactDef, sagaBossDef, buildingDef, heroDef, planetDef, realmDef, shipDef, techDef,
+  COMMANDERS, COMMANDER_RECRUIT_COST, FUSIONS, SAGA_CHAPTERS, SHIPS, SIMULATED_RIVALS, TECHS, artifactDef, sagaBossDef, buildingDef, heroDef, planetDef, realmDef, shipDef, techDef,
 } from '../game/data';
 import {
   LEGEND_SUMMON_COST, SUMMON_COST, SUMMON10_COST, advise, bondSummary, canAfford, civicPulse, districtsOf, FORMATIONS, FORGE_COST, galacticNews, isDiscovered, shipUpgradeCost, npcCivilizations, realmStanding, defensePower, empirePower, evolutionCost, explorationMultiplier,
-  alliedSupportPower, commanderLevelOf, sagaObjectiveStatus, DEV_TIERS, DEV_UPGRADE_COSTS, PLANET_SURVEY_COST, devTierName, planetDefenseCost, planetDevOf, fleetPower, fleetUpkeepPerSecond, groupPower, CONQUEST_TIERS, conquestStatus, heroPower, heroStats, maintainFleetCost, planetExploreRewards, productionPerSecond, synergyBonus, xpForLevel,
+  alliedSupportPower, commanderLevelOf, sagaObjectiveStatus, fusionStatus, heroRankOf, isFavorite, nextLevelPreview, DEV_TIERS, DEV_UPGRADE_COSTS, PLANET_SURVEY_COST, devTierName, planetDefenseCost, planetDevOf, fleetPower, fleetUpkeepPerSecond, groupPower, CONQUEST_TIERS, conquestStatus, heroPower, heroStats, maintainFleetCost, planetExploreRewards, productionPerSecond, synergyBonus, xpForLevel,
 } from '../game/engine';
 import { sfx } from '../game/audio';
 import HeroPortrait from './HeroPortrait';
@@ -53,6 +53,8 @@ export interface GameActions {
   runMission: (groupId: string, kind: 'escort' | 'intercept' | 'expedition') => void;
   fightSagaBoss: () => void;
   makeSagaDecision: (optionId: string) => void;
+  toggleFavorite: (uid: string) => void;
+  fuseHeroes: (recipeId: string) => void;
   upgradePlanet: (planetId: string) => void;
   setPlanetSpec: (planetId: string, spec: string) => void;
   buildPlanetDefense: (planetId: string) => void;
@@ -97,6 +99,18 @@ const rarityClass = (r: string) => `rarity-${r.toLowerCase()}`;
 export function HeroesView({ s, act }: { s: GameState; act: GameActions }) {
   const [selUid, setSelUid] = useState<string | null>(s.heroes[0]?.uid ?? null);
   const [tab, setTab] = useState<'collection' | 'legends'>('collection');
+  const [query, setQuery] = useState('');
+  const [rarityFilter, setRarityFilter] = useState('All');
+  const [sortMode, setSortMode] = useState<'power' | 'level' | 'name' | 'rarity'>('power');
+  const [favOnly, setFavOnly] = useState(false);
+  const [compareUids, setCompareUids] = useState<string[]>([]);
+  const rarityRank: Record<string, number> = { Cosmic: 7, Mythic: 6, Legendary: 5, Epic: 4, Rare: 3, Uncommon: 2, Common: 1 };
+  const q = query.trim().toLowerCase();
+  const visibleHeroes = s.heroes
+    .filter((h) => rarityFilter === 'All' || heroDef(h.heroId).rarity === rarityFilter)
+    .filter((h) => !favOnly || isFavorite(s, h.uid))
+    .filter((h) => q === '' || `${heroDef(h.heroId).name} ${heroDef(h.heroId).title} ${heroDef(h.heroId).faction ?? ''} ${heroDef(h.heroId).element ?? ''} ${heroDef(h.heroId).role ?? ''}`.toLowerCase().includes(q))
+    .sort((a, b) => sortMode === 'power' ? heroPower(s, b) - heroPower(s, a) : sortMode === 'level' ? b.level - a.level : sortMode === 'rarity' ? (rarityRank[heroDef(b.heroId).rarity] ?? 0) - (rarityRank[heroDef(a.heroId).rarity] ?? 0) : heroDef(a.heroId).name.localeCompare(heroDef(b.heroId).name));
   const sel: OwnedHero | undefined = s.heroes.find((h) => h.uid === selUid) ?? s.heroes[0];
   const syn = synergyBonus(s);
   const teamPower = s.team.reduce((a, uid) => { const h = s.heroes.find((x) => x.uid === uid); return a + (h ? heroPower(s, h) : 0); }, 0);
@@ -139,9 +153,23 @@ export function HeroesView({ s, act }: { s: GameState; act: GameActions }) {
         <span>Team slots <b>{s.team.length}/3</b></span>
       </div>
 
+      <div className="hero-toolbar">
+        <input className="hero-search" placeholder="🔎 Search name, faction, element, role…" value={query} onChange={(e) => setQuery(e.target.value)} aria-label="Search heroes" />
+        <select value={rarityFilter} onChange={(e) => setRarityFilter(e.target.value)} aria-label="Filter by rarity">
+          {['All', 'Common', 'Uncommon', 'Rare', 'Epic', 'Legendary', 'Mythic', 'Cosmic'].map((r) => <option key={r} value={r}>{r === 'All' ? 'All rarities' : r}</option>)}
+        </select>
+        <select value={sortMode} onChange={(e) => setSortMode(e.target.value as typeof sortMode)} aria-label="Sort heroes">
+          <option value="power">Sort: Power</option>
+          <option value="level">Sort: Level</option>
+          <option value="name">Sort: Name</option>
+          <option value="rarity">Sort: Rarity</option>
+        </select>
+        <button className={`btn btn-small ${favOnly ? 'btn-gold' : ''}`} onClick={() => setFavOnly((v) => !v)}>⭐ Favorites only</button>
+        <span className="muted">Showing {visibleHeroes.length} of {s.heroes.length} · tap ☆ to favorite, ⇄ to compare</span>
+      </div>
       <div className="split">
         <div className="hero-grid">
-          {s.heroes.map((h) => {
+          {visibleHeroes.map((h) => {
             const d = heroDef(h.heroId);
             const onTeam = s.team.includes(h.uid);
             return (
@@ -157,6 +185,11 @@ export function HeroesView({ s, act }: { s: GameState; act: GameActions }) {
                   <span className={`rarity-tag ${rarityClass(d.rarity)}`}>{d.rarity} · {d.heroClass}</span>
                   {d.universe && <small className="universe-chip">🌌 {d.universe}</small>}
                   <small>Lv.{h.level} · {'★'.repeat(h.stars)}{'☆'.repeat(5 - h.stars)} · ❤️{Math.round(s.heroLoyalty?.[h.uid] ?? 50)} · Pwr {heroPower(s, h).toLocaleString()}</small>
+                  <small>{heroRankOf(h)} · {d.faction ?? ''}</small>
+                  <span className="hero-card-actions">
+                    <span role="button" className="fav-star" title="Favorite" onClick={(e) => { e.stopPropagation(); act.toggleFavorite(h.uid); }}>{isFavorite(s, h.uid) ? '⭐' : '☆'}</span>
+                    <span role="button" className="cmp-btn" title="Compare two heroes" onClick={(e) => { e.stopPropagation(); setCompareUids((prev) => prev.includes(h.uid) ? prev.filter((u) => u !== h.uid) : [...prev.slice(-1), h.uid]); }}>{compareUids.includes(h.uid) ? '✓ Comparing' : '⇄ Compare'}</span>
+                  </span>
                 </div>
               </button>
             );
@@ -167,6 +200,7 @@ export function HeroesView({ s, act }: { s: GameState; act: GameActions }) {
         {sel && (() => {
           const d = heroDef(sel.heroId);
           const st = heroStats(s, sel);
+          const preview = nextLevelPreview(s, sel.uid);
           const evoCost = evolutionCost(sel);
           const onTeam = s.team.includes(sel.uid);
           const skillCost = [{ resource: 'rareMatter' as ResourceId, amount: 20 * sel.skillLevel }, { resource: 'credits' as ResourceId, amount: 250 * sel.skillLevel }];
@@ -190,6 +224,11 @@ export function HeroesView({ s, act }: { s: GameState; act: GameActions }) {
                 <span>🎯 Skill <b>{d.skillName} Lv.{sel.skillLevel}</b></span><span>🧬 Synergy <b>{d.synergyTag}</b></span>
               </div>
               <p className="muted">{d.skillText} Skill upgrade: +damage/healing per level (real effect in combat).</p>
+              <div className="ability-block"><b>🏅 Rank</b><span>{heroRankOf(sel)} · Power {heroPower(s, sel).toLocaleString()} · Loyalty ❤️{Math.round(s.heroLoyalty?.[sel.uid] ?? 50)}</span></div>
+              <div className="ability-block"><b>🌌 Profile</b><span>{d.universe ?? '—'} · {d.faction ?? '—'} · {d.element ?? '—'} · {d.role ?? d.heroClass}</span></div>
+              {preview && (preview.atCap ? <p className="muted">⭐ Level 100 — maximum level reached.</p> : <p className="muted">⬆️ Next level ({sel.level + 1}): HP {preview.cur.hp} → {preview.next.hp} · ATK {preview.cur.atk} → {preview.next.atk} · DEF {preview.cur.def} → {preview.next.def} · SPD {preview.cur.spd} → {preview.next.spd} (XP {preview.xpHave}/{preview.xpNeeded} this level)</p>)}
+              {FUSIONS.filter((f) => f.parents.includes(sel.heroId)).map((f) => (<p key={f.id} className="muted">🧬 Fusion parent for <b>{f.def.name}</b> — see the Fusion Laboratory below (min Lv{f.minLevel} each; both originals retained).</p>))}
+              <button className="btn btn-small" onClick={() => act.toggleFavorite(sel.uid)}>{isFavorite(s, sel.uid) ? '⭐ Favorited — click to remove' : '☆ Add to favorites'}</button>
               {d.universe && (
                 <div className="legend-lore">
                   <div className="ability-block"><b>🌌 Universe</b><span>{d.universe} · Synergy tag: {d.synergyTag}</span></div>
@@ -219,6 +258,64 @@ export function HeroesView({ s, act }: { s: GameState; act: GameActions }) {
           );
         })()}
       </div>
+
+      <section className="panel fusion-lab">
+        <h3>🧬 Fusion Laboratory</h3>
+        <p className="muted">Fuse two compatible heroes into a <b>new form</b> — both originals are <b>retained</b>. Every recipe is previewed in full (parents, minimum levels, exact cost, resulting stats/abilities) before you commit. Each fusion can be achieved once; fused heroes then level, evolve, train and equip artifacts like any hero.</p>
+        <div className="cards-grid">
+          {FUSIONS.map((f) => {
+            const st = fusionStatus(s, f.id);
+            return (
+              <article key={f.id} className="card fusion-card">
+                <h4>{f.def.emoji} {f.def.name} <span className={`rarity-tag ${rarityClass(f.def.rarity)}`}>{f.def.rarity}</span></h4>
+                <p><small className="muted">{f.def.title} · {f.def.heroClass} · {f.def.faction} · {f.def.element}</small><br />{f.blurb}</p>
+                <p className="muted">Parents: {f.parents.map((pid) => { const hd = heroDef(pid); const ow = s.heroes.find((h) => h.heroId === pid); return `${hd.name} ${ow ? `(Lv${ow.level})` : '(not owned)'}`; }).join(' + ')} · min Lv{f.minLevel} each</p>
+                <p className="muted">Fusion stats ❤️{f.def.base.hp} ⚔️{f.def.base.atk} 🛡️{f.def.base.def} 💨{f.def.base.spd} · {f.def.skillName} · 💥{f.def.ultimateName}</p>
+                <div className="card-foot">
+                  <CostLine s={s} costs={f.cost} />
+                  <button className="btn btn-gold" disabled={!st.ready} onClick={() => act.fuseHeroes(f.id)}>{st.alreadyFused ? 'Fused ✓' : '🧬 Fuse'}</button>
+                </div>
+                {!st.ready && <small className="muted">{st.reason}</small>}
+              </article>
+            );
+          })}
+        </div>
+      </section>
+
+      {compareUids.length === 2 && (() => {
+        const picked = compareUids.map((u) => s.heroes.find((h) => h.uid === u)).filter(Boolean) as OwnedHero[];
+        if (picked.length !== 2) return null;
+        const [a, b] = picked;
+        const da = heroDef(a.heroId); const db = heroDef(b.heroId);
+        const sa2 = heroStats(s, a); const sb2 = heroStats(s, b);
+        const rows: [string, string, string][] = [
+          ['❤️ HP', String(sa2.hp), String(sb2.hp)],
+          ['⚔️ ATK', String(sa2.atk), String(sb2.atk)],
+          ['🛡️ DEF', String(sa2.def), String(sb2.def)],
+          ['💨 SPD', String(sa2.spd), String(sb2.spd)],
+          ['⭐ Level', `${a.level} (★${a.stars})`, `${b.level} (★${b.stars})`],
+          ['🏅 Rank / Power', `${heroRankOf(a)} · ${heroPower(s, a).toLocaleString()}`, `${heroRankOf(b)} · ${heroPower(s, b).toLocaleString()}`],
+          ['❤️ Loyalty', String(Math.round(s.heroLoyalty?.[a.uid] ?? 50)), String(Math.round(s.heroLoyalty?.[b.uid] ?? 50))],
+        ];
+        return (
+          <section className="panel">
+            <h3>⇄ Hero Comparison</h3>
+            <table className="compare-table">
+              <thead><tr><th>Stat</th><th>{da.emoji} {da.name}</th><th>{db.emoji} {db.name}</th></tr></thead>
+              <tbody>{rows.map(([label, va, vb]) => (<tr key={label}><td>{label}</td><td>{va}</td><td>{vb}</td></tr>))}</tbody>
+            </table>
+            <button className="btn btn-small" onClick={() => setCompareUids([])}>Clear comparison</button>
+          </section>
+        );
+      })()}
+
+      <section className="panel">
+        <h3>💞 Team Synergy, Bonds & Rivalries</h3>
+        <p className="muted">Team power <b>{teamPower.toLocaleString()}</b> · synergy-tag bonus <b>{syn.pairs ? `+${syn.pct}% (${syn.tags.join(', ')})` : 'none — heroes sharing a synergy tag grant +10%'}</b> · loyalty ❤️ scales combat stats (50 neutral · 100 = +5% · 0 = −5%).</p>
+        {bondSummary(s).length > 0 ? bondSummary(s).map((bd, i) => (
+          <p key={i} className="muted">{bd.kind === 'bond' ? '💞 Bond' : '⚔️ Rivalry'} — <b>{bd.name}</b>: {heroDef(bd.a).name} + {heroDef(bd.b).name} → +{bd.atkPct}% ATK, +{bd.hpPct}% HP. {bd.text}</p>
+        )) : <p className="muted">No active bonds or rivalries in the current team. Pair heroes with shared histories (see their lore) and put them on the team together — effects are automatic in combat.</p>}
+      </section>
       </>
       )}
     </div>

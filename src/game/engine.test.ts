@@ -1,10 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import {
   canAfford, computeCapacity, costAtLevel, deserialize, enemyTeamForRealm, ensureStarterCity, fleetPower,
-  advanceGalacticDay, advise, ascend, adjustHeroLoyalty, councilChairOf, disasterRoll, heroLoyaltyOf, loyaltyTickHourly, revealSecretCiv, runGalacticElection, buildPlanetDefense, colonyDailyEvent, colonyDefensePower, colonyProduction, colonyTickHourly, planetDevOf, setPlanetSpecialization, setTradeRoute, surveyPlanet, upgradePlanet, beginSagaBoss, makeSagaDecision, sagaBossTeam, sagaBossWon, sagaEndingForScore, sagaHarmonyScore, sagaObjectiveStatus, assignCommander, assignGroupCommander, awardCommanderXp, commanderLevelOf, createFleetGroup, deleteFleetGroup, detachShip, fleetSynergyMult, fleetUpkeepPerSecond, groupPower, logisticsDiscount, maintainFleet, raiderPower, recruitCommander, readinessMult, returnShip, runFleetMission, setGroupFormation, spendReadiness, bondSummary, bossRushReward, bossRushTeam, buildMegastructureStage, civicPulse, civById, claimConquestTier, conquestStatus, declareWarOn, deepScanPlanet, defensePower, embargoCiv, fleetBattle, galacticNews, giftCiv, generateProceduralPlanet, districtBonusMap, districtsOf, exploreOutcome, forgeArtifact, isDiscovered, legacyBonusPct, pushChronicle, resolveInvasion, shipUpgradeCost, signPact, signTradePact, upgradeShip, marketMultiplier, npcCivilizations, pushJournal, realmStanding, generateTerrain, heroStats, mulberry32, nemesisReward, nemesisTeam, newGame, productionPerSecond, recordNemesisBattle, recoverSaveState, rollHero, rollLegend,
+  advanceGalacticDay, advise, ascend, fuseHeroes, fusionStatus, grantHeroXp, heroRankOf, isFavorite, nextLevelPreview, toggleFavorite, xpForLevel, adjustHeroLoyalty, councilChairOf, disasterRoll, heroLoyaltyOf, loyaltyTickHourly, revealSecretCiv, runGalacticElection, buildPlanetDefense, colonyDailyEvent, colonyDefensePower, colonyProduction, colonyTickHourly, planetDevOf, setPlanetSpecialization, setTradeRoute, surveyPlanet, upgradePlanet, beginSagaBoss, makeSagaDecision, sagaBossTeam, sagaBossWon, sagaEndingForScore, sagaHarmonyScore, sagaObjectiveStatus, assignCommander, assignGroupCommander, awardCommanderXp, commanderLevelOf, createFleetGroup, deleteFleetGroup, detachShip, fleetSynergyMult, fleetUpkeepPerSecond, groupPower, logisticsDiscount, maintainFleet, raiderPower, recruitCommander, readinessMult, returnShip, runFleetMission, setGroupFormation, spendReadiness, bondSummary, bossRushReward, bossRushTeam, buildMegastructureStage, civicPulse, civById, claimConquestTier, conquestStatus, declareWarOn, deepScanPlanet, defensePower, embargoCiv, fleetBattle, galacticNews, giftCiv, generateProceduralPlanet, districtBonusMap, districtsOf, exploreOutcome, forgeArtifact, isDiscovered, legacyBonusPct, pushChronicle, resolveInvasion, shipUpgradeCost, signPact, signTradePact, upgradeShip, marketMultiplier, npcCivilizations, pushJournal, realmStanding, generateTerrain, heroStats, mulberry32, nemesisReward, nemesisTeam, newGame, productionPerSecond, recordNemesisBattle, recoverSaveState, rollHero, rollLegend,
   serialize, simulateBattle, spend, teamUnits, tick, tradeSell, upgradeCost,
 } from './engine';
-import { CAMPAIGN, HEROES, buildingDef, heroDef } from './data';
+import { ALL_HEROES, CAMPAIGN, FUSIONS, HEROES, buildingDef, heroDef } from './data';
 import { GRID } from './types';
 import type { GameState } from './types';
 import type { CombatUnit } from './types';
@@ -1167,5 +1167,109 @@ describe('V17 Hero loyalty — drift, effects, neutrality default', () => {
     const before = heroLoyaltyOf(s, 't1');
     adjustHeroLoyalty(s, -3, true);
     expect(heroLoyaltyOf(s, 't1')).toBeCloseTo(before - 3, 5);
+  });
+});
+
+describe('Hero sprint — complete profiles (all 38 + fusions)', () => {
+  it('every hero has faction, element, role, universe, ultimate and passive', () => {
+    expect(ALL_HEROES.length).toBeGreaterThanOrEqual(38);
+    for (const h of [...ALL_HEROES, ...FUSIONS.map((f) => f.def)]) {
+      expect(h.faction, h.id).toBeTruthy();
+      expect(h.element, h.id).toBeTruthy();
+      expect(h.role, h.id).toBeTruthy();
+      expect(h.universe, h.id).toBeTruthy();
+      expect(h.ultimateName, h.id).toBeTruthy();
+      expect(h.passiveName, h.id).toBeTruthy();
+      expect(h.base.hp, h.id).toBeGreaterThan(0);
+    }
+  });
+  it('no two heroes share identical stat lines', () => {
+    const seen = new Set<string>();
+    for (const h of ALL_HEROES) seen.add(`${h.base.hp}/${h.base.atk}/${h.base.def}/${h.base.spd}`);
+    expect(seen.size).toBe(ALL_HEROES.length);
+  });
+});
+
+describe('Hero sprint — fusion system', () => {
+  const mkHero = (uid: string, heroId: string, level: number) => ({ uid, heroId, level, xp: 0, stars: 3, artifactId: null, skillLevel: 2 });
+  const rich = (s: GameState) => { s.resources.credits = 100000; s.resources.fragments = 1000; s.resources.rareMatter = 1000; s.resources.titanium = 1000; s.resources.crystals = 1000; s.resources.darkEnergy = 1000; return s; };
+  it('fusion gates: missing partner, low level, unaffordable, duplicate', () => {
+    const s = rich(newGame());
+    expect(fuseHeroes(s, 'fuse-verdant-aegis').ok).toBe(false); // no parents
+    s.heroes = [mkHero('u1', 'kael', 10)];
+    expect(fuseHeroes(s, 'fuse-verdant-aegis').ok).toBe(false); // sister missing
+    s.heroes.push(mkHero('u2', 'sister', 3));
+    expect(fusionStatus(s, 'fuse-verdant-aegis').ready).toBe(false); // level gate (min 5)
+    s.heroes[1].level = 12;
+    const credits0 = s.resources.credits;
+    const r = fuseHeroes(s, 'fuse-verdant-aegis');
+    expect(r.ok).toBe(true);
+    expect(r.hero?.heroId).toBe('verdant-aegis');
+    expect(r.hero?.level).toBe(10); // min parent level
+    expect(r.hero?.stars).toBe(4);
+    expect(s.resources.credits).toBeLessThan(credits0); // paid
+    expect(s.heroes.some((h) => h.heroId === 'kael')).toBe(true); // parents retained
+    expect(s.heroes.some((h) => h.heroId === 'sister')).toBe(true);
+    expect(heroDef('verdant-aegis').name).toBe('Verdant Aegis');
+    expect(fuseHeroes(s, 'fuse-verdant-aegis').ok).toBe(false); // once only
+    expect(s.journal.some((j) => j.kind === 'Hero Fusion')).toBe(true);
+    // unaffordable path
+    const poor = newGame();
+    poor.heroes = [mkHero('u1', 'aegis-prime', 20), mkHero('u2', 'stormlord', 20)];
+    expect(fuseHeroes(poor, 'fuse-tempest-aegis').ok).toBe(false);
+  });
+  it('fusion hero survives save/load and fights (real stats)', () => {
+    const s = rich(newGame());
+    s.heroes = [mkHero('u1', 'orun', 12), mkHero('u2', 'azura', 15)];
+    expect(fuseHeroes(s, 'fuse-celestial-mechanism').ok).toBe(true);
+    const healed = deserialize(serialize(s));
+    const fused = healed?.heroes.find((h) => h.heroId === 'celestial-mechanism');
+    expect(fused).toBeTruthy();
+    expect(heroStats(healed!, fused!).atk).toBeGreaterThan(100);
+  });
+});
+
+describe('Hero sprint — progression to 100, ranks, favorites, previews', () => {
+  it('level cap is 100 and stats keep scaling past 60', () => {
+    const s = newGame();
+    const h = { uid: 'cap1', heroId: 'kael', level: 59, xp: 0, stars: 3, artifactId: null, skillLevel: 1 };
+    s.heroes = [h];
+    grantHeroXp(s, h, 100000);
+    expect(h.level).toBe(100);
+    const atk59 = heroStats(s, { ...h, level: 59 }).atk;
+    const atk100 = heroStats(s, h).atk;
+    expect(atk100).toBeGreaterThan(atk59);
+    grantHeroXp(s, h, 100000);
+    expect(h.level).toBe(100); // hard cap
+  });
+  it('ranks escalate with level/stars/skill', () => {
+    const bronze = { uid: 'r1', heroId: 'kael', level: 1, xp: 0, stars: 1, artifactId: null, skillLevel: 1 };
+    const mythic = { uid: 'r2', heroId: 'nyx', level: 90, xp: 0, stars: 5, artifactId: null, skillLevel: 5 };
+    expect(heroRankOf(bronze)).toContain('Bronze');
+    expect(heroRankOf(mythic)).toContain('Mythic');
+  });
+  it('next-level preview is exact and respects the cap', () => {
+    const s = newGame();
+    const h = { uid: 'p1', heroId: 'sister', level: 10, xp: 100, stars: 2, artifactId: null, skillLevel: 2 };
+    s.heroes = [h];
+    const pv = nextLevelPreview(s, 'p1')!;
+    expect(pv.atCap).toBe(false);
+    expect(pv.next.hp).toBeGreaterThan(pv.cur.hp);
+    expect(pv.xpNeeded).toBe(xpForLevel(10));
+    const capped = nextLevelPreview(s, 'missing-uid');
+    expect(capped).toBeNull();
+    const maxed = newGame();
+    maxed.heroes = [{ ...h, uid: 'p2', level: 100 }];
+    expect(nextLevelPreview(maxed, 'p2')!.atCap).toBe(true);
+  });
+  it('favorites toggle and old saves backfill', () => {
+    const s = newGame();
+    expect(isFavorite(s, 'u1')).toBe(false);
+    expect(toggleFavorite(s, 'u1')).toBe(true);
+    expect(isFavorite(s, 'u1')).toBe(true);
+    expect(toggleFavorite(s, 'u1')).toBe(false);
+    const old = JSON.parse(serialize(newGame())) as Record<string, unknown>;
+    delete old.favHeroes;
+    expect(deserialize(JSON.stringify(old))?.favHeroes).toEqual([]);
   });
 });

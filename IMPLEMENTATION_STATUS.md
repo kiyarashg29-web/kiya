@@ -76,3 +76,9 @@ Updated: 2026-12-29 · Build: ✅ · Tests: **72/72 ✓** · Branch: `arena/38b6
 - Tests: **114/114** (100 client engine + 7 canvasSafe + 7 server validate + ... see suite output; worker tests included). Build green. Worker typecheck OK. Bot syntax OK.
 - **Resume point / next actions (exact):** (1) Owner: deploy backend per BACKEND.md (needs Cloudflare + Telegram credentials — BLOCKED on owner, code complete) and run real-device Telegram QA; (2) optional backlog remainders (INFINITE_IDEA_BACKLOG.md statuses updated): player megastructures beyond Dyson, galactic museums/archives UI, alternate-timeline mode, living ecosystems — implement only if they add gameplay; (3) graphics polish pass per GRAPHICS.md if desired.
 - Backups: `backups/multiverse-war-pre-v13cmd-v13.zip`, `-pre-v15saga-v15.zip`, `-pre-v16planets-v16.zip`. Root `multiverse-war.zip` rebuilt + integrity-verified at this checkpoint.
+
+
+## Build v19 — Hero sprint (2026-12-29)
+- Profiles complete for 38 heroes + 6 fusions; level cap 100; ranks; next-level preview; favorites; search/filter/sort/compare; Fusion Laboratory (retained parents, previewed costs, once each); synergy/bond panel with numbers. Upgrade history via Journal (fusion/train/evolve entries). Tests **122/122**. Backup: `backups/multiverse-war-pre-sprint-heroes.zip`.
+- IP boundary (unchanged from v4): roster stays original Legends; no Marvel names/artwork. Licensed swap-in point remains documented in data.ts roster comments.
+- Next actions unchanged: owner backend deploy + Telegram device QA (BACKEND.md).

@@ -1,5 +1,5 @@
 import {
-  ARTIFACTS, BUILDINGS, COMMANDER_RECRUIT_COST, COMMANDERS, HEROES, LEGEND_HEROES, PLANETS, RARITY_WEIGHT, REALMS, SAGA_BOSSES, SAGA_CHAPTERS, SHIPS, TECHS,
+  ARTIFACTS, BUILDINGS, COMMANDER_RECRUIT_COST, COMMANDERS, FUSIONS, HEROES, LEGEND_HEROES, PLANETS, RARITY_WEIGHT, REALMS, SAGA_BOSSES, SAGA_CHAPTERS, SHIPS, TECHS,
   artifactDef, buildingDef, commanderDef, heroDef, planetDef, realmDef, sagaBossDef, shipDef, techDef,
 } from './data';
 import type {
@@ -233,6 +233,7 @@ export function newGame(): GameState {
     saga: { chapter: 0, stage: 'objective', decisions: {}, bossesDefeated: [], ending: '' },
     planetDev: {},
     heroLoyalty: {},
+    favHeroes: [],
     councilChair: '',
     lastElectionDay: 0,
     galCivs: initialGalCivs(),
@@ -376,7 +377,7 @@ export function heroStats(s: GameState, h: OwnedHero) {
 export function grantHeroXp(s: GameState, h: OwnedHero, xp: number): boolean {
   let leveled = false;
   h.xp += xp;
-  while (h.xp >= xpForLevel(h.level) && h.level < 60) {
+  while (h.xp >= xpForLevel(h.level) && h.level < 100) { // hero sprint: level cap 1..100
     h.xp -= xpForLevel(h.level);
     h.level += 1;
     leveled = true;
@@ -2070,6 +2071,71 @@ export function loyaltyTickHourly(s: GameState, hours: number): void {
     else if (cur < 50) cur = Math.min(50, cur + 0.04 * hours);
     s.heroLoyalty[h.uid] = cur;
   }
+}
+
+
+// ---------------------------------------------------------------------------
+// Hero sprint — ranks, favorites, next-level preview, FUSION system.
+// Fusion creates a NEW hero form and RETAINS both parent heroes.
+// ---------------------------------------------------------------------------
+export const HERO_LEVEL_CAP = 100;
+export function heroRankOf(h: OwnedHero): string {
+  const score = h.level + h.stars * 12 + h.skillLevel * 2;
+  if (score >= 130) return '👑 Mythic';
+  if (score >= 95) return '💎 Diamond';
+  if (score >= 70) return '🔷 Platinum';
+  if (score >= 45) return '🥇 Gold';
+  if (score >= 25) return '🥈 Silver';
+  return '🥉 Bronze';
+}
+export function toggleFavorite(s: GameState, uid: string): boolean {
+  if (!s.favHeroes) s.favHeroes = [];
+  const i = s.favHeroes.indexOf(uid);
+  if (i >= 0) { s.favHeroes.splice(i, 1); return false; }
+  s.favHeroes.push(uid);
+  return true;
+}
+export function isFavorite(s: GameState, uid: string): boolean {
+  return (s.favHeroes ?? []).includes(uid);
+}
+/** Exact before/after stats for the next level (what the upgrade preview shows). */
+export function nextLevelPreview(s: GameState, uid: string): { cur: ReturnType<typeof heroStats>; next: ReturnType<typeof heroStats>; xpHave: number; xpNeeded: number; atCap: boolean } | null {
+  const h = s.heroes.find((x) => x.uid === uid);
+  if (!h) return null;
+  const cur = heroStats(s, h);
+  const atCap = h.level >= HERO_LEVEL_CAP;
+  const next = atCap ? cur : heroStats(s, { ...h, level: h.level + 1 });
+  return { cur, next, xpHave: h.xp, xpNeeded: xpForLevel(h.level), atCap };
+}
+export interface FusionResult { ok: boolean; text: string; hero?: OwnedHero }
+export function fusionOf(s: GameState, recipeId: string) {
+  return FUSIONS.find((f) => f.id === recipeId);
+}
+export function fusionStatus(s: GameState, recipeId: string): { recipe?: FusionDefT; owned: OwnedHero[]; ready: boolean; alreadyFused: boolean; reason: string } {
+  const recipe = FUSIONS.find((f) => f.id === recipeId);
+  if (!recipe) return { owned: [], ready: false, alreadyFused: false, reason: 'Unknown fusion.' };
+  const owned = recipe.parents.map((pid) => s.heroes.find((h) => h.heroId === pid)).filter(Boolean) as OwnedHero[];
+  const alreadyFused = s.heroes.some((h) => h.heroId === recipe.def.id);
+  if (alreadyFused) return { recipe, owned, ready: false, alreadyFused, reason: `Fusion already achieved: ${recipe.def.name}.` };
+  if (owned.length < 2) return { recipe, owned, ready: false, alreadyFused, reason: `Requires both ${heroDef(recipe.parents[0]).name} and ${heroDef(recipe.parents[1]).name}.` };
+  if (owned.some((h) => h.level < recipe.minLevel)) return { recipe, owned, ready: false, alreadyFused, reason: `Both parents must be at least level ${recipe.minLevel}.` };
+  if (!canAfford(s, recipe.cost)) return { recipe, owned, ready: false, alreadyFused, reason: 'Cannot afford the fusion cost.' };
+  return { recipe, owned, ready: true, alreadyFused, reason: 'Compatible — fusion ready.' };
+}
+type FusionDefT = (typeof FUSIONS)[number];
+export function fuseHeroes(s: GameState, recipeId: string): FusionResult {
+  const st = fusionStatus(s, recipeId);
+  const recipe = st.recipe;
+  if (!recipe) return { ok: false, text: 'Unknown fusion recipe.' };
+  if (!st.ready) return { ok: false, text: `⚠️ Fusion blocked: ${st.reason}` };
+  spend(s, recipe.cost);
+  const level = Math.min(...st.owned.map((h) => h.level));
+  const hero: OwnedHero = { uid: 'fusion-' + recipe.id, heroId: recipe.def.id, level, xp: 0, stars: 4, artifactId: null, skillLevel: 2 };
+  s.heroes.push(hero);
+  const parentNames = st.owned.map((h) => heroDef(h.heroId).name).join(' + ');
+  pushJournal(s, { planetId: 'fusion-lab', kind: 'Hero Fusion', text: `${recipe.def.name} forged from ${parentNames} (both retained). Fusion level ${level}, ★4.` });
+  pushChronicle(s, `Fusion achieved: ${recipe.def.name} (${parentNames}).`);
+  return { ok: true, text: `🧬 FUSION! ${recipe.def.emoji} ${recipe.def.name} — ${recipe.def.title} (${recipe.def.rarity}) joins your roster at level ${level}. Both originals remain in your collection.`, hero };
 }
 
 export { ARTIFACTS, BUILDINGS, HEROES, LEGEND_HEROES, PLANETS, REALMS, SHIPS, TECHS };

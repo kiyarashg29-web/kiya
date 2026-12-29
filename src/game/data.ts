@@ -1,5 +1,5 @@
 import type {
-  ArtifactDef, BuildingDef, CommanderDef, HeroDef, MissionDef, PlanetDef, RealmDef, SagaBossDef, SagaChapterDef, ShipDef, StatKey, Stats, TechDef, HeroBond, Cost } from './types';
+  ArtifactDef, BuildingDef, CommanderDef, FusionDef, HeroDef, MissionDef, PlanetDef, RealmDef, SagaBossDef, SagaChapterDef, ShipDef, StatKey, Stats, TechDef, HeroBond, Cost } from './types';
 
 export const RESOURCE_META: Record<string, { name: string; icon: string; color: string }> = {
   energy: { name: 'Energy', icon: '⚡', color: '#facc15' },
@@ -63,7 +63,7 @@ export const HEROES: HeroDef[] = [
   H({ id: 'nyx', name: 'Nyx-Prime', title: 'Between-Star Entity', rarity: 'Cosmic', heroClass: 'Cosmic Entity', color: '#e879f9', emoji: '🌌', backstory: 'Not born, not built — assembled accidentally when six portals sneezed at once. Still deciding what to be.', skillName: 'Reality Unravel', skillText: 'Decimates one enemy, heals team.', base: { hp: 700, atk: 80, def: 28, spd: 20 }, synergyTag: 'cosmic' }),
   H({ id: 'omnimother', name: 'Omnimother', title: 'Seed of All Realms', rarity: 'Cosmic', heroClass: 'Support', color: '#f0abfc', emoji: '🌸', backstory: 'Every Verdance World-Tree dreams of her. She dreams of gardens large enough for everyone.', skillName: 'Genesis Bloom', skillText: 'Full-team revive burst + damage.', base: { hp: 600, atk: 55, def: 32, spd: 17 }, synergyTag: 'cosmic' }),
 ];
-export const heroDef = (id: string) => ALL_HEROES.find((h) => h.id === id)!;
+export const heroDef = (id: string) => ALL_HEROES.find((h) => h.id === id) ?? FUSIONS.find((f) => f.def.id === id)!.def;
 export const RARITY_WEIGHT: Record<string, number> = { Common: 42, Uncommon: 26, Rare: 17, Epic: 9, Legendary: 4, Mythic: 1.5, Cosmic: 0.5 };
 export const RARITY_COLOR: Record<string, string> = { Common: '#9ca3af', Uncommon: '#4ade80', Rare: '#38bdf8', Epic: '#c084fc', Legendary: '#f59e0b', Mythic: '#ef4444', Cosmic: '#e879f9' };
 
@@ -300,6 +300,147 @@ export const LEGEND_HEROES: HeroDef[] = [
 ];
 
 export const ALL_HEROES: HeroDef[] = [...HEROES, ...LEGEND_HEROES];
+
+// ---- Hero sprint: complete profiles (faction/element/role/ultimate/passive) ----
+// Original Legends roster — every hero gets a faction, element, combat role,
+// ultimate and passive. Base-18 gains full Legend-tier profile fields here.
+const FACTION_BY_TAG: Record<string, string> = {
+  verdance: 'Verdance Wardens', earthdefenders: 'Earthdefenders', webverse: 'Webverse Vigilantes',
+  cosmiccourt: 'The Cosmic Court', mutantkind: 'Mutantkind', starwardens: 'Star Wardens',
+  orrery: 'Machine Synod', pelagia: 'Tidecourt', sunder: 'Riftmarches Free Companies',
+  cindermaw: 'Ashen Dominion', cosmic: 'The Outer Dark', command: 'High Command', rimefall: 'Frostwatch',
+};
+const ELEMENT_BY_ID: Record<string, string> = {
+  kael: 'Nature', sister: 'Light', ignis: 'Fire', vex: 'Shadow', lyra: 'Void', azura: 'Starlight',
+  solgard: 'Light', yemaja: 'Water', khar: 'Fire', aurelion: 'Light', nyx: 'Void', omnimother: 'Life',
+  orun: 'Machine', brannok: 'Iron', tova: 'Earth', drex: 'Storm', 'the-archivist': 'Memory',
+  'pelagia-princess': 'Water', 'aegis-prime': 'Machine', stormlord: 'Storm', 'verdant-titan': 'Earth',
+  'sentinel-captain': 'Iron', 'sovereign-panther': 'Shadow', 'arachne-kid': 'Venom', 'ghost-web': 'Starlight',
+  'night-spider': 'Venom', 'noir-spider': 'Shadow', magnetar: 'Magnetism', 'tempest-queen': 'Storm',
+  rogueclaw: 'Feral', 'the-regent': 'Umbra', 'wile-trickster': 'Illusion', 'the-titan': 'Void',
+  'captain-aurora': 'Light', 'doctor-meridian': 'Time', 'bandit-r9': 'Scrap', elderbark: 'Nature', 'lotus-empath': 'Mind',
+};
+const ROLE_BY_CLASS: Record<string, string> = {
+  Warrior: 'Frontline Bruiser', Mage: 'Burst Caster', Support: 'Healer / Buffer', Assassin: 'Single-target Striker',
+  Engineer: 'Tech Specialist', Commander: 'Team Anchor', Defender: 'Tank / Wall', 'Cosmic Entity': 'Reality Warper',
+};
+const META_BY_ID: Record<string, Partial<HeroDef>> = {
+  kael: { ultimateName: "World-Tree's Last Stand", ultimateText: 'Roots spear upward through the battlefield, healing allies and crushing the front line.', passiveName: 'Mossbound', passiveText: 'Takes 15% less damage while standing in Verdance.' },
+  sister: { ultimateName: 'Lantern of the First Star', ultimateText: 'A dawn-bright flare heals the whole team and sears the darkest foe.', passiveName: 'Never Goes Out', passiveText: 'Allies regenerate a little health each round she stands.' },
+  drex: { ultimateName: 'Riftbreaker Cannonade', ultimateText: 'Unloads a full broadside from his shoulder rig at everything in front of him.', passiveName: 'Salvage Instinct', passiveText: 'Victories yield bonus credits when he is on the team.' },
+  tova: { ultimateName: 'Cathedral of Gears', ultimateText: 'Deploys a walking fortress of shields and turrets that guards the team.', passiveName: 'Quartermaster', passiveText: 'Training her costs 20% fewer credits.' },
+  ignis: { ultimateName: 'Mawheart Detonation', ultimateText: 'His core goes critical: enormous fire damage and a brief, glorious sun.', passiveName: 'Kindled Core', passiveText: 'Every 3rd attack ignites the target for bonus damage.' },
+  'pelagia-princess': { ultimateName: 'Tidecaller Decree', ultimateText: 'The ocean itself votes: a tidal wave grants allies speed and sweeps enemies mid-action.', passiveName: 'Royal Tide', passiveText: 'Water-allied teams gain +spd in Pelagia realms.' },
+  orun: { ultimateName: 'Clockwork Canonization', ultimateText: 'Saint-mode: every gear aligns, every shot lands true, all allies recharged.', passiveName: 'Perfect Mechanism', passiveText: 'Never misses; ignores 10% of enemy defense.' },
+  vex: { ultimateName: 'Sunderstep Assassination', ultimateText: 'She was never there. The target simply... stops. Massive single-target strike.', passiveName: 'Ruin Diver', passiveText: 'Bonus damage to enemies below half health.' },
+  brannok: { ultimateName: 'Iron Duumvir Barrage', ultimateText: 'Twin cannon platforms open fire in perfect, accounting-grade unison.', passiveName: 'Iron Ledger', passiveText: 'Gains attack each round he stays unbroken.' },
+  lyra: { ultimateName: 'Starless Oracle Eclipse', ultimateText: 'She eats the light above the battlefield: all enemies act last next round.', passiveName: 'Prophecy Debt', passiveText: 'Sees the killing blow coming: survives a fatal hit once per battle at 1 HP.' },
+  azura: { ultimateName: 'First Commander Ascendant', ultimateText: 'The Orrery itself salutes: orbital rings hammer every hostile.', passiveName: 'Starforged Will', passiveText: 'All allies gain +10% attack while she stands.' },
+  solgard: { ultimateName: 'Dawnbreaker Verdict', ultimateText: 'A blade of sunrise splits the enemy line front to back.', passiveName: 'First Light', passiveText: 'Deals bonus damage to shadow/void creatures.' },
+  yemaja: { ultimateName: 'Mother of Currents', ultimateText: 'Every river remembers her name: a healing flood that drowns the unworthy.', passiveName: 'Blessed Waters', passiveText: 'Heals allies additionally when using her skill.' },
+  khar: { ultimateName: 'The Unburnt', ultimateText: 'He burns last and longest — a walking eruption that cannot be put out.', passiveName: 'Ember Crown', passiveText: 'Reflects fire damage; gains attack as health falls.' },
+  'the-archivist': { ultimateName: 'Index of Dead Names', ultimateText: 'Reads the true names of the enemy: they weaken as the catalog closes.', passiveName: 'Keeper of Dead Names', passiveText: 'Enemies lose 8% defense whenever she uses her skill.' },
+  aurelion: { ultimateName: 'Throne of First Light', ultimateText: 'Radiance absolute: blinds and smites the entire enemy team.', passiveName: 'Amber Serenity', passiveText: 'Allies take 10% less damage while he stands.' },
+  nyx: { ultimateName: 'Between-Star Erasure', ultimateText: 'She deletes the space between the stars — and everything standing in it.', passiveName: 'Unwritten', passiveText: 'Chance to phase out of a killing blow entirely.' },
+  omnimother: { ultimateName: 'Seed of All Realms', ultimateText: 'A garden universe blooms: full-party healing and a forest of thorns strikes back.', passiveName: 'Mother of Currents', passiveText: 'Revives the garden each round: small HoT on all allies.' },
+};
+const ELEMENT_BY_TAG_FALLBACK: Record<string, string> = {
+  verdance: 'Nature', earthdefenders: 'Iron', webverse: 'Venom', cosmiccourt: 'Starlight',
+  mutantkind: 'Feral', starwardens: 'Light', orrery: 'Machine', pelagia: 'Water',
+  sunder: 'Rift', cindermaw: 'Fire', cosmic: 'Void', command: 'Iron', rimefall: 'Frost',
+};
+for (const h of ALL_HEROES) {
+  const m = META_BY_ID[h.id] ?? {};
+  if (m.universe) h.universe = m.universe;
+  if (m.ultimateName) h.ultimateName = m.ultimateName;
+  if (m.ultimateText) h.ultimateText = m.ultimateText;
+  if (m.passiveName) h.passiveName = m.passiveName;
+  if (m.passiveText) h.passiveText = m.passiveText;
+  if (!h.universe) h.universe = ({ verdance: 'Verdance', earthdefenders: 'Earthdefenders', webverse: 'Webverse', cosmiccourt: 'Cosmic Court', mutantkind: 'Earth', starwardens: 'Starwardens', orrery: 'Orrery', pelagia: 'Pelagia', sunder: 'Sunder', cindermaw: 'Cindermaw', cosmic: 'The Outer Dark', command: 'High Command', rimefall: 'Rimefall' } as Record<string, string>)[h.synergyTag] ?? 'The Multiverse';
+  if (!h.personality) h.personality = 'Steadfast';
+  h.faction = FACTION_BY_TAG[h.synergyTag] ?? 'Unaligned';
+  h.element = ELEMENT_BY_ID[h.id] ?? ELEMENT_BY_TAG_FALLBACK[h.synergyTag] ?? 'Aether';
+  h.role = ROLE_BY_CLASS[h.heroClass] ?? 'Versatile';
+}
+
+// ---- Hero sprint: FUSION system (original fan-made fusion forms) ----
+// Fusion creates a NEW hero form; both parent heroes are RETAINED (the player
+// chooses explicitly, with full preview, costs and consequences shown).
+export const FUSIONS: FusionDef[] = [
+  {
+    id: 'fuse-verdant-aegis', parents: ['kael', 'sister'], minLevel: 5,
+    cost: [{ resource: 'credits', amount: 1500 }, { resource: 'fragments', amount: 18 }, { resource: 'rareMatter', amount: 30 }],
+    blurb: 'The moss-armor knight and the lantern keeper, fused: a warden whose lantern roots an entire grove into the battlefield.',
+    def: {
+      id: 'verdant-aegis', name: 'Verdant Aegis', title: 'The Lantern Warden', rarity: 'Epic', heroClass: 'Warrior', color: '#34d399', emoji: '🌿',
+      universe: 'Verdance', faction: 'Verdance Wardens', element: 'Nature', role: 'Frontline Bruiser', personality: 'Serene · Rooted · Unyielding', synergyTag: 'verdance',
+      backstory: 'When Kael fell defending the World-Tree gates, Sister Mira lit her lantern inside his armor. The armor stood back up — root, steel and light woven into one warden that has not sat down since.',
+      skillName: 'Lanternfall Slash', skillText: 'A root-bound strike that heals the weakest ally for 10% of damage dealt.', ultimateName: "Warden's Grove", ultimateText: 'A grove erupts mid-battle: allies heal, enemies are rooted in place for a round.', passiveName: 'Rooted Light', passiveText: 'Takes 20% less damage; allies behind the warden take 10% less.', passiveKind: 'plating',
+      quip: 'Stand behind the light. The roots will hold.', base: { hp: 380, atk: 38, def: 32, spd: 11 },
+    },
+  },
+  {
+    id: 'fuse-tempest-aegis', parents: ['aegis-prime', 'stormlord'], minLevel: 10,
+    cost: [{ resource: 'credits', amount: 4000 }, { resource: 'rareMatter', amount: 120 }, { resource: 'darkEnergy', amount: 30 }],
+    blurb: 'Starforged armor meets a storm-heart: a flying arsenal that charges its cannons with living lightning.',
+    def: {
+      id: 'tempest-aegis', name: 'Tempest Aegis', title: 'The Stormforged Arsenal', rarity: 'Legendary', heroClass: 'Engineer', color: '#38bdf8', emoji: '🌩️',
+      universe: 'Earthdefenders', faction: 'Earthdefenders', element: 'Storm', role: 'Tech Specialist', personality: 'Brilliant · Boastful · Weatherproof', synergyTag: 'earthdefenders',
+      backstory: 'Aegis Prime\'s foundry and Thorin Stormlord\'s hammer argued for three days about whose lightning was better. The fusion suit settled it by simply becoming both, and now refuses to land when it rains — which is always.',
+      skillName: 'Thunderfall Barrage', skillText: 'Cannon-salvo calls lightning onto the weakest enemy, chaining to a second target.', ultimateName: 'Worldstorm Ascendant Array', ultimateText: 'Orbital cannons and the whole sky empty at once: massive damage to all enemies.', passiveName: 'Stormcharged Plating', passiveText: 'Uses her skill every 2nd round; takes 20% less damage.', passiveKind: 'stormcharge',
+      quip: 'I built a suit that argues with weather. Weather lost.', base: { hp: 520, atk: 62, def: 44, spd: 16 },
+    },
+  },
+  {
+    id: 'fuse-bulwark-titan', parents: ['verdant-titan', 'sentinel-captain'], minLevel: 8,
+    cost: [{ resource: 'credits', amount: 2500 }, { resource: 'titanium', amount: 300 }, { resource: 'fragments', amount: 25 }],
+    blurb: 'A mountain that apologizes to furniture, fused with the soldier who volunteered twice: the line, personified.',
+    def: {
+      id: 'bulwark-titan', name: 'Bulwark Titan', title: 'The Unmoved Line', rarity: 'Epic', heroClass: 'Warrior', color: '#60a5fa', emoji: '🏔️',
+      universe: 'Earthdefenders', faction: 'Earthdefenders', element: 'Earth', role: 'Tank / Wall', personality: 'Gentle · Dutiful · Immovable', synergyTag: 'earthdefenders',
+      backstory: 'The Titan sat down in front of a collapsing dam and simply did not move. The Captain sat down next to him. The dam, out of options, held. Now they patrol together, one immovable object with two hearts.',
+      skillName: 'Starshield Seismic Slam', skillText: 'Hurls a shield that lands like an earthquake on the front line.', ultimateName: 'Last Stand Rampart', ultimateText: 'Plants both feet and both shields: allies gain armor, he gains everything else.', passiveName: 'Rage Bulwark', passiveText: 'Takes 25% less damage; +40% attack below half health.', passiveKind: 'rage',
+      quip: 'NOW TITAN HOLD LINE.', base: { hp: 640, atk: 52, def: 50, spd: 8 },
+    },
+  },
+  {
+    id: 'fuse-spider-nexus', parents: ['arachne-kid', 'ghost-web'], minLevel: 8,
+    cost: [{ resource: 'credits', amount: 2000 }, { resource: 'fragments', amount: 22 }, { resource: 'crystals', amount: 150 }],
+    blurb: 'Friendly neighborhood meets stardust drummer: a blur that is somehow in three places and apologizing in all of them.',
+    def: {
+      id: 'spider-nexus', name: 'Spider Nexus', title: 'The Everywhere Neighbor', rarity: 'Legendary', heroClass: 'Assassin', color: '#a855f7', emoji: '🕸️',
+      universe: 'Webverse', faction: 'Webverse Vigilantes', element: 'Venom', role: 'Single-target Striker', personality: 'Quippy · Kind · Impossible to pin down', synergyTag: 'webverse',
+      backstory: 'Kid Arachne\'s jokes and Ghost-Web\'s drumlines merged mid-swing. The result finishes villains\' sentences for them, webs the punchline, and is usually gone before the echo arrives.',
+      skillName: 'Nexus Web-Strike', skillText: 'Strikes the weakest enemy from three angles; the third hit always crits.', ultimateName: 'Everywhere Finale', ultimateText: 'Every webline in the neighborhood sings at once: the whole enemy team is webbed and struck.', passiveName: 'Vengeful Neighbor', passiveText: 'Bonus damage after an ally falls; strikes twice when below half health.', passiveKind: 'vengeful',
+      quip: 'Sorry! Coming through! (From behind you.)', base: { hp: 340, atk: 56, def: 24, spd: 22 },
+    },
+  },
+  {
+    id: 'fuse-eclipse-oracle', parents: ['nyx', 'lyra'], minLevel: 15,
+    cost: [{ resource: 'credits', amount: 8000 }, { resource: 'darkEnergy', amount: 120 }, { resource: 'rareMatter', amount: 200 }],
+    blurb: 'The between-star entity and the starless oracle: prophecy with a void where its future should be — occupied.',
+    def: {
+      id: 'eclipse-oracle', name: 'Eclipse Oracle', title: 'The Unwritten Prophecy', rarity: 'Cosmic', heroClass: 'Mage', color: '#818cf8', emoji: '🌑',
+      universe: 'Cosmic Court', faction: 'The Outer Dark', element: 'Void', role: 'Reality Warper', personality: 'Serene · Terrifying · Oddly polite', synergyTag: 'cosmic',
+      backstory: 'Lyra read a future with Nyx standing in it. Nyx read Lyra reading it. The two perspectives fused into an Oracle who now answers questions by erasing the parts of tomorrow nobody needed.',
+      skillName: 'Eclipse Verdict', skillText: 'Deletes a stretch of battlefield: massive damage to the weakest enemy.', ultimateName: 'Between-Star Erasure', ultimateText: 'The space between stars closes over the enemy team: colossal damage to all.', passiveName: 'Stormcharged Void', passiveText: 'Uses her skill every 2nd round; phases out of one fatal hit per battle.', passiveKind: 'stormcharge',
+      quip: 'I have seen your ending. I declined to keep it.', base: { hp: 480, atk: 72, def: 30, spd: 15 },
+    },
+  },
+  {
+    id: 'fuse-celestial-mechanism', parents: ['orun', 'azura'], minLevel: 12,
+    cost: [{ resource: 'credits', amount: 5000 }, { resource: 'rareMatter', amount: 150 }, { resource: 'titanium', amount: 400 }],
+    blurb: 'The Clockwork Saint and the First Commander: a mechanism that salutes, calibrates, and then wins with coordinates.',
+    def: {
+      id: 'celestial-mechanism', name: 'Celestial Mechanism', title: 'The Clockwork Admiral', rarity: 'Legendary', heroClass: 'Engineer', color: '#fbbf24', emoji: '🪐',
+      universe: 'Orrery', faction: 'Machine Synod', element: 'Machine', role: 'Tech Specialist', personality: 'Precise · Devout · Deadpan', synergyTag: 'orrery',
+      backstory: 'Orun-9 prayed to the gears. Azura commanded them. Fused, the Celestial Mechanism files battle plans in triplicate, salutes the enemy, and dismantles them in the order specified by liturgy.',
+      skillName: 'Canonized Broadside', skillText: 'Orbital rings align and fire a liturgically perfect, unavoidable strike.', ultimateName: 'Orrery Ascendant', ultimateText: 'The whole mechanism salutes: every ally strikes true; every enemy is calibrated last.', passiveName: 'Field Command Protocol', passiveText: 'All allies gain +15% attack while she stands unbroken.', passiveKind: 'command',
+      quip: 'YOUR DEFEAT HAS BEEN SCHEDULED. PLEASE STAND BY.', base: { hp: 460, atk: 58, def: 42, spd: 14 },
+    },
+  },
+];
+export const FUSION_HEROES: HeroDef[] = FUSIONS.map((f) => f.def);
 export const LEGEND_UNIVERSES = ['Earthdefenders', 'Web-Verse', 'Cosmic Court', 'Mutantkind', 'Starwardens'] as const;
 
 /* Original Legends story campaign — separate chapter track in Missions. */

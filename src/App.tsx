@@ -1,5 +1,6 @@
 import { Component, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import MapCanvas from './components/MapCanvas';
+import { fuseHeroes, toggleFavorite } from './game/engine';
 import { adjustHeroLoyalty } from './game/engine';
 import { buildPlanetDefense, setPlanetSpecialization, setTradeRoute, surveyPlanet, upgradePlanet } from './game/engine';
 import { beginSagaBoss, makeSagaDecision, sagaBossLost, sagaBossTeam, sagaBossWon } from './game/engine';
@@ -791,6 +792,16 @@ export default function App() {
       const ok = mutate((s) => { const r = setTradeRoute(s, planetId, civId); txt = r.text; return r.ok; });
       pushToast(txt, ok === false ? 'error' : 'good');
       if (ok !== false) sfx.click();
+    },
+    toggleFavorite: (uid) => {
+      mutate((s) => { toggleFavorite(s, uid); return true; });
+      sfx.click();
+    },
+    fuseHeroes: (recipeId) => {
+      let txt = '';
+      const ok = mutate((s) => { const r = fuseHeroes(s, recipeId); txt = r.text; return r.ok; });
+      pushToast(txt, ok === false ? 'error' : 'good');
+      if (ok !== false) sfx.summon();
     },
     claimMission: (id) => {
       const md = CAMPAIGN.find((m) => m.id === id) ?? DAILY_POOL.find((m) => m.id === id) ?? LEGEND_CAMPAIGN.find((m) => m.id === id);

@@ -57,6 +57,9 @@ export interface HeroDef {
   synergyTag: string;
   /** Legends-roster extensions (original 'Legends of the Multiverse' heroes). */
   universe?: string;
+  faction?: string;
+  element?: string;
+  role?: string;
   personality?: string;
   passiveName?: string;
   passiveText?: string;
@@ -66,6 +69,8 @@ export interface HeroDef {
   /** Short original battle quip shown occasionally when using skills. */
   quip?: string;
 }
+
+export interface FusionDef { id: string; parents: [string, string]; minLevel: number; cost: Cost[]; blurb: string; def: HeroDef; }
 
 export interface OwnedHero {
   uid: string;
@@ -262,6 +267,7 @@ export interface GameState {
   saga: SagaState; // V15 Ancient Entity Saga progression (persists across ascensions)
   planetDev: Record<string, PlanetDev>; // V16 per-colony development (lazy defaults for older colonies)
   heroLoyalty: Record<string, number>; // V17 hero uid -> loyalty 0..100 (default 50)
+  favHeroes: string[]; // hero sprint: favorited hero uids
   councilChair: string; // V17 Galactic Council chair: 'player' | civId | '' (none yet)
   lastElectionDay: number;
   alliance: { name: string; level: number; points: number } | null;

@@ -1,5 +1,13 @@
 # MULTIVERSE WAR — Changelog
 
+## v19 — Hero sprint: profiles, bond-bond ranks, favorites, FUSION — 2026-12-29
+- Complete profiles for all 38 original Legends heroes (+6 fusion forms): faction, element, role, universe, ultimate + passive (base 18 completed via metadata enrichment).
+- Level cap raised 60 → 100; hero ranks (Bronze→Mythic) from level/stars/skill; exact next-level stat preview in the detail panel.
+- FUSION Laboratory: 6 original fusion recipes (e.g. Kael+Sister → Verdant Aegis; Aegis Prime+Stormlord → Tempest Aegis; Nyx+Lyra → Eclipse Oracle) — gated by ownership/min-level/cost, previewed in full, each achievable once; parents are RETAINED and the fused hero progresses normally. Journal + Chronicle record fusions.
+- Collection UI: search (name/faction/element/role), rarity filter, sort (power/level/name/rarity), favorites-only view + per-hero favorites, two-hero comparison table, team synergy/bonds panel with exact ATK/HP percentages.
+- Note: the roster remains the original 'Legends of the Multiverse' (Marvel characters/art require authorization and were not used); portraits are procedural by class/color/rarity, so fusion forms look distinct.
+- Tests 122/122.
+
 ## v18 — Galactic politics & people (roadmap V17+) — 2026-12-29
 - Galactic Council elections every 30 days (deterministic scores from power/relations/pacts; player chair = +50% trade income, recorded in `councilChair`).
 - Civilization revolutions for impoverished powers (stance rotation, economy reset, relation shocks, Chronicle).
