@@ -55,6 +55,16 @@ export interface HeroDef {
   skillText: string;
   base: { hp: number; atk: number; def: number; spd: number };
   synergyTag: string;
+  /** Legends-roster extensions (original 'Legends of the Multiverse' heroes). */
+  universe?: string;
+  personality?: string;
+  passiveName?: string;
+  passiveText?: string;
+  passiveKind?: string;
+  ultimateName?: string;
+  ultimateText?: string;
+  /** Short original battle quip shown occasionally when using skills. */
+  quip?: string;
 }
 
 export interface OwnedHero {
@@ -172,6 +182,8 @@ export interface CombatUnit {
   def: number;
   spd: number;
   skillName: string;
+  passiveKind?: string;
+  quip?: string;
   side: 'player' | 'enemy';
   heroUid?: string;
 }

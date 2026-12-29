@@ -239,3 +239,40 @@ public/art/ (6 realm key-art JPGs) · GRAPHICS.md · PROJECT_STATUS.md · HANDOV
   play (seconds→minutes) rather than multi-hour mobile-game waits.
 - The bot and Worker were syntax/type checked but not run against live
   Telegram/Cloudflare accounts (no credentials in this environment).
+
+---
+
+## 🌌 v4 — Legends of the Multiverse (original prototype roster)
+
+> **IP note (per the v4 brief itself):** official Marvel characters/artwork are
+> used only "where legally authorized." This build ships **original,
+> archetype-inspired legends** — no official Marvel names, logos, artwork, or
+> dialogue — filling the same clear roles (armored inventor, storm lord,
+> verdant titan, sentinel captain, sovereign panther, web-slingers, cosmic
+> court, mutants, starwardens) under original identities. With a license, the
+> official roster swaps into `LEGEND_HEROES` in `src/game/data.ts` only — the
+> engine, UI, and save format already support it.
+
+- **20 Legends across 5 universes** (Earthdefenders, Web-Verse, Cosmic Court,
+  Mutantkind, Starwardens) in a new **Heroes → 🌌 Legends of the Multiverse**
+  tab: locked silhouettes with UNDISCOVERED badges, personality, backstory,
+  skill, ultimate, passive, and an original quip per legend (quips also fire
+  in the battle log).
+- **Passives drive the real combat engine** (`simulateBattle`): plating (−25%
+  damage taken), stormcharge/arcane (skill every 2nd round), rage (+50% ATK
+  below 50% HP), vengeful stacking, commander aura (+15% ATK to allies),
+  guardian taunt (60%), reflex dodge (30%), precise crits, drain/siphon
+  lifesteal, personal regen, and team aura-regen. All outcomes are calculated
+  from the same seeded deterministic engine — no fake battles.
+- **Legend summon** (400⬢ / 80◆ / 20●): rarity-weighted roll; duplicates
+  convert to +120 XP. Legends level, equip artifacts, and join teams/teams of
+  synergy exactly like classic heroes (`ALL_HEROES` = 38 total).
+- **Story: Council of Echoes** — a 6-chapter sequential narrative campaign
+  (Missions → Legends Story) with original dialogue and resource rewards.
+- **Living-city bursts**: construction/upgrade completion now fires a color
+  ring + spark burst (bigger for level 4+) in the real Empire renderer.
+- Distinct original SVG headgear/identities for all 20 legends
+  (`LegendHeadgear` in `HeroPortrait.tsx`).
+- Saves remain compatible: legend fields are optional backfilled fields;
+  existing v1–v3 progress is untouched. A pre-change backup is kept in
+  `backups/multiverse-war-pre-legends-v3.zip` (local only, git-ignored).

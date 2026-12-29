@@ -1,10 +1,10 @@
 import { useState } from 'react';
 import {
-  ACHIEVEMENTS, ARTIFACTS, BUILDINGS, CAMPAIGN, DAILY_POOL, DYNAMIC_EVENTS, HEROES, PLANETS, REALMS, RESOURCE_META,
+  ACHIEVEMENTS, ALL_HEROES, ARTIFACTS, BUILDINGS, CAMPAIGN, DAILY_POOL, DYNAMIC_EVENTS, HEROES, LEGEND_CAMPAIGN, LEGEND_HEROES, PLANETS, REALMS, RESOURCE_META,
   SHIPS, SIMULATED_RIVALS, TECHS, artifactDef, buildingDef, heroDef, planetDef, realmDef, shipDef, techDef,
 } from '../game/data';
 import {
-  SUMMON_COST, SUMMON10_COST, canAfford, defensePower, empirePower, evolutionCost, explorationMultiplier,
+  LEGEND_SUMMON_COST, SUMMON_COST, SUMMON10_COST, canAfford, defensePower, empirePower, evolutionCost, explorationMultiplier,
   fleetPower, heroPower, heroStats, planetExploreRewards, productionPerSecond, synergyBonus, xpForLevel,
 } from '../game/engine';
 import { sfx } from '../game/audio';
@@ -34,6 +34,7 @@ export interface GameActions {
   renamePlayer: (name: string) => void;
   setGraphics: (q: GraphicsQuality) => void;
   claimAchievement: (id: string) => void;
+  summonLegend: () => void;
 }
 
 export function CostLine({ costs, s }: { costs: { resource: ResourceId; amount: number }[]; s: GameState }) {
@@ -65,6 +66,7 @@ const rarityClass = (r: string) => `rarity-${r.toLowerCase()}`;
 
 export function HeroesView({ s, act }: { s: GameState; act: GameActions }) {
   const [selUid, setSelUid] = useState<string | null>(s.heroes[0]?.uid ?? null);
+  const [tab, setTab] = useState<'collection' | 'legends'>('collection');
   const sel: OwnedHero | undefined = s.heroes.find((h) => h.uid === selUid) ?? s.heroes[0];
   const syn = synergyBonus(s);
   const teamPower = s.team.reduce((a, uid) => { const h = s.heroes.find((x) => x.uid === uid); return a + (h ? heroPower(s, h) : 0); }, 0);
@@ -85,8 +87,16 @@ export function HeroesView({ s, act }: { s: GameState; act: GameActions }) {
         </div>
       </div>
 
+      <div className="roster-tabs" role="tablist" aria-label="Hero roster">
+        <button role="tab" aria-selected={tab === 'collection'} className={tab === 'collection' ? 'on' : ''} onClick={() => { setTab('collection'); sfx.click(); }}>🏛️ Empire Collection ({s.heroes.length})</button>
+        <button role="tab" aria-selected={tab === 'legends'} className={tab === 'legends' ? 'on' : ''} onClick={() => { setTab('legends'); sfx.portal(); }}>🌌 Legends of the Multiverse ({LEGEND_HEROES.filter((l) => s.heroes.some((h) => h.heroId === l.id)).length}/{LEGEND_HEROES.length})</button>
+      </div>
+      {tab === 'legends' ? (
+        <LegendsRoster s={s} act={act} onSelectOwned={(uid) => { setSelUid(uid); setTab('collection'); }} />
+      ) : (
+      <>
       <div className="stat-strip">
-        <span>Heroes owned <b>{s.heroes.length} / {HEROES.length}</b></span>
+        <span>Heroes owned <b>{s.heroes.length} / {ALL_HEROES.length}</b></span>
         <span>Team power <b>{teamPower.toLocaleString()}</b></span>
         <span>Synergy <b>{syn.pairs ? `+${syn.pct}% (${syn.tags.join(', ')})` : 'none — match tags for +10%'}</b></span>
         <span>Team slots <b>{s.team.length}/3</b></span>
@@ -108,6 +118,7 @@ export function HeroesView({ s, act }: { s: GameState; act: GameActions }) {
                   <b>{d.name}</b>
                   <small>{d.title}</small>
                   <span className={`rarity-tag ${rarityClass(d.rarity)}`}>{d.rarity} · {d.heroClass}</span>
+                  {d.universe && <small className="universe-chip">🌌 {d.universe}</small>}
                   <small>Lv.{h.level} · {'★'.repeat(h.stars)}{'☆'.repeat(5 - h.stars)} · Pwr {heroPower(s, h).toLocaleString()}</small>
                 </div>
               </button>
@@ -142,6 +153,16 @@ export function HeroesView({ s, act }: { s: GameState; act: GameActions }) {
                 <span>🎯 Skill <b>{d.skillName} Lv.{sel.skillLevel}</b></span><span>🧬 Synergy <b>{d.synergyTag}</b></span>
               </div>
               <p className="muted">{d.skillText} Skill upgrade: +damage/healing per level (real effect in combat).</p>
+              {d.universe && (
+                <div className="legend-lore">
+                  <div className="ability-block"><b>🌌 Universe</b><span>{d.universe} · Synergy tag: {d.synergyTag}</span></div>
+                  <div className="ability-block"><b>🎭 Personality</b><span>{d.personality}</span></div>
+                  <div className="ability-block"><b>🎯 Skill — {d.skillName}</b><span>{d.skillText}</span></div>
+                  {d.ultimateName && <div className="ability-block ult"><b>💥 Ultimate — {d.ultimateName}</b><span>{d.ultimateText}</span></div>}
+                  {d.passiveName && <div className="ability-block passive"><b>✨ Passive — {d.passiveName}</b><span>{d.passiveText}</span></div>}
+                  {d.quip && <p className="quip">“{d.quip}”</p>}
+                </div>
+              )}
 
               <label className="field">Equipped artifact
                 <select value={sel.artifactId ?? ''} onChange={(e) => act.equipArtifact(sel.uid, e.target.value || null)}>
@@ -160,6 +181,85 @@ export function HeroesView({ s, act }: { s: GameState; act: GameActions }) {
             </aside>
           );
         })()}
+      </div>
+      </>
+      )}
+    </div>
+  );
+}
+
+
+/* ================= LEGENDS OF THE MULTIVERSE (prototype roster) ================= */
+function LegendsRoster({ s, act, onSelectOwned }: { s: GameState; act: GameActions; onSelectOwned: (uid: string) => void }) {
+  const [selId, setSelId] = useState<string>(LEGEND_HEROES[0].id);
+  const def = LEGEND_HEROES.find((l) => l.id === selId) ?? LEGEND_HEROES[0];
+  const owned = s.heroes.find((h) => h.heroId === def.id);
+  const canSummon = canAfford(s, LEGEND_SUMMON_COST);
+  return (
+    <div>
+      <div className="notice warn" style={{ marginTop: 0 }}>
+        🌌 <b>Legends Prototype Roster:</b> twenty original heroes inspired by classic multiverse archetypes —
+        armored inventors, storm lords, web-slingers, tricksters and titans — with fully original names, stories,
+        personalities, abilities and artwork. No official Marvel characters, artwork, logos or dialogue are used;
+        this is the clean-room placeholder roster ready to be swapped for licensed content if permissions are secured.
+        Legends fight in the real combat engine with unique passives, ultimates and universe synergies.
+      </div>
+      <div className="split">
+        <div>
+          <div className="hero-grid">
+            {LEGEND_HEROES.map((l) => {
+              const has = s.heroes.some((h) => h.heroId === l.id);
+              return (
+                <button key={l.id} className={`hero-card rarity-${l.rarity.toLowerCase()} ${selId === l.id ? 'selected' : ''} ${has ? '' : 'legend-locked'}`} onClick={() => { setSelId(l.id); sfx.click(); }}>
+                  <div className="hero-portrait" style={{ borderColor: l.color }}>
+                    <HeroPortrait hero={l} />
+                    <span className="hero-emoji-badge">{l.emoji}</span>
+                    {!has && <span className="legend-lock-badge">UNDISCOVERED</span>}
+                  </div>
+                  <div className="hero-meta">
+                    <b>{l.name}</b><small>{l.title}</small>
+                    <span className={`rarity-tag rarity-${l.rarity.toLowerCase()}`}>{l.rarity} · {l.heroClass}</span>
+                    <small>🌌 {l.universe}</small>
+                  </div>
+                </button>
+              );
+            })}
+          </div>
+        </div>
+        <aside className="panel detail-panel">
+          <div className="detail-hero" style={{ background: `linear-gradient(150deg, ${def.color}66, transparent)` }}>
+            <div className="detail-art" style={{ borderColor: def.color }}><HeroPortrait hero={def} large /></div>
+            <div>
+              <h3>{def.name}</h3><small>{def.title}</small>
+              <div><span className={`rarity-tag rarity-${def.rarity.toLowerCase()}`}>{def.rarity}</span> <span className="tag">🌌 {def.universe}</span></div>
+              <small className="muted">{def.personality}</small>
+            </div>
+          </div>
+          <p className="lore">{def.backstory}</p>
+          <div className="legend-lore">
+            <div className="ability-block"><b>🎯 Skill — {def.skillName}</b><span>{def.skillText}</span></div>
+            {def.ultimateName && <div className="ability-block ult"><b>💥 Ultimate — {def.ultimateName}</b><span>{def.ultimateText}</span></div>}
+            {def.passiveName && <div className="ability-block passive"><b>✨ Passive — {def.passiveName}</b><span>{def.passiveText}</span></div>}
+          </div>
+          {def.quip && <p className="quip">“{def.quip}”</p>}
+          <div className="stat-grid">
+            <span>❤️ HP <b>{def.base.hp.toLocaleString()}</b></span><span>⚔️ ATK <b>{def.base.atk}</b></span>
+            <span>🛡️ DEF <b>{def.base.def}</b></span><span>💨 SPD <b>{def.base.spd}</b></span>
+          </div>
+          <div className="btn-col">
+            {owned ? (
+              <>
+                <button className="btn btn-primary" onClick={() => onSelectOwned(owned.uid)}>Open in Collection (Lv.{owned.level} · ★{owned.stars})</button>
+                <button className="btn" onClick={() => act.toggleTeam(owned.uid)}>{s.team.includes(owned.uid) ? 'Remove from team' : 'Add to team'}</button>
+              </>
+            ) : (
+              <button className="btn btn-gold" disabled={!canSummon} onClick={() => act.summonLegend()}>
+                🌌 Summon {def.name} legend<br /><CostLine s={s} costs={LEGEND_SUMMON_COST} />
+              </button>
+            )}
+          </div>
+          <p className="muted tiny">Legend summon draws from the whole Legends roster (rarity-weighted). Duplicates empower the owned legend (+120 XP).</p>
+        </aside>
       </div>
     </div>
   );
@@ -410,6 +510,29 @@ export function MissionsView({ s, act }: { s: GameState; act: GameActions }) {
                 <small className="muted">{Math.min(cur, md.target)} / {md.target} · Reward <CostLine s={s} costs={md.rewards} /> · +{md.xp} commander XP</small>
               </div>
               <button className="btn btn-primary" disabled={!done || claimed || !prevClaimed} onClick={() => act.claimMission(md.id)} title={!prevClaimed ? 'Complete the previous chapter first' : ''}>
+                {claimed ? '✓ Done' : done ? (prevClaimed ? 'Claim' : 'Locked') : '…'}
+              </button>
+            </article>
+          );
+        })}
+      </div>
+
+      <h3 className="section-title">🌌 Legends Story — Council of Echoes</h3>
+      <p className="muted" style={{ marginTop: -4 }}>An original multiverse saga: portals are breeding legends from every corner of reality, and the Cosmic Court wants them found first.</p>
+      <div className="campaign-list">
+        {LEGEND_CAMPAIGN.map((md, i) => {
+          const { cur, done } = missionProgress(s, md);
+          const claimed = s.claimedMissions.includes(md.id);
+          const prevClaimed = i === 0 || s.claimedMissions.includes(LEGEND_CAMPAIGN[i - 1].id);
+          return (
+            <article key={md.id} className={`mission-row ${claimed ? 'claimed' : ''} ${done && !claimed ? 'ready' : ''}`}>
+              <span className="mission-icon">{md.icon}</span>
+              <div className="mission-body">
+                <b>{md.title}</b><small>{md.desc}</small>
+                <div className="progress-track"><div style={{ width: `${Math.min(100, (cur / md.target) * 100)}%` }} /></div>
+                <small className="muted">{Math.min(cur, md.target)} / {md.target} · Reward <CostLine s={s} costs={md.rewards} /> · +{md.xp} commander XP</small>
+              </div>
+              <button className="btn btn-primary" disabled={!done || claimed || !prevClaimed} onClick={() => act.claimMission(md.id)} title={!prevClaimed ? 'Complete the previous legend chapter first' : ''}>
                 {claimed ? '✓ Done' : done ? (prevClaimed ? 'Claim' : 'Locked') : '…'}
               </button>
             </article>

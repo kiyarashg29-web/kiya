@@ -138,3 +138,23 @@ accepts a real Mini App `initData`.
 - Keep `npm test` and `npm run build` green; add engine tests for new systems
   (the engine is intentionally pure and testable without a browser).
 - Bump `GameState.version` + migration in `deserialize()` when changing the save shape.
+
+
+---
+
+## v4 handover notes — Legends of the Multiverse
+
+- **Licensed swap-in point:** if/when official character licensing is secured,
+  replace the `LEGEND_HEROES` entries in `src/game/data.ts` (same fields:
+  id/name/title/rarity/heroClass/color/emoji/universe/personality/synergyTag/
+  backstory/skillName/skillText/ultimateName/ultimateText/passiveName/
+  passiveText/passiveKind/quip/base) and add matching `LegendHeadgear` cases
+  in `src/components/HeroPortrait.tsx`. Engine, summon, roster UI, story
+  campaign wiring, and saves need no changes.
+- Passive kinds are engine switches in `simulateBattle` (engine.ts):
+  `plating, stormcharge, rage, vengeful, command, guardian, reflex, precise,
+  drain, siphon, arcane, regen, aura-regen`. Unknown kinds are ignored safely.
+- `LEGEND_CAMPAIGN` chapters resolve through the same `claimMission` path as
+  the classic campaign; keep rewards in Cost[] format.
+- Balance knobs: `LEGEND_SUMMON_COST` (engine.ts), rarity weights in
+  `rollLegend`, passive magnitudes inline in `simulateBattle`.

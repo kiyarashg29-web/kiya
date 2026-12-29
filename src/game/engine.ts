@@ -1,5 +1,5 @@
 import {
-  ARTIFACTS, BUILDINGS, HEROES, PLANETS, RARITY_WEIGHT, REALMS, SHIPS, TECHS,
+  ARTIFACTS, BUILDINGS, HEROES, LEGEND_HEROES, PLANETS, RARITY_WEIGHT, REALMS, SHIPS, TECHS,
   artifactDef, buildingDef, heroDef, planetDef, realmDef, shipDef, techDef,
 } from './data';
 import type {
@@ -353,6 +353,16 @@ export function rollHero(rng: () => number = Math.random): string {
 
 export const SUMMON_COST: Cost[] = [{ resource: 'credits', amount: 300 }, { resource: 'crystals', amount: 60 }];
 export const SUMMON10_COST: Cost[] = [{ resource: 'credits', amount: 2400 }, { resource: 'crystals', amount: 480 }];
+export const LEGEND_SUMMON_COST: Cost[] = [{ resource: 'credits', amount: 400 }, { resource: 'crystals', amount: 80 }, { resource: 'darkEnergy', amount: 20 }];
+
+/** Weighted roll within the Legends prototype roster (rarity-weighted like classic summons). */
+export function rollLegend(rng: () => number = Math.random): string {
+  const weights = LEGEND_HEROES.map((h) => ({ h, w: RARITY_WEIGHT[h.rarity] ?? 5 }));
+  const total = weights.reduce((a, x) => a + x.w, 0);
+  let r = rng() * total;
+  for (const x of weights) { r -= x.w; if (r <= 0) return x.h.id; }
+  return LEGEND_HEROES[LEGEND_HEROES.length - 1].id;
+}
 
 export function evolutionCost(h: OwnedHero): Cost[] {
   // Duplicate copies are represented by spending fragments + rare matter.
@@ -376,17 +386,23 @@ export function synergyBonus(s: GameState): { pairs: number; pct: number; tags: 
 function toUnit(s: GameState, h: OwnedHero): CombatUnit {
   const def = heroDef(h.heroId);
   const st = heroStats(s, h);
-  return { name: def.name, emoji: def.emoji, color: def.color, hp: st.hp, maxHp: st.hp, atk: st.atk, def: st.def, spd: st.spd, skillName: def.skillName, side: 'player', heroUid: h.uid };
+  return { name: def.name, emoji: def.emoji, color: def.color, hp: st.hp, maxHp: st.hp, atk: st.atk, def: st.def, spd: st.spd, skillName: def.skillName, passiveKind: def.passiveKind, quip: def.quip, side: 'player', heroUid: h.uid };
 }
 
 export function teamUnits(s: GameState): CombatUnit[] {
   const syn = synergyBonus(s);
+  const hasCommander = s.team.some((uid) => {
+    const h = s.heroes.find((x) => x.uid === uid);
+    return h && heroDef(h.heroId).passiveKind === 'command';
+  });
   return s.team
     .map((uid) => s.heroes.find((h) => h.uid === uid))
     .filter(Boolean)
     .map((h) => {
       const u = toUnit(s, h!);
+      const def = heroDef(h!.heroId);
       if (syn.pairs > 0) { u.atk = Math.round(u.atk * (1 + syn.pct / 100)); u.hp = u.maxHp = Math.round(u.hp * (1 + syn.pct / 200)); }
+      if (hasCommander && def.passiveKind !== 'command') u.atk = Math.round(u.atk * 1.15);
       return u;
     });
 }
@@ -425,13 +441,25 @@ export function simulateBattle(player: CombatUnit[], enemy: CombatUnit[], seed =
   const alive = (arr: CombatUnit[]) => arr.filter((u) => u.hp > 0);
   while (alive(P).length && alive(E).length && round < 30) {
     round += 1;
+    // aura-regen passives (e.g. Lotus): every living ally mends each round
+    if (alive(P).some((u) => u.passiveKind === 'aura-regen')) {
+      for (const u of alive(P)) u.hp = Math.min(u.maxHp, u.hp + Math.round(u.maxHp * 0.03));
+    }
     const order = [...alive(P), ...alive(E)].sort((a, b) => b.spd - a.spd || rng() - 0.5);
     for (const unit of order) {
       if (unit.hp <= 0) continue;
       const foes = alive(unit.side === 'player' ? E : P);
       const allies = alive(unit.side === 'player' ? P : E);
       if (!foes.length) break;
-      const useSkill = round % 3 === 0;
+      // personal regeneration passives
+      if (unit.passiveKind === 'regen' && unit.hp > 0) {
+        const heal = Math.round(unit.maxHp * 0.05);
+        unit.hp = Math.min(unit.maxHp, unit.hp + heal);
+        pushLog(round, `${unit.emoji} ${unit.name}'s passive restores ${heal} HP.`);
+        if (!alive(unit.side === 'player' ? E : P).length) break;
+      }
+      const fastSkill = unit.passiveKind === 'arcane' || unit.passiveKind === 'stormcharge';
+      const useSkill = fastSkill ? round % 2 === 0 : round % 3 === 0;
       // Support-ish skills: if this unit is much weaker in atk than hp suggests, heal sometimes.
       const weakestAlly = [...allies].sort((a, b) => a.hp / a.maxHp - b.hp / b.maxHp)[0];
       if (useSkill && weakestAlly && weakestAlly.hp / weakestAlly.maxHp < 0.45 && unit.atk < weakestAlly.atk * 0.75) {
@@ -440,16 +468,39 @@ export function simulateBattle(player: CombatUnit[], enemy: CombatUnit[], seed =
         pushLog(round,  `${unit.emoji} ${unit.name} uses ${unit.skillName} — heals ${weakestAlly.name} for ${heal}.`);
         continue;
       }
-      const target = [...foes].sort((a, b) => a.hp - b.hp)[0]; // focus fire weakest
+      let target = [...foes].sort((a, b) => a.hp - b.hp)[0]; // focus fire weakest
+      // guardian taunt: a warded ally draws most attacks
+      const guardian = foes.find((u) => u.passiveKind === 'guardian');
+      if (guardian && rng() < 0.6) target = guardian;
+      // reflex / illusory dodge
+      if (target.passiveKind === 'reflex' && rng() < 0.3) {
+        pushLog(round, `${target.emoji} ${target.name} dodges the attack — not even close.`);
+        continue;
+      }
+      // dynamic attack: rage below half HP, vengeful stacking per fallen ally
+      let atkVal = unit.atk;
+      if (unit.passiveKind === 'rage' && unit.hp < unit.maxHp * 0.5) atkVal = Math.round(atkVal * 1.5);
+      const teamAll = unit.side === 'player' ? P : E;
+      const fallenAllies = teamAll.filter((u) => u.hp <= 0).length;
+      if (unit.passiveKind === 'vengeful' && fallenAllies > 0) atkVal = Math.round(atkVal * (1 + fallenAllies * 0.25));
+      const platingMult = target.passiveKind === 'plating' ? 0.75 : 1;
+      const quipSuffix = () => (unit.quip && rng() < 0.3 ? ` "${unit.quip}"` : '');
+      let dealt = 0;
       if (useSkill) {
-        const dmg = Math.max(1, Math.round((unit.atk * 1.8 - target.def * 0.5) * (0.9 + rng() * 0.3)));
-        target.hp -= dmg;
-        pushLog(round,  `${unit.emoji} ${unit.name} unleashes ${unit.skillName} on ${target.name} for ${dmg} damage!`);
+        const dmg = Math.max(1, Math.round((atkVal * 1.8 - target.def * 0.5) * (0.9 + rng() * 0.3) * platingMult));
+        target.hp -= dmg; dealt = dmg;
+        pushLog(round,  `${unit.emoji} ${unit.name} unleashes ${unit.skillName} on ${target.name} for ${dmg} damage!${quipSuffix()}`);
       } else {
-        const crit = rng() < 0.12;
-        const dmg = Math.max(1, Math.round((unit.atk - target.def * 0.65) * (0.85 + rng() * 0.35) * (crit ? 1.6 : 1)));
-        target.hp -= dmg;
-        pushLog(round,  `${unit.emoji} ${unit.name} strikes ${target.name} for ${dmg}${crit ? ' CRITICAL!' : ''}.`);
+        const critCh = 0.12 + (unit.passiveKind === 'precise' ? 0.25 : 0);
+        const crit = rng() < critCh;
+        const dmg = Math.max(1, Math.round((atkVal - target.def * 0.65) * (0.85 + rng() * 0.35) * (crit ? 1.6 : 1) * platingMult));
+        target.hp -= dmg; dealt = dmg;
+        pushLog(round,  `${unit.emoji} ${unit.name} strikes ${target.name} for ${dmg}${crit ? ' CRITICAL!' : ''}.${quipSuffix()}`);
+      }
+      // lifesteal / siphon passives
+      if (dealt > 0 && unit.hp > 0) {
+        if (unit.passiveKind === 'drain') unit.hp = Math.min(unit.maxHp, unit.hp + Math.round(dealt * 0.25));
+        if (unit.passiveKind === 'siphon' && useSkill) unit.hp = Math.min(unit.maxHp, unit.hp + Math.round(dealt * 0.3));
       }
       if (target.hp <= 0) pushLog(round,  `💀 ${target.name} has fallen!`);
     }
@@ -605,4 +656,4 @@ export function deserialize(raw: string): GameState | null {
   } catch { return null; }
 }
 
-export { ARTIFACTS, BUILDINGS, HEROES, PLANETS, REALMS, SHIPS, TECHS };
+export { ARTIFACTS, BUILDINGS, HEROES, LEGEND_HEROES, PLANETS, REALMS, SHIPS, TECHS };

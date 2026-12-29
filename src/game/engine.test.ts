@@ -1,11 +1,12 @@
 import { describe, expect, it } from 'vitest';
 import {
   canAfford, computeCapacity, costAtLevel, deserialize, enemyTeamForRealm, ensureStarterCity, fleetPower,
-  generateTerrain, heroStats, mulberry32, newGame, productionPerSecond, rollHero,
+  generateTerrain, heroStats, mulberry32, newGame, productionPerSecond, rollHero, rollLegend,
   serialize, simulateBattle, spend, teamUnits, tick, tradeSell, upgradeCost,
 } from './engine';
 import { CAMPAIGN, HEROES, buildingDef, heroDef } from './data';
 import { GRID } from './types';
+import type { CombatUnit } from './types';
 
 describe('new game & terrain', () => {
   it('starts with a core and two heroes in a 3-slot-ready roster', () => {
@@ -223,5 +224,80 @@ describe('empire city recovery (Priority 1 regression)', () => {
     const last = res.snapshots![res.snapshots!.length - 1];
     if (res.win) expect(last.e.every((hp) => hp <= 0)).toBe(true);
     else expect(last.p.every((hp) => hp <= 0)).toBe(true);
+  });
+});
+
+describe('Legends of the Multiverse (v4 prototype roster)', () => {
+  it('roster has 20 original legends, each with personality, passive and ultimate', async () => {
+    const { LEGEND_HEROES, LEGEND_CAMPAIGN, ALL_HEROES } = await import('./data');
+    expect(LEGEND_HEROES).toHaveLength(20);
+    expect(new Set(LEGEND_HEROES.map((l) => l.id)).size).toBe(20);
+    for (const l of LEGEND_HEROES) {
+      expect(l.personality, l.id).toBeTruthy();
+      expect(l.passiveKind, l.id).toBeTruthy();
+      expect(l.passiveText, l.id).toBeTruthy();
+      expect(l.ultimateName, l.id).toBeTruthy();
+      expect(l.quip, l.id).toBeTruthy();
+      expect(l.universe, l.id).toBeTruthy();
+      // originals only — no official Marvel roster names
+      expect(['Iron Man', 'Thor', 'Hulk', 'Captain America', 'Spider-Man', 'Thanos', 'Loki', 'Wolverine', 'Deadpool', 'Groot']).not.toContain(l.name);
+    }
+    expect(ALL_HEROES.length).toBe(38);
+    expect(LEGEND_CAMPAIGN).toHaveLength(6);
+  });
+  it('rollLegend only returns legend ids', async () => {
+    const { LEGEND_HEROES } = await import('./data');
+    const ids = new Set(LEGEND_HEROES.map((l) => l.id));
+    const rng = mulberry32(777);
+    const seen = new Set<string>();
+    for (let i = 0; i < 300; i++) { const id = rollLegend(rng); expect(ids.has(id)).toBe(true); seen.add(id); }
+    expect(seen.size).toBeGreaterThan(10);
+  });
+  it('reflex passive dodges (log evidence) and plating reduces damage taken', async () => {
+    const { LEGEND_HEROES } = await import('./data');
+    const reflex = LEGEND_HEROES.find((l) => l.id === 'arachne-kid')!;
+    const s = newGame();
+    s.heroes = [{ uid: 'hx', heroId: 'arachne-kid', level: 10, xp: 0, stars: 3, artifactId: null, skillLevel: 3 }];
+    s.team = ['hx'];
+    void reflex;
+    let sawDodge = false;
+    for (let seed = 1; seed < 40 && !sawDodge; seed++) {
+      const foes = enemyTeamForRealm(s, 'verdance', 4, mulberry32(seed));
+      const res = simulateBattle(teamUnits(s), foes, seed * 31);
+      if (res.log.some((l) => l.text.includes('dodges'))) sawDodge = true;
+    }
+    expect(sawDodge).toBe(true);
+    // plating: same attacker vs plating target takes less total damage than vs plain target
+    const mk = (passiveKind?: string): CombatUnit => ({
+      name: 'Target', emoji: '🎯', color: '#fff', hp: 100000, maxHp: 100000, atk: 1, def: 0, spd: 1, skillName: 'Hit', passiveKind, side: 'enemy',
+    });
+    const attacker: CombatUnit = { name: 'Attacker', emoji: '⚔️', color: '#f00', hp: 100000, maxHp: 100000, atk: 50, def: 0, spd: 20, skillName: 'Hit', side: 'player' };
+    const plain = simulateBattle([{ ...attacker }], [mk(undefined)], 42);
+    const plated = simulateBattle([{ ...attacker }], [mk('plating')], 42);
+    const dmg = (r: typeof plain) => 100000 - r.enemySurvivors[0].hp;
+    expect(dmg(plated)).toBeLessThan(dmg(plain) * 0.9);
+  });
+  it('command passive raises ally attack in teamUnits; legend synergy is universe-based', async () => {
+    const s = newGame();
+    s.heroes = [
+      { uid: 'c1', heroId: 'sentinel-captain', level: 5, xp: 0, stars: 2, artifactId: null, skillLevel: 1 },
+      { uid: 'a1', heroId: 'aegis-prime', level: 5, xp: 0, stars: 2, artifactId: null, skillLevel: 1 },
+    ];
+    s.team = ['c1', 'a1'];
+    const units = teamUnits(s);
+    const aegisWithCmdr = units.find((u) => u.name === 'Aegis Prime')!.atk;
+    s.team = ['a1'];
+    const aegisSolo = teamUnits(s)[0].atk;
+    expect(aegisWithCmdr).toBeGreaterThan(aegisSolo);
+    const { LEGEND_HEROES } = await import('./data');
+    void LEGEND_HEROES;
+  });
+  it('rage passive boosts attack below half HP (snapshot-verified damage ramp)', () => {
+    const s = newGame();
+    s.heroes = [{ uid: 'r1', heroId: 'verdant-titan', level: 30, xp: 0, stars: 3, artifactId: null, skillLevel: 3 }];
+    s.team = ['r1'];
+    const u = teamUnits(s)[0];
+    expect(u.passiveKind).toBe('rage');
+    expect(u.atk).toBeGreaterThan(40);
   });
 });

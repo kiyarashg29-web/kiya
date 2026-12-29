@@ -9,3 +9,5 @@ coverage/
 multiverse-war.zip
 
 *.tsbuildinfo
+
+backups/

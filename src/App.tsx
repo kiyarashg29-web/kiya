@@ -7,10 +7,10 @@ import {
 } from './components/views';
 import {
   ARTIFACTS, BUILDINGS, CAMPAIGN, DAILY_POOL, DYNAMIC_EVENTS, HEROES, RESOURCE_META,
-  ACHIEVEMENTS, SIMULATED_RIVALS, buildingDef, heroDef, planetDef, realmDef, shipDef, techDef,
+  ACHIEVEMENTS, ALL_HEROES, LEGEND_CAMPAIGN, SIMULATED_RIVALS, buildingDef, heroDef, planetDef, realmDef, shipDef, techDef,
 } from './game/data';
 import {
-  SUMMON_COST, SUMMON10_COST, applyRewards, buildSeconds, canAfford, commanderXpForLevel,
+  LEGEND_SUMMON_COST, SUMMON_COST, SUMMON10_COST, applyRewards, buildSeconds, canAfford, commanderXpForLevel, rollLegend,
   computeCapacity, costAtLevel, defensePower, deserialize, empirePower, enemyTeamForRealm,
   evolutionCost, fleetPower, gain, grantCommanderXp, grantHeroXp, housingCapacity, isBuildableTerrain,
   maybeFindArtifact, mulberry32, newGame, planetExploreRewards, productionPerSecond, rollHero,
@@ -355,6 +355,26 @@ export default function App() {
       setSummonReveal(reveals);
       pushToast(`✨ Summoned: ${notes.join(' · ')}`, 'good');
     },
+    summonLegend: () => {
+      const reveals: SummonReveal[] = [];
+      let note = '';
+      const r = mutate((d) => {
+        if (!spend(d, LEGEND_SUMMON_COST)) return false;
+        const heroId = rollLegend();
+        const def = heroDef(heroId);
+        d.stats.heroesRecruited += 1;
+        const existing = d.heroes.find((h) => h.heroId === heroId);
+        reveals.push({ heroId, duplicate: Boolean(existing) });
+        if (existing) { grantHeroXp(d, existing, 120); note = `duplicate ${def.name} → +120 XP`; }
+        else { d.heroes.push({ uid: `h-${d.nextUid++}`, heroId, level: 1, xp: 0, stars: 1, artifactId: null, skillLevel: 1 }); note = `${def.rarity} ${def.name} — ${def.personality}`; }
+        grantCommanderXp(d, 20);
+        d.lastSeenAt = Date.now(); return true;
+      });
+      if (r === false) return fail('Legend summon needs 400⬢ credits, 80◆ crystals and 20● dark energy (earn dark energy from bosses, Reality Anchors research and colonies).');
+      sfx.summon(); sfx.portal(); telegramHaptic('success');
+      setSummonReveal(reveals);
+      pushToast(`🌌 Legend summoned: ${note}`, 'good');
+    },
     trainHero: (uid) => {
       const h = state.heroes.find((x) => x.uid === uid);
       if (!h) return;
@@ -501,7 +521,7 @@ export default function App() {
       else fail('Nothing to sell at that amount.');
     },
     claimMission: (id) => {
-      const md = CAMPAIGN.find((m) => m.id === id) ?? DAILY_POOL.find((m) => m.id === id);
+      const md = CAMPAIGN.find((m) => m.id === id) ?? DAILY_POOL.find((m) => m.id === id) ?? LEGEND_CAMPAIGN.find((m) => m.id === id);
       if (!md) return;
       const isDaily = md.kind === 'daily';
       const cur = isDaily ? Math.max(0, state.stats[md.stat] - (state.dailyClaimBaseline[md.stat] ?? 0)) : state.stats[md.stat];
@@ -666,7 +686,7 @@ export default function App() {
                       <div className="stat-grid">
                         <span>Power <b>{empirePower(state).toLocaleString()}</b></span>
                         <span>Realms <b>{state.unlockedRealms.length}/6</b></span>
-                        <span>Heroes <b>{state.heroes.length}/{HEROES.length}</b></span>
+                        <span>Heroes <b>{state.heroes.length}/{ALL_HEROES.length}</b></span>
                         <span>Artifacts <b>{state.artifacts.length}/{ARTIFACTS.length}</b></span>
                         <span>Colonies <b>{state.colonies.length}</b></span>
                         <span>Battles won <b>{state.stats.battlesWon}</b></span>
@@ -802,6 +822,7 @@ export default function App() {
                     <HeroPortrait hero={hd} />
                     <b>{hd.name}</b>
                     <small>{hd.rarity} · {hd.heroClass}</small>
+                    {hd.personality && <small className="summon-personality">🎭 {hd.personality}</small>}
                     {rv.duplicate && <span className="tag">Duplicate → +120 XP</span>}
                   </div>
                 );
@@ -910,7 +931,7 @@ function BattleModal({ data, onClose }: { data: BattleModalData; onClose: () => 
   useEffect(() => { logRef.current?.scrollTo({ top: logRef.current.scrollHeight, behavior: 'smooth' }); }, [revealed]);
   return (
     <div className="modal-backdrop">
-      <div className="modal battle-modal" style={data.accent ? { borderColor: data.accent, boxShadow: `0 0 44px ${data.accent}55, 0 24px 60px rgba(0,0,0,.6)` } : undefined}>
+      <div className="modal battle-modal" style={data.accent ? { borderColor: data.accent, boxShadow: currentLine.includes('unleashes') || currentLine.includes('uses') ? `0 0 70px ${data.accent}99, 0 24px 60px rgba(0,0,0,.65)` : `0 0 44px ${data.accent}55, 0 24px 60px rgba(0,0,0,.6)` } : undefined}>
         {done && data.result.win && (
           <div className="victory-burst" aria-hidden="true">
             {Array.from({ length: 34 }).map((_, i) => (
@@ -925,7 +946,7 @@ function BattleModal({ data, onClose }: { data: BattleModalData; onClose: () => 
             {pUnits.map((u, i) => {
               const hp = hpOf('p', i, u.maxHp);
               return (
-                <div key={`p${i}`} className={`bunit ${hp <= 0 ? 'dead' : ''} ${currentLine.includes(u.name) ? 'acting' : ''}`}>
+                <div key={`p${i}`} className={`bunit ${hp <= 0 ? 'dead' : ''} ${currentLine.includes(u.name) ? 'acting' : ''}`} style={{ animationDelay: `${i * 110}ms` }}>
                   <span className="bunit-ic" style={{ borderColor: u.color }}>{u.emoji}</span>
                   <span className="bunit-name">{u.name}<small>{u.heroUid ? '' : ''}</small></span>
                   <span className="bunit-bar"><i style={{ width: `${Math.max(0, (hp / u.maxHp) * 100)}%`, background: hp / u.maxHp > 0.35 ? '#4ade80' : '#f87171' }} /></span>
@@ -939,7 +960,7 @@ function BattleModal({ data, onClose }: { data: BattleModalData; onClose: () => 
             {eUnits.map((u, i) => {
               const hp = hpOf('e', i, u.maxHp);
               return (
-                <div key={`e${i}`} className={`bunit ${hp <= 0 ? 'dead' : ''} ${currentLine.includes(u.name) ? 'acting' : ''}`}>
+                <div key={`e${i}`} className={`bunit ${hp <= 0 ? 'dead' : ''} ${currentLine.includes(u.name) ? 'acting' : ''}`} style={{ animationDelay: `${240 + i * 110}ms` }}>
                   <span className="bunit-ic" style={{ borderColor: u.color }}>{u.emoji}</span>
                   <span className="bunit-name">{u.name}</span>
                   <span className="bunit-bar"><i style={{ width: `${Math.max(0, (hp / u.maxHp) * 100)}%`, background: hp / u.maxHp > 0.35 ? '#f87171' : '#facc15' }} /></span>

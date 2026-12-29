@@ -190,6 +190,8 @@ export default function MapCanvas({ state, selectedUid, placingTypeId, animation
   const readyRef = useRef(false);
   const errRef = useRef<string | null>(null);
   const vehiclesRef = useRef<{ axis: 'x' | 'y'; pos: number; dir: number; speed: number; color: string }[]>([]);
+  const prevStatusRef = useRef(new Map<string, string>());
+  const burstsRef = useRef<{ x: number; y: number; t0: number; color: string; big: boolean }[]>([]);
 
   const iso = (x: number, y: number) => ({ sx: (x - y) * (TW / 2), sy: (x + y) * (TH / 2) });
   const toGrid = (mx: number, my: number, w: number, h: number) => {
@@ -1281,8 +1283,14 @@ export default function MapCanvas({ state, selectedUid, placingTypeId, animation
 
       // ---- buildings (depth sorted) ----
       const sorted = [...s.buildings].sort((a, b) => (a.x + a.y) - (b.x + b.y));
+      const prevStatus = prevStatusRef.current;
       for (let bi = 0; bi < sorted.length; bi++) {
         const b = sorted[bi];
+        // construction/upgrade completion burst FX (visual only)
+        if (prevStatus.get(b.uid) === 'constructing' && b.status === 'active' && animated) {
+          const bp = iso(b.x, b.y);
+          burstsRef.current.push({ x: bp.sx, y: bp.sy, t0: t, color: buildingDef(b.typeId).color, big: b.level >= 4 });
+        }
         const { sx, sy } = iso(b.x, b.y);
         if (q.shadows) {
           const sh = ctx.createRadialGradient(sx + 7, sy + 5, 2, sx + 7, sy + 5, 40);
@@ -1329,6 +1337,26 @@ export default function MapCanvas({ state, selectedUid, placingTypeId, animation
           ctx.fill();
           ctx.strokeStyle = 'rgba(125,211,252,0.5)'; ctx.lineWidth = 1; ctx.stroke();
           ctx.fillStyle = '#e0f2fe'; ctx.fillText(label, sx, labelY + 3);
+        }
+      }
+
+      prevStatusRef.current = new Map(sorted.map((b) => [b.uid, b.status] as const));
+      // completion bursts: expanding ring + rising sparks
+      if (burstsRef.current.length) {
+        burstsRef.current = burstsRef.current.filter((bu) => (t - bu.t0) < 950);
+        for (const bu of burstsRef.current) {
+          const u = Math.max(0, (t - bu.t0) / 950);
+          ctx.save(); ctx.globalCompositeOperation = 'lighter';
+          ctx.strokeStyle = rgba(bu.color, (1 - u) * 0.9); ctx.lineWidth = 3 - u * 2;
+          ctx.beginPath(); ctx.ellipse(bu.x, bu.y - 4, 14 + u * (bu.big ? 74 : 46), (14 + u * (bu.big ? 74 : 46)) * 0.5, 0, 0, Math.PI * 2); ctx.stroke();
+          ctx.fillStyle = bu.color;
+          for (let k = 0; k < (bu.big ? 14 : 9); k++) {
+            const a = (k / (bu.big ? 14 : 9)) * Math.PI * 2 + u;
+            const rr = u * (bu.big ? 62 : 40);
+            ctx.globalAlpha = (1 - u) * 0.9;
+            ctx.beginPath(); ctx.arc(bu.x + Math.cos(a) * rr, bu.y - 6 - u * 34 + Math.sin(a) * rr * 0.4, 2.2, 0, Math.PI * 2); ctx.fill();
+          }
+          ctx.globalAlpha = 1; ctx.restore();
         }
       }
 

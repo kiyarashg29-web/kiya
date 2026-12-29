@@ -155,3 +155,38 @@ _Phase-by-phase engineering notes: [`GRAPHICS.md`](GRAPHICS.md)._
   failure handling (safe loop + overlay + error boundary), and the fixed build is
   live in the preview for immediate visual confirmation — please open Empire there
   and hard-refresh once to clear any cached bundle.
+
+---
+
+## v4 addendum — MARVEL MULTIVERSE + EXTREME GRAPHICS evolution (2026-12-29)
+
+Implemented as an **original "Legends of the Multiverse" prototype roster**
+(per the brief's own IP clause: officially licensed characters only where
+authorized; otherwise clearly identified original alternatives — no official
+Marvel names/logos/art/dialogue).
+
+### What shipped
+- **20 original legends** in 5 universes (Earthdefenders, Web-Verse, Cosmic
+  Court, Mutantkind, Starwardens): each with personality, backstory, skill,
+  ultimate, passive (kind + text), original quip, stats, and a distinct
+  procedural SVG headgear identity.
+- **Passive-aware combat engine**: plating, stormcharge/arcane skill cadence,
+  rage, vengeful, commander aura, guardian taunt, reflex dodge, precise crit,
+  drain/siphon lifesteal, regen, aura-regen — all inside the seeded,
+  deterministic `simulateBattle`; battles still 100% calculated, no mock.
+- **Legend summon** (`LEGEND_SUMMON_COST` 400⬢/80◆/20●, rarity-weighted,
+  duplicate → +120 XP), Legends roster UI with prototype notice, universe
+  chips, and detail panel.
+- **Council of Echoes**: 6-chapter original story campaign with sequential
+  gating and real resource rewards.
+- **City completion bursts** in the Empire renderer on construction/upgrade
+  transitions.
+- Pre-change backup: `backups/multiverse-war-pre-legends-v3.zip` (verified).
+
+### Verification performed
+- `npm run build` ✅ · `npm test` ✅ **30/30** (5 new v4 tests: roster
+  integrity + originality guard, rollLegend domain, reflex-dodge log
+  evidence, plating damage reduction, commander aura, rage wiring).
+- ⚠️ Browser visual QA remains unavailable in this sandbox (no headless
+  browser) — the live preview serves the new build for immediate checking.
+  The v3 Empire root-cause fix is unchanged and regression-tested.

@@ -629,3 +629,37 @@ input[type="range"] { width: 100%; accent-color: #22d3ee; padding: 4px 0; }
   .battle-teams { grid-template-columns: 1fr; }
   .map-city-badge { font-size: .74rem; }
 }
+
+/* ===================== v4: Legends of the Multiverse ===================== */
+.roster-tabs { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 12px; }
+.roster-tabs button {
+  cursor: pointer; border-radius: 999px; padding: 9px 16px; font-weight: 800; font-size: .9rem;
+  background: rgba(20,27,61,.85); border: 1px solid var(--line); color: var(--muted); transition: all .15s;
+}
+.roster-tabs button:hover { color: #fff; border-color: var(--line-strong); }
+.roster-tabs button.on {
+  color: #fff; background: linear-gradient(90deg, rgba(14,165,233,.9), rgba(217,70,239,.85));
+  border-color: transparent; box-shadow: 0 0 20px rgba(168,85,247,.45);
+}
+.universe-chip { color: #e879f9 !important; font-weight: 700; }
+.legend-locked .hero-svg { filter: grayscale(.85) brightness(.62) contrast(1.05); }
+.legend-lock-badge {
+  position: absolute; top: 7px; left: 7px; background: rgba(5,8,22,.85); color: #fde68a;
+  border: 1px solid rgba(250,204,21,.55); font-size: .6rem; font-weight: 900; letter-spacing: .06em;
+  padding: 2px 7px; border-radius: 99px;
+}
+.legend-lore { display: grid; gap: 7px; margin: 10px 0; }
+.ability-block {
+  display: grid; gap: 1px; background: rgba(255,255,255,.045); border: 1px solid var(--line);
+  border-radius: 11px; padding: 8px 11px; font-size: .86rem;
+}
+.ability-block b { color: #bae6fd; }
+.ability-block span { color: #cbd5e1; }
+.ability-block.ult { border-color: rgba(245,158,11,.55); background: linear-gradient(120deg, rgba(120,53,15,.32), rgba(255,255,255,.04)); }
+.ability-block.ult b { color: #fde68a; }
+.ability-block.passive { border-color: rgba(232,121,249,.45); background: linear-gradient(120deg, rgba(88,28,135,.30), rgba(255,255,255,.04)); }
+.ability-block.passive b { color: #f0abfc; }
+.quip { font-style: italic; color: #e9d5ff; background: rgba(88,28,135,.22); border-left: 3px solid #c026d3; border-radius: 8px; padding: 8px 11px; margin: 8px 0; }
+.summon-personality { color: #f0abfc !important; font-weight: 700; }
+.bunit { animation: bUnitIn .45s cubic-bezier(.2,1.4,.4,1) both; }
+@keyframes bUnitIn { from { opacity: 0; transform: translateX(-14px) scale(.94); } to { opacity: 1; transform: none; } }
