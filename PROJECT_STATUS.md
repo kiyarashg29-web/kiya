@@ -251,3 +251,23 @@ Marvel names/logos/art/dialogue).
   gameplay/saves. Backup: `backups/multiverse-war-pre-v7-v6.zip`.
 - **Verified:** build ✅ · tests ✅ 37/37 · art HTTP 200. ⚠️ Browser visual
   QA unavailable in sandbox (user-side check on live preview).
+
+---
+
+## v8 addendum — Infinite Ideas Master Blueprint (2026-12-29)
+
+Planning/audit session per brief §43–44 (no gameplay code changed):
+- **`BLUEPRINT.md` delivered:** verified content/system audit (counts from
+  source: 18 buildings, 38 heroes, 18 planets, 7 resources…), every brief
+  category §01–§41 classified (Implemented/Partial/Missing/Redesign/Backend/
+  Impractical/Future) with P0–P6 priorities, interconnected-loops map (§42),
+  10 flagship idea cards answering the §41 ten questions (Nemesis, Advisor,
+  Districts, Civic Pulse, Replay Theater, Exploration Journal, Hero Bonds,
+  Prestige, Artifact Forge, Async PvP), technical-architecture roadmap (§39),
+  and phased release plan v8→v13.
+- Top priorities identified: **P1** Battle Replay (snapshots already exist),
+  Living Nemesis, Strategic Advisor; **P2** districts, forge, bonds,
+  prestige, i18n (FA/EN+RTL); **P4** backend multiplayer (Worker/D1 skeleton
+  ready, owner-gated deployment).
+- Backup: `backups/multiverse-war-pre-blueprint-v7.zip`. Build/tests
+  re-verified unchanged (37/37).
