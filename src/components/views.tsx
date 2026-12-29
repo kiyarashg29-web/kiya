@@ -997,11 +997,13 @@ export function FleetView({ s, act }: { s: GameState; act: GameActions }) {
                 {g.commanderId && <button className="btn btn-small" onClick={() => act.assignGroupCommander(g.id, '')}>None</button>}
               </div>
               <div className="btn-row wrap">
-                <button className="btn btn-primary" disabled={readyAt > 0 || nShips === 0} onClick={() => act.runMission(g.id, 'escort')}>🛡️ Escort convoy</button>
+                <button className="btn btn-primary" disabled={readyAt > 0 || nShips === 0 || !s.galCivs.some((c) => c.tradePact)} title={s.galCivs.some((c) => c.tradePact) ? 'Escort a trade partner' : 'Needs a trade pact (Alliance tab)'} onClick={() => act.runMission(g.id, 'escort')}>🛡️ Escort convoy</button>
                 <button className="btn btn-primary" disabled={readyAt > 0 || nShips === 0} onClick={() => act.runMission(g.id, 'intercept')}>🎯 Intercept raiders</button>
                 <button className="btn btn-gold" disabled={readyAt > 0 || nShips === 0 || s.resources.energy < 40} onClick={() => act.runMission(g.id, 'expedition')}>🧭 Expedition (40⚡)</button>
                 <button className="btn btn-danger btn-small" onClick={() => act.deleteGroup(g.id)}>Disband</button>
                 {readyAt > 0 && <small className="muted">ready in {fmtTime(readyAt)}</small>}
+                {!s.galCivs.some((c) => c.tradePact) && <small className="muted">🛡️ escort needs a trade pact</small>}
+                {(s.fleetReadiness ?? 100) < 15 && <small className="prod-full">🛠️ readiness {(s.fleetReadiness ?? 100).toFixed(0)}% — maintain the fleet to fly</small>}
               </div>
             </div>
           );

@@ -349,6 +349,7 @@ export function newGame(): GameState {
     dailyClaimBaseline: { buildingsBuilt: 4, buildingsUpgraded: 0, heroesRecruited: 2, battlesWon: 0, battlesFought: 0, researchDone: 0, shipsBuilt: 0, planetsExplored: 0, coloniesFounded: 0, artifactsFound: 0, resourcesCollected: 0, heroLevels: 0, alliancePoints: 0 },
     eventClaimedKey: '',
     alliance: null,
+    onboarding: { done: false },
     lastSeenAt: now,
     createdAt: now,
     settings: { sound: true, music: false, animations: true, graphics: 'high', volumeSfx: 70, volumeMusic: 40 },
@@ -1287,6 +1288,7 @@ export function sanitizeLoadedState(s: GameState): GameState {
   s.galDay = Number.isFinite(s.galDay) && s.galDay >= 0 ? Math.floor(s.galDay) : Math.floor(Date.now() / 86400000);
   s.nextUid = intIn(s.nextUid, 100, 1, Number.MAX_SAFE_INTEGER);
   if (!Array.isArray(s.claimedMissions)) s.claimedMissions = [];
+  if (s.onboarding !== undefined && (typeof s.onboarding !== 'object' || s.onboarding === null || typeof s.onboarding.done !== 'boolean')) s.onboarding = { done: false };
   if (!Array.isArray(s.unlockedRealms) || s.unlockedRealms.length === 0) s.unlockedRealms = ['verdance'];
   return s;
 }
@@ -1337,6 +1339,27 @@ export interface Advice { id: string; icon: string; title: string; text: string;
  * state — every recommendation is explainable and unit-testable. No AI
  * service, no hidden state. `now` is injectable for deterministic tests.
  */
+
+/** v27 empire onboarding: derive the first incomplete empire milestone from
+ *  live state. Pure derivation — no hero mechanics involved. */
+export interface OnboardingStep { title: string; text: string; hint: string; complete: boolean }
+export function onboardingSteps(s: GameState): OnboardingStep[] {
+  const has = (typeId: string) => s.buildings.some((b) => b.typeId === typeId);
+  return [
+    { title: 'Power the empire', text: 'Build an Energy Reactor — everything runs on energy.', hint: 'Build bar below the island → Energy Reactor.', complete: has('reactor') },
+    { title: 'Store your wealth', text: 'Build a Resource Vault (or upgrade the Core) so production is not wasted at capacity.', hint: 'Watch the storage numbers in the top bar.', complete: has('vault') || (s.buildings.find((b) => b.typeId === 'core')?.level ?? 1) >= 2 },
+    { title: 'Open the laboratory', text: 'Build a Research Laboratory, then complete your first technology in the Research tab.', hint: 'Advanced (tier-2) tech requires an active laboratory.', complete: has('lab') && ((s.stats.researchDone ?? 0) >= 1 || !!s.researchQueue) },
+    { title: 'Reach for the ships', text: 'Build a Spaceport and launch your first ship in the Fleet tab.', hint: 'Ships need an active Spaceport.', complete: (s.stats.shipsBuilt ?? 0) >= 1 },
+    { title: 'Explore the galaxy', text: 'Open the Galaxy tab and explore a planet.', hint: 'Exploration yields resources and can reveal artifacts.', complete: (s.stats.planetsExplored ?? 0) >= 1 },
+    { title: 'Plant your flag', text: 'Found your first colony on an explored planet.', hint: 'Colonies produce resources and expand your empire.', complete: (s.stats.coloniesFounded ?? 0) >= 1 },
+    { title: 'Command the fleet', text: 'Form a detachment in the Fleet tab and run a mission.', hint: 'Composition, formations and commanders all matter.', complete: s.battleHistory.some((b) => /convoy|Interception|expedition/i.test(b.kind)) },
+    { title: 'Statesmanship', text: 'Sign a trade pact with a galactic power in the Alliance tab (or donate to your alliance).', hint: 'Trade pacts trickle credits and unlock escort missions.', complete: s.galCivs.some((c) => c.tradePact) || (s.stats.alliancePoints ?? 0) > 0 },
+  ];
+}
+export function onboardingDone(s: GameState): boolean {
+  return s.onboarding?.done === true || onboardingSteps(s).every((x) => x.complete);
+}
+
 export function advise(s: GameState, now = Date.now()): Advice[] {
   const out: Advice[] = [];
   // 1) next sequential campaign reward waiting to be claimed
@@ -1391,6 +1414,26 @@ export function advise(s: GameState, now = Date.now()): Advice[] {
   const remaining = PLANETS.filter((pl) => !s.colonies.includes(pl.id)).length;
   if (s.resources.energy >= 50 && remaining > 0) {
     out.push({ id: 'explore-ready', icon: '🧭', title: 'Exploration ready', text: `Energy reserves allow an exploration probe (50⚡) — ${remaining} worlds remain uncolonized.`, priority: 60 });
+  }
+  // 9) v27: negative net credits (upkeep exceeds income)
+  const netCredits = productionPerSecond(s).credits ?? 0;
+  if (netCredits < 0 && totalShips(s) > 0) {
+    out.push({ id: 'negative-credits', icon: '📉', title: 'Credits are draining', text: `Fleet upkeep exceeds income (${netCredits.toFixed(2)}⬢/s). Build more credit production (Trade Centers, haulers) or shrink the fleet.`, priority: 88 });
+  }
+  // 10) v27: fleet readiness low with ships owned
+  if (totalShips(s) > 0 && (s.fleetReadiness ?? 100) < 30) {
+    out.push({ id: 'readiness-low', icon: '🛠️', title: 'Fleet readiness low', text: `Readiness is ${Math.round(s.fleetReadiness ?? 100)}% — missions below 15% are refused. Use Maintain in the Fleet tab.`, priority: 72 });
+  }
+  // 11) v27: tier-2 research reachable but no operational lab
+  const anyTier2Ready = TECHS.some((tc) => !!tc.requires && (s.tech[tc.requires] ?? 0) >= 1 && (s.tech[tc.id] ?? 0) < tc.maxLevel);
+  const hasLab = s.buildings.some((b) => b.typeId === 'lab' && buildingOperational(b));
+  if (anyTier2Ready && !hasLab) {
+    out.push({ id: 'lab-missing', icon: '🧪', title: 'Laboratory needed', text: 'Advanced technologies are within reach, but they require an operational Research Laboratory. Build or repair one.', priority: 66 });
+  }
+  // 12) v27: colonized world with minimal defense development
+  const weakColony = s.colonies.find((pid) => (planetDevOf(s, pid).defense ?? 0) < 1);
+  if (weakColony) {
+    out.push({ id: 'colony-defense', icon: '🛡️', title: 'Colony undefended', text: `A colony has no planetary defenses yet — build defenses in the Galaxy tab before raiders test it.`, priority: 64 });
   }
   return out.sort((a, b) => b.priority - a.priority).slice(0, 4);
 }

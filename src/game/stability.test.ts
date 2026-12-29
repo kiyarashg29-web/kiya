@@ -309,3 +309,49 @@ describe('v27 buildings/research correctness', () => {
     expect(canResearch(s4, 'eco-1').ok).toBe(false);
   });
 });
+
+describe('v27 onboarding + advisor (empire-only, no hero mechanics)', () => {
+  it('onboarding derives first incomplete empire milestone from live state and completes', async () => {
+    const { onboardingDone, onboardingSteps } = await import('./engine');
+    const s = newGame();
+    const steps = onboardingSteps(s);
+    expect(steps).toHaveLength(8);
+    // Starter city already includes a reactor -> step 0 complete; storage is next for a fresh game
+    expect(steps[0].complete).toBe(true);
+    expect(onboardingDone(s)).toBe(false);
+    s.buildings.push({ uid: 'v9', typeId: 'vault', x: 2, y: 2, level: 1, status: 'active', endsAt: 0 });
+    expect(onboardingSteps(s)[1].complete).toBe(true);
+    s.onboarding = { done: true };
+    expect(onboardingDone(s)).toBe(true);
+  });
+
+  it('advisor flags negative credits and low readiness', async () => {
+    const { advise } = await import('./engine');
+    const s = newGame();
+    s.ships = { battleship: 400 };
+    s.fleetReadiness = 10;
+    const ids = advise(s).map((a) => a.id);
+    expect(ids).toContain('negative-credits');
+    expect(ids).toContain('readiness-low');
+  });
+
+  it('advisor flags missing lab for tier-2 research and undefended colonies', async () => {
+    const { advise } = await import('./engine');
+    const { CAMPAIGN, DYNAMIC_EVENTS } = await import('./data');
+    const s = newGame();
+    // Suppress higher-priority claim/team rules so the new rules surface in the top 4.
+    s.claimedMissions = CAMPAIGN.map((m) => m.id);
+    const ev = DYNAMIC_EVENTS[Math.floor(Date.now() / 86400000) % DYNAMIC_EVENTS.length];
+    s.eventClaimedKey = `${new Date().toISOString().slice(0, 10)}-${ev.id}`;
+    s.dailyClaimBaseline = { ...s.stats };
+    s.heroes.push({ uid: 'h-third', heroId: 'rowan', level: 1, xp: 0, stars: 1, artifactId: null, skillLevel: 1 });
+    s.team = ['h-rowan', 'h-lumen', 'h-third'];
+    s.tech = { 'energy-1': 1 };
+    s.colonies = ['verdance-major'];
+    const rules = advise(s);
+    const ids = rules.map((a) => a.id);
+    expect(ids).toContain('lab-missing');
+    expect(ids).toContain('colony-defense');
+    rules.forEach((a) => expect(a.text.length).toBeGreaterThan(10));
+  });
+});

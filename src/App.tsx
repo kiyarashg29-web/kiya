@@ -25,7 +25,7 @@ import {
   LEGEND_SUMMON_COST, SUMMON_COST, SUMMON10_COST, applyRewards, buildSeconds, canAfford, commanderXpForLevel, rollLegend,
   computeCapacity, costAtLevel, defensePower, deserialize, empirePower, enemyTeamForRealm,
   evolutionCost, fleetPower, gain, grantCommanderXp, grantHeroXp, housingCapacity, isBuildableTerrain,
-  maybeFindArtifact, artifactFindChance, allianceDonationPoints, buildingOperational, canResearch, mulberry32, newGame, planetExploreRewards, productionPerSecond, rollHero,
+  maybeFindArtifact, artifactFindChance, allianceDonationPoints, buildingOperational, canResearch, onboardingSteps, onboardingDone, mulberry32, newGame, planetExploreRewards, productionPerSecond, rollHero,
   serialize, simulateBattle, spend, teamUnits, tick, tradeSell, upgradeCost, weakestCostText,
 } from './game/engine';
 import { setAmbientMusic, setMusicVolume, setSfxEnabled, setSfxVolume, sfx } from './game/audio';
@@ -1218,6 +1218,22 @@ export default function App() {
                 </div>
 
                 <aside className="side-panel">
+                  {!onboardingDone(state) && (() => {
+                    const steps = onboardingSteps(state);
+                    const idx = Math.max(0, steps.findIndex((x) => !x.complete));
+                    const cur = steps[idx];
+                    return cur ? (
+                      <div className="panel onboarding-card">
+                        <b>🧭 Commander orientation · step {idx + 1}/{steps.length}</b>
+                        <p style={{ margin: '6px 0 2px' }}><b>{cur.title}.</b> {cur.text}</p>
+                        <p className="muted" style={{ margin: 0 }}>{cur.hint}</p>
+                        <div className="btn-row" style={{ marginTop: 8 }}>
+                          <span className="muted">Progress: {steps.filter((x) => x.complete).length}/{steps.length} milestones</span>
+                          <button className="btn btn-small btn-ghost" onClick={() => mutate((d) => { d.onboarding = { done: true }; d.lastSeenAt = Date.now(); return true; })}>Skip tour</button>
+                        </div>
+                      </div>
+                    ) : null;
+                  })()}
                   {selected ? (
                     <SelectedBuildingPanel
                       state={state} uid={selected.uid}

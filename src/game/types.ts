@@ -339,6 +339,7 @@ export interface GameState {
   councilChair: string; // V17 Galactic Council chair: 'player' | civId | '' (none yet)
   lastElectionDay: number;
   alliance: { name: string; level: number; points: number } | null;
+  onboarding?: { done: boolean }; // v27 empire onboarding (absent on old saves -> treated as not done)
   lastSeenAt: number;
   createdAt: number;
   settings: { sound: boolean; music: boolean; animations: boolean; graphics: GraphicsQuality; volumeSfx: number; volumeMusic: number };
