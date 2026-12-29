@@ -1,5 +1,5 @@
 import type {
-  ArtifactDef, BuildingDef, CommanderDef, FusionDef, HeroDef, MissionDef, PlanetDef, RealmDef, SagaBossDef, SagaChapterDef, ShipDef, VariantDef, StatKey, Stats, TechDef, HeroBond, Cost } from './types';
+  ArtifactDef, AwakeningDef, BuildingDef, CommanderDef, EquipmentDef, FusionDef, HeroDef, MissionDef, PlanetDef, RealmDef, SagaBossDef, SagaChapterDef, ShipDef, TalentDef, VariantDef, StatKey, Stats, TechDef, HeroBond, Cost } from './types';
 
 export const RESOURCE_META: Record<string, { name: string; icon: string; color: string }> = {
   energy: { name: 'Energy', icon: '⚡', color: '#facc15' },
@@ -460,6 +460,86 @@ export const FUSION_HEROES: HeroDef[] = FUSIONS.map((f) => f.def);
 // Alternate-timeline versions of existing heroes (original names/concepts).
 // Rescued via Dimensional Echo missions: the base hero must be owned, cost is
 // always spent, success chance is shown transparently in the UI.
+// ---- Infinite Multiverse M2: talent trees (per class, 2 paths x 3 tiers) ----
+export const TALENTS: TalentDef[] = (() => {
+  const out: TalentDef[] = [];
+  const mk = (cls: string, path: string, stat: TalentDef['stat'], names: [string, string, string]) => {
+    const pcts = [4, 4, 6];
+    names.forEach((name, i) => out.push({
+      id: `${cls.toLowerCase()}-${path.toLowerCase().replace(/[^a-z]+/g, '-')}-${i + 1}`,
+      name, cls, path, tier: i + 1, stat, pct: pcts[i],
+      desc: `+${pcts[i]}% ${stat.toUpperCase()} (cumulative with lower tiers)`,
+    }));
+  };
+  mk('Warrior', 'Stormbringer', 'atk', ['First Thunder', 'Rolling Tempest', 'Worldstorm Heart']);
+  mk('Warrior', 'Guardian', 'def', ['Oathbound Shield', 'Aegis Stance', 'Bulwark Eternal']);
+  mk('Mage', 'Mystic Arts', 'atk', ['Arcane Focus', 'Deepcasting', 'Archmage Ascendant']);
+  mk('Mage', 'Time Weaver', 'spd', ['Second Tick', 'Thread the Moment', 'Eternity Step']);
+  mk('Assassin', 'Shadow Operations', 'atk', ['Silent Edge', 'Umbral Ballet', 'Death Unwritten']);
+  mk('Assassin', 'Executioner', 'spd', ['Quickening', 'Blur Doctrine', 'No Escape']);
+  mk('Support', 'Wavecaller', 'hp', ['Tidal Grace', 'Mercy Current', 'Ocean\'s Embrace']);
+  mk('Support', 'Preserver', 'def', ['Ward of Dawn', 'Sanctuary Doctrine', 'Unbroken Vigil']);
+  mk('Engineer', 'Weapons Master', 'atk', ['Calibrated Arms', 'Overdrive Protocols', 'Arsenal Ascendant']);
+  mk('Engineer', 'Field Engineer', 'def', ['Reinforced Plating', 'Reactive Armor', 'Fortress Logic']);
+  mk('Commander', 'War Strategist', 'atk', ['Opening Gambit', 'Grand Strategy', 'Perfect Campaign']);
+  mk('Commander', 'Bulwark Doctrine', 'def', ['Rally Standard', 'Iron Formation', 'Holdline Eternal']);
+  mk('Defender', 'Aegis Wall', 'def', ['First Wall', 'Unyielding Line', 'Mountain\'s Answer']);
+  mk('Defender', 'Retribution', 'hp', ['Scarred Resolve', 'Pain Tithe', 'Last Bastion']);
+  mk('Cosmic Entity', 'Reality Shaper', 'atk', ['Nudge Probability', 'Rewrite Momentum', 'Author of Outcomes']);
+  mk('Cosmic Entity', 'Eternal Watcher', 'hp', ['Starless Patience', 'Aeons Endure', 'The Final Witness']);
+  return out;
+})();
+export const talentById = (id: string) => TALENTS.find((t) => t.id === id);
+export const talentsForClass = (cls: string) => TALENTS.filter((t) => t.cls === cls);
+
+// ---- Infinite Multiverse M2: awakenings (by DNA dimension) ----
+export const AWAKENINGS: AwakeningDef[] = [
+  { id: 'cosmic', name: 'Cosmic Awakening', dna: 'Cosmic', atkPct: 15, hpPct: 8, desc: 'Starfire answers. Attack +15%, HP +8%.', cost: [{ resource: 'darkEnergy', amount: 60 }, { resource: 'fragments', amount: 40 }, { resource: 'rareMatter', amount: 80 }] },
+  { id: 'celestial', name: 'Celestial Awakening', dna: 'Magic', atkPct: 10, hpPct: 14, desc: 'The heavens agree to notice you. Attack +10%, HP +14%.', cost: [{ resource: 'darkEnergy', amount: 45 }, { resource: 'fragments', amount: 50 }, { resource: 'crystals', amount: 150 }] },
+  { id: 'shadow', name: 'Shadow Awakening', dna: 'Shadow', atkPct: 18, hpPct: 4, desc: 'The dark keeps its favorite. Attack +18%, HP +4%.', cost: [{ resource: 'darkEnergy', amount: 70 }, { resource: 'fragments', amount: 35 }, { resource: 'rareMatter', amount: 60 }] },
+  { id: 'time', name: 'Time Awakening', dna: 'Time', atkPct: 12, hpPct: 10, desc: 'Cause and effect ask permission. Attack +12%, HP +10%.', cost: [{ resource: 'darkEnergy', amount: 55 }, { resource: 'fragments', amount: 45 }, { resource: 'rareMatter', amount: 90 }] },
+  { id: 'chaos', name: 'Chaos Awakening', dna: 'Reality', atkPct: 16, hpPct: 6, desc: 'Reality stops insisting. Attack +16%, HP +6%.', cost: [{ resource: 'darkEnergy', amount: 65 }, { resource: 'fragments', amount: 40 }, { resource: 'crystals', amount: 120 }] },
+  { id: 'eternal', name: 'Eternal Awakening', dna: 'Nature', atkPct: 8, hpPct: 18, desc: 'Mountains take notes. Attack +8%, HP +18%.', cost: [{ resource: 'darkEnergy', amount: 40 }, { resource: 'fragments', amount: 55 }, { resource: 'titanium', amount: 400 }] },
+  { id: 'dimensional', name: 'Dimensional Awakening', dna: 'Quantum', atkPct: 13, hpPct: 12, desc: 'Other timelines lean in. Attack +13%, HP +12%.', cost: [{ resource: 'darkEnergy', amount: 60 }, { resource: 'fragments', amount: 45 }, { resource: 'rareMatter', amount: 70 }] },
+];
+export const AWAKENING_BY_DNA: Record<string, string> = {
+  Cosmic: 'cosmic', Energy: 'cosmic', Magic: 'celestial', Nature: 'eternal', Shadow: 'shadow',
+  Time: 'time', Reality: 'chaos', Mutation: 'chaos', Quantum: 'dimensional', Technology: 'dimensional',
+};
+export const awakeningById = (id: string) => AWAKENINGS.find((a) => a.id === id);
+
+// ---- Infinite Multiverse M2: legendary equipment (6 slots, sets, class fit) ----
+export const EQUIPMENT: EquipmentDef[] = [
+  { id: 'w-pitted', name: 'Pitted Warblade', slot: 'weapon', rarity: 'Common', icon: '🗡️', bonus: { atk: 6 }, desc: 'Honest steel, honestly worn.' },
+  { id: 'w-starbrand', name: 'Starbrand Edge', slot: 'weapon', rarity: 'Rare', icon: '✨', cls: 'Warrior', bonus: { atk: 12 }, desc: 'Forged in a meteor shower, quenched in starlight.' },
+  { id: 'w-voidreaver', name: 'Voidreaver', slot: 'weapon', rarity: 'Epic', icon: '🌒', bonus: { atk: 18, spd: 4 }, desc: 'It cuts the space between heartbeats.' },
+  { id: 'w-cosmosfang', name: 'Cosmosfang', slot: 'weapon', rarity: 'Legendary', icon: '☄️', cls: 'Cosmic Entity', bonus: { atk: 25 }, desc: 'A fragment of the first supernova, still warm.' },
+  { id: 'a-ironvest', name: 'Ironweave Vest', slot: 'armor', rarity: 'Common', icon: '🧥', bonus: { def: 6, hp: 4 }, desc: 'Basic issue, better than nothing.' },
+  { id: 'a-aegis', name: 'Aegis Plate', slot: 'armor', rarity: 'Rare', icon: '🛡️', bonus: { def: 12, hp: 6 }, desc: 'Standard-issue for people who expect to be shot at.' },
+  { id: 'a-bulwarkmail', name: 'Bulwark Mail', slot: 'armor', rarity: 'Epic', icon: '🏰', setId: 'bulwark', bonus: { def: 18, hp: 10 }, desc: 'Part of the Bulwark set.' },
+  { id: 'a-titanguard', name: 'Titanguard Mantle', slot: 'relic', rarity: 'Legendary', icon: '🗿', setId: 'bulwark', bonus: { def: 22, hp: 14 }, desc: 'Part of the Bulwark set. Weighs as much as a promise.' },
+  { id: 'r-hearth', name: 'Hearthstone Charm', slot: 'relic', rarity: 'Common', icon: '🔥', bonus: { hp: 8 }, desc: 'Warm to the touch. Probably fine.' },
+  { id: 'r-tempest', name: 'Tempest Eye', slot: 'relic', rarity: 'Rare', icon: '👁️', bonus: { spd: 10, atk: 6 }, desc: 'It blinks when danger approaches. And sometimes for fun.' },
+  { id: 'r-eclipse', name: 'Eclipse Orb', slot: 'relic', rarity: 'Epic', icon: '🌑', setId: 'eclipse', bonus: { atk: 12, spd: 8 }, desc: 'Part of the Eclipse set.' },
+  { id: 'r-astralheart', name: 'Astral Heart Shard', slot: 'artifact', rarity: 'Legendary', icon: '💫', setId: 'eclipse', bonus: { hp: 16, def: 8 }, desc: 'Part of the Eclipse set. Pulses in 4/4 time.' },
+  { id: 'c-wardband', name: 'Wardband', slot: 'accessory', rarity: 'Common', icon: '⌚', bonus: { def: 5 }, desc: 'A band inscribed with minor warding runes.' },
+  { id: 'c-thinklink', name: 'Thinklink Crown', slot: 'accessory', rarity: 'Rare', icon: '🧠', cls: 'Engineer', bonus: { atk: 8, spd: 6 }, desc: 'Interfaces directly with Engineer neural architecture.' },
+  { id: 'c-graceveil', name: 'Graceveil Shroud', slot: 'accessory', rarity: 'Epic', icon: '🧕', bonus: { hp: 12, def: 6 }, desc: 'Bestowed by whoever the veil reports to. Ominous.' },
+  { id: 'c-oraclelens', name: 'Oracle Lens', slot: 'accessory', rarity: 'Legendary', icon: '🔮', cls: 'Mage', bonus: { atk: 14, spd: 10 }, desc: 'Shows three seconds of future. Use responsibly.' },
+  { id: 'p-sparkcore', name: 'Spark Core', slot: 'core', rarity: 'Common', icon: '🔋', bonus: { atk: 5, spd: 3 }, desc: 'A power cell with ambition.' },
+  { id: 'p-stormcore', name: 'Stormcore Dynamo', slot: 'core', rarity: 'Rare', icon: '⚡', setId: 'storm', bonus: { atk: 10, spd: 8 }, desc: 'Part of the Storm set. Hums at 220 Hz.' },
+  { id: 'p-suncore', name: 'Suncore Fragment', slot: 'artifact', rarity: 'Epic', icon: '☀️', setId: 'storm', bonus: { atk: 16, hp: 8 }, desc: 'Part of the Storm set. Do not stare directly.' },
+  { id: 'd-riftshard', name: 'Rift Shard', slot: 'artifact', rarity: 'Epic', icon: '💎', bonus: { atk: 10, def: 10 }, desc: 'A splinter of the breach between worlds.' },
+  { id: 'd-worldseed', name: 'Worldseed Fragment', slot: 'artifact', rarity: 'Legendary', icon: '🌰', bonus: { hp: 18, atk: 10 }, desc: 'Contains one (1) embryonic universe. Handle with care.' },
+  { id: 'd-omniheart', name: 'Omniheart Shard', slot: 'artifact', rarity: 'Cosmic', icon: '💠', bonus: { atk: 20, hp: 15, def: 10 }, desc: 'The last piece of something that was everything.' },
+];
+export const equipmentById = (id: string) => EQUIPMENT.find((e) => e.id === id);
+export const EQUIPMENT_SETS: Record<string, { name: string; bonus: Partial<Record<'atk' | 'hp' | 'def' | 'spd', number>> }> = {
+  bulwark: { name: 'Bulwark', bonus: { def: 10, hp: 6 } },
+  eclipse: { name: 'Eclipse', bonus: { atk: 10, spd: 6 } },
+  storm: { name: 'Storm', bonus: { atk: 10, spd: 8 } },
+};
+
 export const VARIANTS: VariantDef[] = [
   {
     id: 'var-drowned-warden', baseHeroId: 'kael', chance: 0.65,

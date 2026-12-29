@@ -1,6 +1,6 @@
 import { Component, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import MapCanvas from './components/MapCanvas';
-import { rescueVariant } from './game/engine';
+import { applyHeroBattleLegacy, chooseTalent, equipItem, forgeEquipment, respecTalents, rescueVariant, unequipItem, upgradeEquipment, awakenHero } from './game/engine';
 import { fuseHeroes, toggleFavorite } from './game/engine';
 import { adjustHeroLoyalty } from './game/engine';
 import { buildPlanetDefense, setPlanetSpecialization, setTradeRoute, surveyPlanet, upgradePlanet } from './game/engine';
@@ -287,8 +287,10 @@ export default function App() {
       d.team.forEach((uid) => { const h = d.heroes.find((x) => x.uid === uid); if (h) grantHeroXp(d, h, 15); });
       grantCommanderXp(d, 10);
     }
+    const legacyNote = applyHeroBattleLegacy(d, result.win, mulberry32((Date.now() % 100000) | 0));
     d.lastSeenAt = Date.now();
-    return result.win ? `${title} — victory in ${result.rounds} rounds! Rewards: ${winRewards.map((c) => `${RESOURCE_META[c.resource].icon}${c.amount}`).join(' ')} + hero XP.` : `${title} — defeat. Consolation 40⬢. Train heroes, upgrade tech and return stronger.`;
+    const base = result.win ? `${title} — victory in ${result.rounds} rounds! Rewards: ${winRewards.map((c) => `${RESOURCE_META[c.resource].icon}${c.amount}`).join(' ')} + hero XP.` : `${title} — defeat. Consolation 40⬢. Train heroes, upgrade tech and return stronger.`;
+    return legacyNote ? `${base} ${legacyNote}` : base;
   };
 
   const maybeArtifactNote = (d: GameState, chance: number) => {
@@ -574,6 +576,8 @@ export default function App() {
         for (const c of reward) s.resources[c.resource] += c.amount;
         s.stats.battlesFought++; if (result.win) s.stats.battlesWon++;
         line = recordNemesisBattle(s, result.win);
+        const legacyNote = applyHeroBattleLegacy(s, result.win, mulberry32(seed));
+        if (legacyNote) line = `${line} ${legacyNote}`;
         return true;
       });
       setBattle({ title: `👑 Nemesis — ${stateRef.current.nemesis.name}`, result, rewardText: `${result.win ? 'Victory' : 'Defeat'} · “${line}”`, accent: '#a855f7' });
@@ -611,6 +615,7 @@ export default function App() {
         for (const c of reward) s.resources[c.resource] += c.amount;
         s.stats.battlesFought++;
         if (result.win) { s.stats.battlesWon++; s.bossRushStage++; pushChronicle(s, `Boss Rush stage ${s.bossRushStage} cleared.`); }
+        applyHeroBattleLegacy(s, result.win, mulberry32((Date.now() % 100000) | 0));
         return true;
       });
       setBattle({ title: `👹 Boss Rush — Stage ${stage + 1}`, result, rewardText: result.win ? `Cleared! Stage ${stage + 2} unlocked.` : 'Defeated — the stage is retained, retry when ready.', accent: '#ef4444' });
@@ -809,6 +814,47 @@ export default function App() {
       const ok = mutate((s) => { const r = rescueVariant(s, variantId, mulberry32((Date.now() % 100000) | 0)); txt = r.text; won = r.win; return r.ok; });
       pushToast(txt, ok === false ? 'error' : won ? 'good' : 'info');
       if (ok !== false) (won ? sfx.summon() : sfx.portal());
+    },
+    chooseTalent: (uid, talentId) => {
+      let txt = '';
+      const ok = mutate((s) => { const r = chooseTalent(s, uid, talentId); txt = r.text; return r.ok; });
+      pushToast(txt, ok === false ? 'error' : 'good');
+      if (ok !== false) sfx.click();
+    },
+    respecTalents: (uid) => {
+      let txt = '';
+      const ok = mutate((s) => { const r = respecTalents(s, uid); txt = r.text; return r.ok; });
+      pushToast(txt, ok === false ? 'error' : 'info');
+      if (ok !== false) sfx.click();
+    },
+    awakenHero: (uid, pathId) => {
+      let txt = '';
+      const ok = mutate((s) => { const r = awakenHero(s, uid, pathId); txt = r.text; return r.ok; });
+      pushToast(txt, ok === false ? 'error' : 'good');
+      if (ok !== false) sfx.summon();
+    },
+    forgeEquipment: (tierId) => {
+      let txt = '';
+      const ok = mutate((s) => { const r = forgeEquipment(s, tierId, mulberry32((Date.now() % 100000) | 0)); txt = r.text; return r.ok; });
+      pushToast(txt, ok === false ? 'error' : 'good');
+      if (ok !== false) sfx.build();
+    },
+    equipItem: (itemUid, heroUid) => {
+      let txt = '';
+      const ok = mutate((s) => { const r = equipItem(s, itemUid, heroUid); txt = r.text; return r.ok; });
+      pushToast(txt, ok === false ? 'error' : 'good');
+      if (ok !== false) sfx.click();
+    },
+    unequipItem: (itemUid) => {
+      let txt = '';
+      const ok = mutate((s) => { const r = unequipItem(s, itemUid); txt = r.text; return r.ok; });
+      pushToast(txt, ok === false ? 'info' : 'info');
+    },
+    upgradeEquipment: (itemUid) => {
+      let txt = '';
+      const ok = mutate((s) => { const r = upgradeEquipment(s, itemUid); txt = r.text; return r.ok; });
+      pushToast(txt, ok === false ? 'error' : 'good');
+      if (ok !== false) sfx.build();
     },
     claimMission: (id) => {
       const md = CAMPAIGN.find((m) => m.id === id) ?? DAILY_POOL.find((m) => m.id === id) ?? LEGEND_CAMPAIGN.find((m) => m.id === id);

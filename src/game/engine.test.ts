@@ -1,10 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import {
   canAfford, computeCapacity, costAtLevel, deserialize, enemyTeamForRealm, ensureStarterCity, fleetPower,
-  advanceGalacticDay, advise, ascend, classAdvantage, dnaOf, PERSONALITY_DIMS, personalityOf, rescueVariant, variantStatus, fuseHeroes, fusionStatus, grantHeroXp, heroRankOf, isFavorite, nextLevelPreview, toggleFavorite, xpForLevel, adjustHeroLoyalty, councilChairOf, disasterRoll, heroLoyaltyOf, loyaltyTickHourly, revealSecretCiv, runGalacticElection, buildPlanetDefense, colonyDailyEvent, colonyDefensePower, colonyProduction, colonyTickHourly, planetDevOf, setPlanetSpecialization, setTradeRoute, surveyPlanet, upgradePlanet, beginSagaBoss, makeSagaDecision, sagaBossTeam, sagaBossWon, sagaEndingForScore, sagaHarmonyScore, sagaObjectiveStatus, assignCommander, assignGroupCommander, awardCommanderXp, commanderLevelOf, createFleetGroup, deleteFleetGroup, detachShip, fleetSynergyMult, fleetUpkeepPerSecond, groupPower, logisticsDiscount, maintainFleet, raiderPower, recruitCommander, readinessMult, returnShip, runFleetMission, setGroupFormation, spendReadiness, bondSummary, bossRushReward, bossRushTeam, buildMegastructureStage, civicPulse, civById, claimConquestTier, conquestStatus, declareWarOn, deepScanPlanet, defensePower, embargoCiv, fleetBattle, galacticNews, giftCiv, generateProceduralPlanet, districtBonusMap, districtsOf, exploreOutcome, forgeArtifact, isDiscovered, legacyBonusPct, pushChronicle, resolveInvasion, shipUpgradeCost, signPact, signTradePact, upgradeShip, marketMultiplier, npcCivilizations, pushJournal, realmStanding, generateTerrain, heroStats, mulberry32, nemesisReward, nemesisTeam, newGame, productionPerSecond, recordNemesisBattle, recoverSaveState, rollHero, rollLegend,
+  advanceGalacticDay, advise, ascend, applyHeroBattleLegacy, awakeningOptionsFor, awakeningStatus, awakenHero, bondKey, chooseTalent, classAdvantage, dnaOf, EQUIP_MAX_LEVEL, equipmentModsFor, equipmentUpgradeCost, equipItem, FORGE_TIERS, forgeEquipment, heroStatMods, masteryRankOf, masteryTitle, PERSONALITY_DIMS, personalityOf, respecTalents, rescueVariant, unequipItem, upgradeEquipment, variantStatus, fuseHeroes, fusionStatus, grantHeroXp, heroRankOf, isFavorite, nextLevelPreview, toggleFavorite, xpForLevel, adjustHeroLoyalty, councilChairOf, disasterRoll, heroLoyaltyOf, loyaltyTickHourly, revealSecretCiv, runGalacticElection, buildPlanetDefense, colonyDailyEvent, colonyDefensePower, colonyProduction, colonyTickHourly, planetDevOf, setPlanetSpecialization, setTradeRoute, surveyPlanet, upgradePlanet, beginSagaBoss, makeSagaDecision, sagaBossTeam, sagaBossWon, sagaEndingForScore, sagaHarmonyScore, sagaObjectiveStatus, assignCommander, assignGroupCommander, awardCommanderXp, commanderLevelOf, createFleetGroup, deleteFleetGroup, detachShip, fleetSynergyMult, fleetUpkeepPerSecond, groupPower, logisticsDiscount, maintainFleet, raiderPower, recruitCommander, readinessMult, returnShip, runFleetMission, setGroupFormation, spendReadiness, bondSummary, bossRushReward, bossRushTeam, buildMegastructureStage, civicPulse, civById, claimConquestTier, conquestStatus, declareWarOn, deepScanPlanet, defensePower, embargoCiv, fleetBattle, galacticNews, giftCiv, generateProceduralPlanet, districtBonusMap, districtsOf, exploreOutcome, forgeArtifact, isDiscovered, legacyBonusPct, pushChronicle, resolveInvasion, shipUpgradeCost, signPact, signTradePact, upgradeShip, marketMultiplier, npcCivilizations, pushJournal, realmStanding, generateTerrain, heroStats, mulberry32, nemesisReward, nemesisTeam, newGame, productionPerSecond, recordNemesisBattle, recoverSaveState, rollHero, rollLegend,
   serialize, simulateBattle, spend, teamUnits, tick, tradeSell, upgradeCost,
 } from './engine';
-import { ALL_HEROES, CAMPAIGN, FUSIONS, HEROES, VARIANTS, buildingDef, heroDef } from './data';
+import { ALL_HEROES, CAMPAIGN, EQUIPMENT, FUSIONS, HEROES, VARIANTS, buildingDef, equipmentById, heroDef, talentsForClass } from './data';
 import { GRID } from './types';
 import type { GameState } from './types';
 import type { CombatUnit } from './types';
@@ -1347,5 +1347,141 @@ describe('Infinite Multiverse M1 — DNA, personality, variants, counters', () =
     expect(healed?.bondXp).toEqual({});
     expect(healed?.council).toEqual({});
     expect(healed?.equipment).toEqual([]);
+  });
+});
+
+describe('Infinite Multiverse M2 — mastery, talents, awakening, equipment', () => {
+  const hero = (uid: string, heroId: string, level = 30) => ({ uid, heroId, level, xp: 0, stars: 3, artifactId: null, skillLevel: 2 });
+  it('fresh heroes are exactly neutral (mastery rank 1, mods 1.0) — old balance preserved', () => {
+    const s = newGame();
+    const h = hero('m1', 'kael');
+    s.heroes = [h as never];
+    const mods = heroStatMods(s, h);
+    expect(mods).toEqual({ hp: 1, atk: 1, def: 1, spd: 1 });
+    expect(masteryRankOf(h)).toBe(1);
+  });
+  it('mastery ranks/titles grow from real battle legacy; counters increment only for team', () => {
+    const s = newGame();
+    const a = hero('m2a', 'kael'); const b = hero('m2b', 'sister');
+    s.heroes = [a as never, b as never];
+    s.team = ['m2a'];
+    const note = applyHeroBattleLegacy(s, true, () => 0.99); // no drop roll
+    expect(a.battles).toBe(1);
+    expect(a.wins).toBe(1);
+    expect(a.masteryXp).toBe(12);
+    expect(b.battles ?? 0).toBe(0);
+    expect(note).toBe('');
+    a.masteryXp = 29;
+    const note2 = applyHeroBattleLegacy(s, true, () => 0.99);
+    expect(masteryRankOf(a)).toBe(2);
+    expect(masteryTitle(a)).toBe('Fighter');
+    expect(note2).toContain('Mastery rank 2');
+  });
+  it('battle legacy rolls a transparent equipment drop on wins (seeded)', () => {
+    const s = newGame();
+    s.heroes = [hero('m3', 'kael') as never];
+    s.team = ['m3'];
+    const note = applyHeroBattleLegacy(s, true, () => 0); // roll 0 < 0.22 → drop
+    expect(s.equipment).toHaveLength(1);
+    expect(equipmentById(s.equipment[0].itemDefId)?.rarity).toBe('Common');
+    expect(note).toContain('Battle forgery recovered');
+    applyHeroBattleLegacy(s, false, () => 0);
+    expect(s.equipment).toHaveLength(1); // no drop on defeat
+    // bond XP accrued between teammates
+    expect(bondKey('m3', 'm3')).toBe('m3::m3');
+  });
+  it('talent trees: tier order, single-path lock, class match, respec cost', () => {
+    const s = newGame();
+    const h = hero('t1', 'kael');
+    s.heroes = [h as never];
+    s.team = ['t1'];
+    const tree = talentsForClass('Warrior');
+    expect(tree).toHaveLength(6);
+    const tier1 = tree.find((t) => t.tier === 1)!;
+    const tier2 = tree.find((t) => t.tier === 2 && t.path === tier1.path)!;
+    const otherPath = tree.find((t) => t.tier === 1 && t.path !== tier1.path)!;
+    const foreign = talentsForClass('Mage')[0];
+    expect(chooseTalent(s, 't1', tier2.id).ok).toBe(false); // tier 2 before tier 1
+    expect(chooseTalent(s, 't1', foreign.id).ok).toBe(false); // class mismatch
+    expect(chooseTalent(s, 't1', tier1.id).ok).toBe(true);
+    expect(chooseTalent(s, 't1', otherPath.id).ok).toBe(false); // path locked
+    expect(chooseTalent(s, 't1', tier2.id).ok).toBe(true);
+    const mods = heroStatMods(s, h);
+    expect(mods[tier1.stat]).toBeGreaterThan(1);
+    s.resources.credits = 100000;
+    expect(respecTalents(s, 't1').ok).toBe(true);
+    expect(h.talents).toEqual([]);
+    expect(chooseTalent(s, 't1', otherPath.id).ok).toBe(true); // new path open after respec
+  });
+  it('awakening: DNA options and gates (level, mastery, cost), then permanent stat bonus', () => {
+    const s = newGame();
+    const h = hero('a1', 'kael', 10);
+    s.heroes = [h as never];
+    s.team = ['a1'];
+    const opts = awakeningOptionsFor(heroDef('kael'));
+    expect(opts.length).toBeGreaterThanOrEqual(1);
+    const aw = opts[0];
+    expect(awakeningStatus(s, h, aw.id).ready).toBe(false); // level 10 < 25
+    h.level = 30;
+    expect(awakeningStatus(s, h, aw.id).ready).toBe(false); // mastery rank 1 < 3
+    h.masteryXp = 100; // rank 3 (threshold 80)
+    s.resources.darkEnergy = 0;
+    expect(awakeningStatus(s, h, aw.id).ready).toBe(false); // cannot afford
+    const before = heroStatMods(s, h);
+    s.resources.darkEnergy = 5000; s.resources.fragments = 5000; s.resources.rareMatter = 5000; s.resources.crystals = 5000; s.resources.titanium = 50000;
+    expect(awakenHero(s, 'a1', aw.id).ok).toBe(true);
+    expect(awakenHero(s, 'a1', aw.id).ok).toBe(false); // once only
+    const after = heroStatMods(s, h);
+    expect(after.atk).toBeGreaterThan(before.atk);
+    expect(after.hp).toBeGreaterThan(before.hp);
+  });
+  it('equipment: forge odds bands, equip slot swap, 50% class-fit, upgrades, set bonus', () => {
+    const s = newGame();
+    const h = hero('e1', 'kael');
+    s.heroes = [h as never];
+    s.team = ['e1'];
+    s.resources.credits = 100000; s.resources.titanium = 100000; s.resources.rareMatter = 100000; s.resources.darkEnergy = 100000; s.resources.fragments = 100000;
+    const r = forgeEquipment(s, 'salvage', () => 0); // roll 0 → first band
+    expect(r.ok).toBe(true);
+    const item = s.equipment[0];
+    expect(equipmentById(item.itemDefId)?.rarity).toBe('Common');
+    expect(forgeEquipment(s, 'salvage', () => 0).ok).toBe(true); // cost still affordable
+    // manual fit test: starbrand (Warrior weapon, +12% atk)
+    const sword = { uid: 'eq-sword', itemDefId: 'w-starbrand', level: 1, equippedTo: 'e1' };
+    s.equipment.push(sword);
+    expect(equipmentModsFor(s, h).atk).toBeCloseTo(1.12, 5);
+    // same sword on a Mage → 50% effect
+    const mage = hero('e2', 'nyx');
+    s.heroes.push(mage as never);
+    const sword2 = { uid: 'eq-sword2', itemDefId: 'w-starbrand', level: 1, equippedTo: 'e2' };
+    s.equipment.push(sword2);
+    expect(equipmentModsFor(s, mage).atk).toBeCloseTo(1.06, 5);
+    // upgrade raises effect by 25% per level
+    sword.level = 2;
+    expect(equipmentModsFor(s, h).atk).toBeCloseTo(1.15, 5);
+    // slot swap: equipping another weapon unequips the first
+    const blade = { uid: 'eq-blade', itemDefId: 'w-voidreaver', level: 1, equippedTo: null };
+    s.equipment.push(blade);
+    expect(equipItem(s, 'eq-blade', 'e1').ok).toBe(true);
+    expect(s.equipment.find((i) => i.uid === 'eq-sword')?.equippedTo).toBeNull();
+    // set bonus: Bulwark mail (armor) + mantle (relic) → +10% DEF, +6% HP set bonus
+    s.equipment.push(
+      { uid: 'eq-mail', itemDefId: 'a-bulwarkmail', level: 1, equippedTo: 'e1' },
+      { uid: 'eq-mantle', itemDefId: 'a-titanguard', level: 1, equippedTo: 'e1' },
+    );
+    const m = equipmentModsFor(s, h);
+    expect(m.def).toBeCloseTo(1.18 * 1.22 * 1.10, 4);
+    expect(m.hp).toBeCloseTo(1.10 * 1.14 * 1.06, 4);
+    // upgrade API + max level
+    expect(upgradeEquipment(s, 'eq-mail').ok).toBe(true);
+    sword.level = EQUIP_MAX_LEVEL;
+    expect(upgradeEquipment(s, 'eq-sword').ok).toBe(false);
+    expect(equipmentUpgradeCost(sword)[0].amount).toBe(500 * EQUIP_MAX_LEVEL);
+    expect(unequipItem(s, 'eq-mail').ok).toBe(true);
+    expect(s.equipment.find((i) => i.uid === 'eq-mail')?.equippedTo).toBeNull();
+    // every slot reachable in data (sets span slots)
+    const slots = new Set(EQUIPMENT.map((e) => e.slot));
+    expect([...slots].sort()).toEqual(['accessory', 'armor', 'artifact', 'core', 'relic', 'weapon']);
+    expect(FORGE_TIERS.map((f) => f.bands.reduce((acc, b) => acc + b.pct, 0))).toEqual([100, 100, 100]);
   });
 });

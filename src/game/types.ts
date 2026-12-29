@@ -91,6 +91,10 @@ export interface OwnedHero {
 }
 export interface OwnedItem { uid: string; itemDefId: string; level: number; equippedTo: string | null; }
 export interface VariantDef { id: string; baseHeroId: string; chance: number; cost: Cost[]; echoText: string; def: HeroDef; }
+export interface TalentDef { id: string; name: string; cls: string; path: string; tier: number; stat: 'atk' | 'hp' | 'def' | 'spd'; pct: number; desc: string; }
+export interface AwakeningDef { id: string; name: string; dna: string; atkPct: number; hpPct: number; desc: string; cost: Cost[]; }
+export type EquipSlot = 'weapon' | 'armor' | 'relic' | 'accessory' | 'core' | 'artifact';
+export interface EquipmentDef { id: string; name: string; slot: EquipSlot; rarity: Rarity; icon: string; cls?: string; setId?: string; bonus: Partial<Record<'atk' | 'hp' | 'def' | 'spd', number>>; desc: string; }
 
 export interface ArtifactDef {
   id: string;

@@ -1,9 +1,9 @@
 import {
-  ARTIFACTS, BUILDINGS, COMMANDER_RECRUIT_COST, COMMANDERS, FUSIONS, HEROES, LEGEND_HEROES, PLANETS, RARITY_WEIGHT, REALMS, SAGA_BOSSES, SAGA_CHAPTERS, SHIPS, TECHS, VARIANTS,
+  ARTIFACTS, AWAKENING_BY_DNA, AWAKENINGS, BUILDINGS, COMMANDER_RECRUIT_COST, COMMANDERS, EQUIPMENT, EQUIPMENT_SETS, FUSIONS, HEROES, LEGEND_HEROES, PLANETS, RARITY_WEIGHT, REALMS, SAGA_BOSSES, SAGA_CHAPTERS, SHIPS, TALENTS, TECHS, VARIANTS, awakeningById, equipmentById, talentById, talentsForClass,
   artifactDef, buildingDef, commanderDef, heroDef, planetDef, realmDef, sagaBossDef, shipDef, techDef,
 } from './data';
 import type {
-  BattleHistoryEntry, BattleResult, CombatUnit, Cost, FleetGroup, GameState, HeroDef, PlanetDev, OwnedHero, Resources, TerrainKind, ResourceId, HeroBond, NemesisState, PlacedBuilding, JournalEntry, GalCiv, ProceduralPlanet } from './types';
+  BattleHistoryEntry, BattleResult, CombatUnit, Cost, FleetGroup, GameState, HeroDef, PlanetDev, OwnedHero, OwnedItem, Resources, TerrainKind, ResourceId, HeroBond, NemesisState, PlacedBuilding, JournalEntry, GalCiv, ProceduralPlanet } from './types';
 import { GRID } from './types';
 
 /* ---------------------------------- RNG ---------------------------------- */
@@ -370,11 +370,18 @@ export function heroStats(s: GameState, h: OwnedHero) {
   combatBonus *= 1 + (heroLoyaltyOf(s, h.uid) - 50) * 0.001; // V17 loyalty: ±5% at extremes (50 = neutral)
   const m = lvlMult * starMult;
   const skillMult = 1 + (h.skillLevel - 1) * 0.06; // skill training genuinely raises output
-  return {
+  const raw = {
     hp: Math.round(def.base.hp * m * skillMult * (combatBonus > 1 ? 1 + (combatBonus - 1) * 0.5 : 1)),
     atk: Math.round(def.base.atk * m * combatBonus * skillMult),
     def: Math.round(def.base.def * m * (1 + (combatBonus - 1) * 0.4)),
     spd: Math.round(def.base.spd * (1 + (h.level - 1) * 0.02)),
+  };
+  const mods = heroStatMods(s, h);
+  return {
+    hp: Math.max(1, Math.round(raw.hp * mods.hp)),
+    atk: Math.max(1, Math.round(raw.atk * mods.atk)),
+    def: Math.max(1, Math.round(raw.def * mods.def)),
+    spd: Math.max(1, Math.round(raw.spd * mods.spd)),
   };
 }
 
@@ -2222,6 +2229,240 @@ export function variantStatus(s: GameState, variantId: string): { ready: boolean
   if (!hasBase) return { ready: false, owned, hasBase, reason: `Requires ${heroDef(v.baseHeroId).name} in your collection.` };
   if (!canAfford(s, v.cost)) return { ready: false, owned, hasBase, reason: 'Cannot afford the rescue cost.' };
   return { ready: true, owned, hasBase, reason: 'Echo stable — rescue window open.' };
+}
+
+
+// ---------------------------------------------------------------------------
+// Infinite Multiverse M2 — Mastery, Talent Trees, Awakening.
+// All modifiers flow through heroStatMods; fresh heroes are exactly neutral
+// (rank 1 / no talents / unawakened) so prior balance and saves are preserved.
+// ---------------------------------------------------------------------------
+export const MASTERY_THRESHOLDS = [0, 30, 80, 150, 250, 400, 600, 850, 1150, 1500];
+export const MASTERY_TITLES = ['Recruit', 'Fighter', 'Veteran', 'Adept', 'Specialist', 'Champion', 'Warlord', 'Grandmaster', 'Mythic', 'Living Legend'];
+export function masteryRankOf(h: OwnedHero): number {
+  const xp = h.masteryXp ?? 0;
+  let rank = 1;
+  for (let i = 0; i < MASTERY_THRESHOLDS.length; i++) if (xp >= MASTERY_THRESHOLDS[i]) rank = i + 1;
+  return Math.min(10, rank);
+}
+export function masteryTitle(h: OwnedHero): string {
+  return MASTERY_TITLES[masteryRankOf(h) - 1];
+}
+export function awardMasteryXp(s: GameState, amount: number, teamOnly = true): void {
+  const uids = teamOnly ? s.team : s.heroes.map((h) => h.uid);
+  for (const uid of uids) {
+    const h = s.heroes.find((x) => x.uid === uid);
+    if (h) h.masteryXp = (h.masteryXp ?? 0) + amount;
+  }
+}
+export function heroStatMods(s: GameState, h: OwnedHero): { hp: number; atk: number; def: number; spd: number } {
+  const mods = { hp: 1, atk: 1, def: 1, spd: 1 };
+  const rankMult = 1 + (masteryRankOf(h) - 1) * 0.015;
+  mods.hp *= rankMult; mods.atk *= rankMult; mods.def *= rankMult; mods.spd *= rankMult;
+  for (const tid of h.talents ?? []) {
+    const t = talentById(tid);
+    if (t) mods[t.stat] *= 1 + t.pct / 100;
+  }
+  if (h.awakened) {
+    const aw = awakeningById(h.awakened);
+    if (aw) { mods.atk *= 1 + aw.atkPct / 100; mods.hp *= 1 + aw.hpPct / 100; }
+  }
+  // M4 equipment plugs in here (equipmentMods merged below once items exist).
+  const eq = equipmentModsFor(s, h);
+  mods.hp *= eq.hp; mods.atk *= eq.atk; mods.def *= eq.def; mods.spd *= eq.spd;
+  return mods;
+}
+export function chooseTalent(s: GameState, uid: string, talentId: string): DiploResult {
+  const h = s.heroes.find((x) => x.uid === uid);
+  if (!h) return { ok: false, text: 'Hero not found.' };
+  const t = talentById(talentId);
+  if (!t) return { ok: false, text: 'Unknown talent.' };
+  const def = heroDef(h.heroId);
+  if (t.cls !== def.heroClass) return { ok: false, text: `${t.name} is a ${t.cls} talent — ${def.name} is ${def.heroClass}.` };
+  const selected = h.talents ?? (h.talents = []);
+  if (selected.includes(talentId)) return { ok: false, text: `${t.name} already chosen.` };
+  const pathTalent = selected.map((id) => talentById(id)).find(Boolean)!;
+  const currentPath = pathTalent?.path;
+  if (currentPath && currentPath !== t.path) return { ok: false, text: `Path locked to ${currentPath} — respecialize first (clearing talents costs credits).` };
+  if (t.tier > 1) {
+    const prev = TALENTS.find((x) => x.cls === t.cls && x.path === t.path && x.tier === t.tier - 1);
+    if (!prev || !selected.includes(prev.id)) return { ok: false, text: `${t.name} requires the tier ${t.tier - 1} talent (${prev?.name ?? '?'}).` };
+  }
+  selected.push(talentId);
+  return { ok: true, text: `🎯 ${def.name} learns ${t.name} (${t.path} ${t.tier}/3): ${t.desc}.` };
+}
+export function talentRespecCost(h: OwnedHero): Cost[] {
+  return [{ resource: 'credits', amount: 600 + h.level * 10 }];
+}
+export function respecTalents(s: GameState, uid: string): DiploResult {
+  const h = s.heroes.find((x) => x.uid === uid);
+  if (!h) return { ok: false, text: 'Hero not found.' };
+  if (!h.talents?.length) return { ok: false, text: 'No talents chosen yet.' };
+  const cost = talentRespecCost(h);
+  if (!canAfford(s, cost)) return { ok: false, text: `Respecialization costs ${cost[0].amount}⬢.` };
+  spend(s, cost);
+  h.talents = [];
+  return { ok: true, text: `🔄 ${heroDef(h.heroId).name} respecializes — talent path cleared for a new direction.` };
+}
+export function awakeningOptionsFor(def: HeroDef): AwakeningDefT[] {
+  const ids = [...new Set(dnaOf(def).map((d) => AWAKENING_BY_DNA[d]).filter(Boolean))];
+  return ids.map((id) => awakeningById(id)).filter(Boolean) as AwakeningDefT[];
+}
+type AwakeningDefT = (typeof AWAKENINGS)[number];
+export function awakeningStatus(s: GameState, h: OwnedHero, pathId: string): { ready: boolean; reason: string } {
+  const aw = awakeningById(pathId);
+  if (!aw) return { ready: false, reason: 'Unknown awakening.' };
+  if (h.awakened) return { ready: false, reason: `Already awakened: ${awakeningById(h.awakened)?.name}.` };
+  if (!awakeningOptionsFor(heroDef(h.heroId)).some((o) => o.id === pathId)) return { ready: false, reason: 'This awakening is not written in the hero\'s DNA.' };
+  if (h.level < 25) return { ready: false, reason: `Requires level 25 (now ${h.level}).` };
+  if (masteryRankOf(h) < 3) return { ready: false, reason: `Requires Mastery rank 3+ (now rank ${masteryRankOf(h)} — fight with this hero to grow mastery).` };
+  if (!canAfford(s, aw.cost)) return { ready: false, reason: `Needs ${aw.cost.map((c) => `${c.amount} ${c.resource}`).join(', ')}.` };
+  return { ready: true, reason: 'Ready to awaken.' };
+}
+export function awakenHero(s: GameState, uid: string, pathId: string): DiploResult {
+  const h = s.heroes.find((x) => x.uid === uid);
+  if (!h) return { ok: false, text: 'Hero not found.' };
+  const st = awakeningStatus(s, h, pathId);
+  if (!st.ready) return { ok: false, text: `⚠️ Awakening blocked: ${st.reason}` };
+  const aw = awakeningById(pathId)!;
+  spend(s, aw.cost);
+  h.awakened = pathId;
+  const def = heroDef(h.heroId);
+  pushJournal(s, { planetId: 'awakening-lab', kind: 'Hero Awakening', text: `${def.name} awakens via ${aw.name}: ATK +${aw.atkPct}%, HP +${aw.hpPct}% permanently.` });
+  pushChronicle(s, `AWAKENING: ${def.name} undergoes the ${aw.name}.`);
+  return { ok: true, text: `✨ ${def.name} AWAKENS — ${aw.name}! ${aw.desc} Title earned: ${def.name} ✦ ${aw.name.replace(' Awakening', '')}.` };
+}
+
+
+// ---------------------------------------------------------------------------
+// Infinite Multiverse M2 (cont.) — Legendary Equipment + legacy/bond hooks.
+// ---------------------------------------------------------------------------
+export const EQUIP_MAX_LEVEL = 5;
+export function equipmentModsFor(s: GameState, h: OwnedHero): { hp: number; atk: number; def: number; spd: number } {
+  const mods = { hp: 1, atk: 1, def: 1, spd: 1 };
+  const def = heroDef(h.heroId);
+  const equipped = (s.equipment ?? []).filter((i) => i.equippedTo === h.uid);
+  const setCounts: Record<string, number> = {};
+  for (const item of equipped) {
+    const d = equipmentById(item.itemDefId);
+    if (!d) continue;
+    const fit = !d.cls || d.cls === def.heroClass ? 1 : 0.5;
+    const lvlMult = 1 + (item.level - 1) * 0.25;
+    mods.atk *= 1 + ((d.bonus.atk ?? 0) / 100) * lvlMult * fit;
+    mods.hp *= 1 + ((d.bonus.hp ?? 0) / 100) * lvlMult * fit;
+    mods.def *= 1 + ((d.bonus.def ?? 0) / 100) * lvlMult * fit;
+    mods.spd *= 1 + ((d.bonus.spd ?? 0) / 100) * lvlMult * fit;
+    if (d.setId) setCounts[d.setId] = (setCounts[d.setId] ?? 0) + 1;
+  }
+  for (const [setId, count] of Object.entries(setCounts)) {
+    if (count >= 2) {
+      const b = EQUIPMENT_SETS[setId]?.bonus;
+      if (b) {
+        mods.atk *= 1 + (b.atk ?? 0) / 100;
+        mods.hp *= 1 + (b.hp ?? 0) / 100;
+        mods.def *= 1 + (b.def ?? 0) / 100;
+        mods.spd *= 1 + (b.spd ?? 0) / 100;
+      }
+    }
+  }
+  return mods;
+}
+export function rollEquipmentItem(rarity: string, rng: () => number): OwnedItem {
+  const pool = EQUIPMENT.filter((e) => e.rarity === rarity);
+  const pick = pool[Math.floor(rng() * pool.length)] ?? EQUIPMENT[0];
+  return { uid: `eq-${Date.now().toString(36)}-${Math.floor(rng() * 1e9).toString(36)}`, itemDefId: pick.id, level: 1, equippedTo: null };
+}
+export const FORGE_TIERS: { id: string; name: string; cost: Cost[]; bands: { rarity: string; pct: number }[] }[] = [
+  { id: 'salvage', name: 'Salvage Forge', cost: [{ resource: 'credits', amount: 400 }, { resource: 'titanium', amount: 200 }], bands: [{ rarity: 'Common', pct: 70 }, { rarity: 'Rare', pct: 30 }] },
+  { id: 'rift', name: 'Rift Forge', cost: [{ resource: 'credits', amount: 1500 }, { resource: 'rareMatter', amount: 60 }, { resource: 'darkEnergy', amount: 15 }], bands: [{ rarity: 'Rare', pct: 40 }, { rarity: 'Epic', pct: 45 }, { rarity: 'Legendary', pct: 15 }] },
+  { id: 'cosmos', name: 'Cosmic Forge', cost: [{ resource: 'darkEnergy', amount: 60 }, { resource: 'fragments', amount: 120 }, { resource: 'rareMatter', amount: 200 }], bands: [{ rarity: 'Epic', pct: 45 }, { rarity: 'Legendary', pct: 40 }, { rarity: 'Cosmic', pct: 15 }] },
+];
+export function forgeEquipment(s: GameState, tierId: string, rng: () => number): DiploResult {
+  const tier = FORGE_TIERS.find((f) => f.id === tierId);
+  if (!tier) return { ok: false, text: 'Unknown forge.' };
+  if (!canAfford(s, tier.cost)) return { ok: false, text: `${tier.name} needs ${tier.cost.map((c) => `${c.amount} ${c.resource}`).join(', ')}.` };
+  spend(s, tier.cost);
+  const roll = rng() * 100;
+  let rarity = tier.bands[tier.bands.length - 1].rarity;
+  let acc = 0;
+  for (const b of tier.bands) { acc += b.pct; if (roll < acc) { rarity = b.rarity; break; } }
+  const item = rollEquipmentItem(rarity, rng);
+  s.equipment.push(item);
+  const d = equipmentById(item.itemDefId)!;
+  return { ok: true, text: `${tier.name} complete: ${d.icon} ${d.name} (${d.rarity} ${d.slot})! Equip it from a hero's profile.` };
+}
+export function equipItem(s: GameState, itemUid: string, heroUid: string): DiploResult {
+  const item = (s.equipment ?? []).find((i) => i.uid === itemUid);
+  if (!item) return { ok: false, text: 'Equipment not found.' };
+  const hero = s.heroes.find((x) => x.uid === heroUid);
+  if (!hero) return { ok: false, text: 'Hero not found.' };
+  const d = equipmentById(item.itemDefId)!;
+  const occupant = (s.equipment ?? []).find((i) => i.equippedTo === heroUid && equipmentById(i.itemDefId)?.slot === d.slot);
+  if (occupant) occupant.equippedTo = null;
+  item.equippedTo = heroUid;
+  const hdef = heroDef(hero.heroId);
+  const fitNote = d.cls && d.cls !== hdef.heroClass ? ` (note: ${d.cls} piece — ${hdef.name} gets 50% effect)` : '';
+  return { ok: true, text: `${d.icon} ${d.name} equipped to ${hdef.name}.${fitNote}` };
+}
+export function unequipItem(s: GameState, itemUid: string): DiploResult {
+  const item = (s.equipment ?? []).find((i) => i.uid === itemUid);
+  if (!item) return { ok: false, text: 'Equipment not found.' };
+  item.equippedTo = null;
+  return { ok: true, text: `${equipmentById(item.itemDefId)?.name ?? 'Item'} unequipped.` };
+}
+export function equipmentUpgradeCost(item: OwnedItem): Cost[] {
+  return [{ resource: 'credits', amount: 500 * item.level }, { resource: 'rareMatter', amount: 20 * item.level }];
+}
+export function upgradeEquipment(s: GameState, itemUid: string): DiploResult {
+  const item = (s.equipment ?? []).find((i) => i.uid === itemUid);
+  if (!item) return { ok: false, text: 'Equipment not found.' };
+  if (item.level >= EQUIP_MAX_LEVEL) return { ok: false, text: 'Already at max level 5.' };
+  const cost = equipmentUpgradeCost(item);
+  if (!canAfford(s, cost)) return { ok: false, text: `Upgrade needs ${cost.map((c) => `${c.amount} ${c.resource}`).join(', ')}.` };
+  spend(s, cost);
+  item.level += 1;
+  const d = equipmentById(item.itemDefId)!;
+  return { ok: true, text: `⬆️ ${d.name} upgraded to level ${item.level} — bonuses +25%.` };
+}
+export function bondKey(a: string, b: string): string {
+  return [a, b].sort().join('::');
+}
+export function awardBondXpForBattle(s: GameState, victory: boolean): void {
+  const team = s.team.filter((uid) => s.heroes.some((h) => h.uid === uid));
+  const amount = victory ? 10 : 5;
+  s.bondXp = s.bondXp ?? {};
+  for (let i = 0; i < team.length; i++) {
+    for (let j = i + 1; j < team.length; j++) {
+      const k = bondKey(team[i], team[j]);
+      s.bondXp[k] = (s.bondXp[k] ?? 0) + amount;
+    }
+  }
+}
+/** Shared post-battle bookkeeping for every hero battle: legacy tallies,
+ *  mastery growth, bond XP, and a transparent 22% equipment drop on wins. */
+export function applyHeroBattleLegacy(s: GameState, victory: boolean, rng: () => number): string {
+  const notes: string[] = [];
+  for (const uid of s.team) {
+    const h = s.heroes.find((x) => x.uid === uid);
+    if (!h) continue;
+    const before = masteryRankOf(h);
+    h.battles = (h.battles ?? 0) + 1;
+    if (victory) h.wins = (h.wins ?? 0) + 1;
+    h.masteryXp = (h.masteryXp ?? 0) + (victory ? 12 : 6);
+    const after = masteryRankOf(h);
+    if (after > before) notes.push(`🎖️ ${heroDef(h.heroId).name} reached Mastery rank ${after} — ${masteryTitle(h)}!`);
+  }
+  awardBondXpForBattle(s, victory);
+  if (victory && rng() < 0.22) {
+    const bands = ['Common', 'Common', 'Rare', 'Rare', 'Epic'] as const;
+    const rarity = bands[Math.floor(rng() * bands.length)];
+    const item = rollEquipmentItem(rarity, rng);
+    s.equipment = s.equipment ?? [];
+    s.equipment.push(item);
+    const d = equipmentById(item.itemDefId)!;
+    notes.push(`🎒 Battle forgery recovered: ${d.icon} ${d.name} (${d.rarity}).`);
+  }
+  return notes.join(' ');
 }
 
 export { ARTIFACTS, BUILDINGS, HEROES, LEGEND_HEROES, PLANETS, REALMS, SHIPS, TECHS };

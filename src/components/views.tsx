@@ -1,11 +1,11 @@
 import { useState } from 'react';
 import {
   ACHIEVEMENTS, ALL_HEROES, ARTIFACTS, BUILDINGS, CAMPAIGN, DAILY_POOL, DYNAMIC_EVENTS, HEROES, LEGEND_CAMPAIGN, LEGEND_HEROES, MEGASTRUCTURE, PLANETS, REALMS, RESOURCE_META,
-  COMMANDERS, COMMANDER_RECRUIT_COST, FUSIONS, SAGA_CHAPTERS, VARIANTS, SHIPS, SIMULATED_RIVALS, TECHS, artifactDef, sagaBossDef, buildingDef, heroDef, planetDef, realmDef, shipDef, techDef,
+  COMMANDERS, COMMANDER_RECRUIT_COST, FUSIONS, SAGA_CHAPTERS, VARIANTS, SHIPS, SIMULATED_RIVALS, TECHS, artifactDef, equipmentById, sagaBossDef, buildingDef, heroDef, planetDef, realmDef, shipDef, talentsForClass, techDef,
 } from '../game/data';
 import {
   LEGEND_SUMMON_COST, SUMMON_COST, SUMMON10_COST, advise, bondSummary, canAfford, civicPulse, districtsOf, FORMATIONS, FORGE_COST, galacticNews, isDiscovered, shipUpgradeCost, npcCivilizations, realmStanding, defensePower, empirePower, evolutionCost, explorationMultiplier,
-  alliedSupportPower, commanderLevelOf, sagaObjectiveStatus, fusionStatus, heroRankOf, isFavorite, nextLevelPreview, dnaOf, personalityOf, variantStatus, DEV_TIERS, DEV_UPGRADE_COSTS, PLANET_SURVEY_COST, devTierName, planetDefenseCost, planetDevOf, fleetPower, fleetUpkeepPerSecond, groupPower, CONQUEST_TIERS, conquestStatus, heroPower, heroStats, maintainFleetCost, planetExploreRewards, productionPerSecond, synergyBonus, xpForLevel,
+  alliedSupportPower, commanderLevelOf, sagaObjectiveStatus, fusionStatus, heroRankOf, isFavorite, nextLevelPreview, dnaOf, personalityOf, variantStatus, masteryRankOf, masteryTitle, MASTERY_THRESHOLDS, awakeningOptionsFor, awakeningStatus, equipmentUpgradeCost, talentRespecCost, FORGE_TIERS, DEV_TIERS, DEV_UPGRADE_COSTS, PLANET_SURVEY_COST, devTierName, planetDefenseCost, planetDevOf, fleetPower, fleetUpkeepPerSecond, groupPower, CONQUEST_TIERS, conquestStatus, heroPower, heroStats, maintainFleetCost, planetExploreRewards, productionPerSecond, synergyBonus, xpForLevel,
 } from '../game/engine';
 import { sfx } from '../game/audio';
 import HeroPortrait from './HeroPortrait';
@@ -56,6 +56,13 @@ export interface GameActions {
   toggleFavorite: (uid: string) => void;
   fuseHeroes: (recipeId: string) => void;
   rescueVariant: (variantId: string) => void;
+  chooseTalent: (uid: string, talentId: string) => void;
+  respecTalents: (uid: string) => void;
+  awakenHero: (uid: string, pathId: string) => void;
+  forgeEquipment: (tierId: string) => void;
+  equipItem: (itemUid: string, heroUid: string) => void;
+  unequipItem: (itemUid: string) => void;
+  upgradeEquipment: (itemUid: string) => void;
   upgradePlanet: (planetId: string) => void;
   setPlanetSpec: (planetId: string, spec: string) => void;
   buildPlanetDefense: (planetId: string) => void;
@@ -235,6 +242,60 @@ export function HeroesView({ s, act }: { s: GameState; act: GameActions }) {
                 ))}
                 <small className="muted">Personality shapes loyalty growth and team chemistry.</small>
               </div>
+              <div className="ability-block"><b>🎖️ Mastery — {masteryTitle(sel)}</b><span>Rank {masteryRankOf(sel)}/10 · {sel.masteryXp ?? 0} mastery XP · Battles {sel.battles ?? 0} · Wins {sel.wins ?? 0}{masteryRankOf(sel) < 10 ? ` · next rank at ${MASTERY_THRESHOLDS[masteryRankOf(sel)]} XP` : ' · maximum mastery'} · each rank grants +1.5% to all stats</span></div>
+              <div className="talent-box">
+                <b>🌿 Talent Tree — {d.heroClass}</b>
+                {talentsForClass(d.heroClass).length === 0 && <small className="muted">This class has no talent tree.</small>}
+                {talentsForClass(d.heroClass).map((tal) => {
+                  const owned = (sel.talents ?? []).includes(tal.id);
+                  const otherPath = (sel.talents ?? []).some((id) => { const x = talentsForClass(d.heroClass).find((y) => y.id === id); return x && x.path !== tal.path; });
+                  return (
+                    <span key={tal.id} className="talent-row">
+                      <i>{owned ? '✅' : '🌱'} {tal.path} {tal.tier}/3 — <b>{tal.name}</b> <small className="muted">{tal.desc}</small></i>
+                      {!owned && <button className="btn btn-small" disabled={otherPath} onClick={() => act.chooseTalent(sel.uid, tal.id)}>{otherPath ? 'Path locked' : 'Choose'}</button>}
+                    </span>
+                  );
+                })}
+                {(sel.talents ?? []).length > 0 && (
+                  <span className="talent-row"><i className="muted">Respecialize (clear all talents): {talentRespecCost(sel).map((c) => `${c.amount}⬢`).join(' ')}</i>
+                    <button className="btn btn-small" onClick={() => act.respecTalents(sel.uid)}>🔄 Respecialize</button></span>
+                )}
+              </div>
+              <div className="awakening-box">
+                <b>✨ Awakening</b>
+                {sel.awakened ? (
+                  <span>Awakened via <b>{dnaOf(d).join(' + ')} DNA</b> — permanent transformation active on this hero.</span>
+                ) : awakeningOptionsFor(d).map((aw) => {
+                  const st = awakeningStatus(s, sel, aw.id);
+                  return (
+                    <span key={aw.id} className="talent-row"><i>🔮 <b>{aw.name}</b> <small className="muted">({aw.dna} DNA) {aw.desc} Cost: {aw.cost.map((c) => `${c.amount} ${c.resource}`).join(', ')}</small></i>
+                      <button className="btn btn-small btn-gold" disabled={!st.ready} onClick={() => act.awakenHero(sel.uid, aw.id)}>{st.ready ? '✨ Awaken' : st.reason}</button></span>
+                  );
+                })}
+              </div>
+              <div className="equip-box">
+                <b>🎒 Legendary Equipment</b>
+                {(s.equipment ?? []).filter((i) => i.equippedTo === sel.uid).map((i) => {
+                  const ed = equipmentById(i.itemDefId);
+                  if (!ed) return null;
+                  return (
+                    <span key={i.uid} className="talent-row"><i>{ed.icon} <b>{ed.name}</b> <small className="muted">{ed.rarity} {ed.slot} · Lv{i.level}{ed.setId ? ` · ${ed.setId} set` : ''}{ed.cls && ed.cls !== d.heroClass ? ` · ${ed.cls} piece (50% effect)` : ''}</small></i>
+                      <span>
+                        {i.level < 5 && <button className="btn btn-small" onClick={() => act.upgradeEquipment(i.uid)}>⬆️ Upgrade ({equipmentUpgradeCost(i).map((c) => `${c.amount} ${c.resource}`).join(', ')})</button>}{' '}
+                        <button className="btn btn-small" onClick={() => act.unequipItem(i.uid)}>Unequip</button>
+                      </span></span>
+                  );
+                })}
+                {(s.equipment ?? []).filter((i) => !i.equippedTo).length === 0 && !(s.equipment ?? []).some((i) => i.equippedTo === sel.uid) && <small className="muted">No equipment in inventory — forge it below or win battles (22% drop chance).</small>}
+                {(s.equipment ?? []).filter((i) => !i.equippedTo).map((i) => {
+                  const ed = equipmentById(i.itemDefId);
+                  if (!ed) return null;
+                  return (
+                    <span key={i.uid} className="talent-row"><i>{ed.icon} {ed.name} <small className="muted">{ed.rarity} {ed.slot} · Lv{i.level}</small></i>
+                      <button className="btn btn-small btn-gold" onClick={() => act.equipItem(i.uid, sel.uid)}>Equip</button></span>
+                  );
+                })}
+              </div>
               {preview && (preview.atCap ? <p className="muted">⭐ Level 100 — maximum level reached.</p> : <p className="muted">⬆️ Next level ({sel.level + 1}): HP {preview.cur.hp} → {preview.next.hp} · ATK {preview.cur.atk} → {preview.next.atk} · DEF {preview.cur.def} → {preview.next.def} · SPD {preview.cur.spd} → {preview.next.spd} (XP {preview.xpHave}/{preview.xpNeeded} this level)</p>)}
               {FUSIONS.filter((f) => f.parents.includes(sel.heroId)).map((f) => (<p key={f.id} className="muted">🧬 Fusion parent for <b>{f.def.name}</b> — see the Fusion Laboratory below (min Lv{f.minLevel} each; both originals retained).</p>))}
               <button className="btn btn-small" onClick={() => act.toggleFavorite(sel.uid)}>{isFavorite(s, sel.uid) ? '⭐ Favorited — click to remove' : '☆ Add to favorites'}</button>
@@ -308,6 +369,35 @@ export function HeroesView({ s, act }: { s: GameState; act: GameActions }) {
                   <button className="btn btn-gold" disabled={!st.ready} onClick={() => act.rescueVariant(v.id)}>{st.owned ? 'Rescued ✓' : '🌀 Rescue Echo'}</button>
                 </div>
                 {!st.ready && <small className="muted">{st.reason}</small>}
+              </article>
+            );
+          })}
+        </div>
+      </section>
+
+      <section className="panel forge-lab">
+        <h3>⚒️ Equipment Forge — Legendary Gear</h3>
+        <p className="muted">Forge gear for your heroes: weapons, armor, relics, accessories, power cores and dimensional artifacts. Odds are printed per tier; class-fitted pieces grant full effect, others 50%. Two pieces of a set (Bulwark/Eclipse/Storm) grant an extra set bonus. Gear also drops from won battles (22%).</p>
+        <div className="cards-grid">
+          {FORGE_TIERS.map((tier) => (
+            <article key={tier.id} className="card">
+              <h4>⚒️ {tier.name}</h4>
+              <p className="muted">Odds: {tier.bands.map((b) => `${b.rarity} ${b.pct}%`).join(' · ')}</p>
+              <div className="card-foot">
+                <CostLine s={s} costs={tier.cost} />
+                <button className="btn btn-gold" disabled={!canAfford(s, tier.cost)} onClick={() => act.forgeEquipment(tier.id)}>Forge</button>
+              </div>
+            </article>
+          ))}
+          {(s.equipment ?? []).map((i) => {
+            const ed = equipmentById(i.itemDefId);
+            if (!ed) return null;
+            const owner = i.equippedTo ? s.heroes.find((h) => h.uid === i.equippedTo) : null;
+            return (
+              <article key={i.uid} className="card">
+                <h4>{ed.icon} {ed.name} <span className="muted">Lv{i.level}</span></h4>
+                <p className="muted">{ed.rarity} · {ed.slot}{ed.cls ? ` · ${ed.cls}` : ''}{ed.setId ? ` · ${ed.setId} set` : ''}<br />{Object.entries(ed.bonus).map(([k, v]) => `+${v}% ${k.toUpperCase()}`).join(' · ')}<br />{ed.desc}</p>
+                <p className="muted">{owner ? `Equipped to ${heroDef(owner.heroId).name}` : 'In inventory — open a hero profile to equip'}</p>
               </article>
             );
           })}
