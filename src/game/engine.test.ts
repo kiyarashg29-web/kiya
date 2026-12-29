@@ -6,7 +6,7 @@ import {
 } from './engine';
 import { ALL_HEROES, CAMPAIGN, EQUIPMENT, FUSIONS, HEROES, VARIANTS, buildingDef, equipmentById, heroDef, talentsForClass } from './data';
 import { GRID } from './types';
-import type { GameState } from './types';
+import type { GameState, OwnedHero } from './types';
 import type { CombatUnit } from './types';
 
 describe('new game & terrain', () => {
@@ -1351,11 +1351,11 @@ describe('Infinite Multiverse M1 — DNA, personality, variants, counters', () =
 });
 
 describe('Infinite Multiverse M2 — mastery, talents, awakening, equipment', () => {
-  const hero = (uid: string, heroId: string, level = 30) => ({ uid, heroId, level, xp: 0, stars: 3, artifactId: null, skillLevel: 2 });
+  const hero = (uid: string, heroId: string, level = 30): OwnedHero => ({ uid, heroId, level, xp: 0, stars: 3, artifactId: null, skillLevel: 2 });
   it('fresh heroes are exactly neutral (mastery rank 1, mods 1.0) — old balance preserved', () => {
     const s = newGame();
     const h = hero('m1', 'kael');
-    s.heroes = [h as never];
+    s.heroes = [h];
     const mods = heroStatMods(s, h);
     expect(mods).toEqual({ hp: 1, atk: 1, def: 1, spd: 1 });
     expect(masteryRankOf(h)).toBe(1);
@@ -1363,7 +1363,7 @@ describe('Infinite Multiverse M2 — mastery, talents, awakening, equipment', ()
   it('mastery ranks/titles grow from real battle legacy; counters increment only for team', () => {
     const s = newGame();
     const a = hero('m2a', 'kael'); const b = hero('m2b', 'sister');
-    s.heroes = [a as never, b as never];
+    s.heroes = [a, b];
     s.team = ['m2a'];
     const note = applyHeroBattleLegacy(s, true, () => 0.99); // no drop roll
     expect(a.battles).toBe(1);
@@ -1379,7 +1379,7 @@ describe('Infinite Multiverse M2 — mastery, talents, awakening, equipment', ()
   });
   it('battle legacy rolls a transparent equipment drop on wins (seeded)', () => {
     const s = newGame();
-    s.heroes = [hero('m3', 'kael') as never];
+    s.heroes = [hero('m3', 'kael')];
     s.team = ['m3'];
     const note = applyHeroBattleLegacy(s, true, () => 0); // roll 0 < 0.22 → drop
     expect(s.equipment).toHaveLength(1);
@@ -1393,7 +1393,7 @@ describe('Infinite Multiverse M2 — mastery, talents, awakening, equipment', ()
   it('talent trees: tier order, single-path lock, class match, respec cost', () => {
     const s = newGame();
     const h = hero('t1', 'kael');
-    s.heroes = [h as never];
+    s.heroes = [h];
     s.team = ['t1'];
     const tree = talentsForClass('Warrior');
     expect(tree).toHaveLength(6);
@@ -1416,7 +1416,7 @@ describe('Infinite Multiverse M2 — mastery, talents, awakening, equipment', ()
   it('awakening: DNA options and gates (level, mastery, cost), then permanent stat bonus', () => {
     const s = newGame();
     const h = hero('a1', 'kael', 10);
-    s.heroes = [h as never];
+    s.heroes = [h];
     s.team = ['a1'];
     const opts = awakeningOptionsFor(heroDef('kael'));
     expect(opts.length).toBeGreaterThanOrEqual(1);
@@ -1438,7 +1438,7 @@ describe('Infinite Multiverse M2 — mastery, talents, awakening, equipment', ()
   it('equipment: forge odds bands, equip slot swap, 50% class-fit, upgrades, set bonus', () => {
     const s = newGame();
     const h = hero('e1', 'kael');
-    s.heroes = [h as never];
+    s.heroes = [h];
     s.team = ['e1'];
     s.resources.credits = 100000; s.resources.titanium = 100000; s.resources.rareMatter = 100000; s.resources.darkEnergy = 100000; s.resources.fragments = 100000;
     const r = forgeEquipment(s, 'salvage', () => 0); // roll 0 → first band
@@ -1452,7 +1452,7 @@ describe('Infinite Multiverse M2 — mastery, talents, awakening, equipment', ()
     expect(equipmentModsFor(s, h).atk).toBeCloseTo(1.12, 5);
     // same sword on a Mage → 50% effect
     const mage = hero('e2', 'nyx');
-    s.heroes.push(mage as never);
+    s.heroes.push(mage);
     const sword2 = { uid: 'eq-sword2', itemDefId: 'w-starbrand', level: 1, equippedTo: 'e2' };
     s.equipment.push(sword2);
     expect(equipmentModsFor(s, mage).atk).toBeCloseTo(1.06, 5);
