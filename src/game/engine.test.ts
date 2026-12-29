@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   canAfford, computeCapacity, costAtLevel, deserialize, enemyTeamForRealm, ensureStarterCity, fleetPower,
-  advanceGalacticDay, advise, ascend, applyHeroBattleLegacy, awakeningOptionsFor, awakeningStatus, awakenHero, bondKey, chooseTalent, classAdvantage, dnaOf, EQUIP_MAX_LEVEL, equipmentModsFor, equipmentUpgradeCost, equipItem, FORGE_TIERS, forgeEquipment, heroStatMods, masteryRankOf, masteryTitle, PERSONALITY_DIMS, personalityOf, respecTalents, rescueVariant, unequipItem, upgradeEquipment, variantStatus, fuseHeroes, fusionStatus, grantHeroXp, heroRankOf, isFavorite, nextLevelPreview, toggleFavorite, xpForLevel, adjustHeroLoyalty, councilChairOf, disasterRoll, heroLoyaltyOf, loyaltyTickHourly, revealSecretCiv, runGalacticElection, buildPlanetDefense, colonyDailyEvent, colonyDefensePower, colonyProduction, colonyTickHourly, planetDevOf, setPlanetSpecialization, setTradeRoute, surveyPlanet, upgradePlanet, beginSagaBoss, makeSagaDecision, sagaBossTeam, sagaBossWon, sagaEndingForScore, sagaHarmonyScore, sagaObjectiveStatus, assignCommander, assignGroupCommander, awardCommanderXp, commanderLevelOf, createFleetGroup, deleteFleetGroup, detachShip, fleetSynergyMult, fleetUpkeepPerSecond, groupPower, logisticsDiscount, maintainFleet, raiderPower, recruitCommander, readinessMult, returnShip, runFleetMission, setGroupFormation, spendReadiness, bondSummary, bossRushReward, bossRushTeam, buildMegastructureStage, civicPulse, civById, claimConquestTier, conquestStatus, declareWarOn, deepScanPlanet, defensePower, embargoCiv, fleetBattle, galacticNews, giftCiv, generateProceduralPlanet, districtBonusMap, districtsOf, exploreOutcome, forgeArtifact, isDiscovered, legacyBonusPct, pushChronicle, resolveInvasion, shipUpgradeCost, signPact, signTradePact, upgradeShip, marketMultiplier, npcCivilizations, pushJournal, realmStanding, generateTerrain, heroStats, mulberry32, nemesisReward, nemesisTeam, newGame, productionPerSecond, recordNemesisBattle, recoverSaveState, rollHero, rollLegend,
+  advanceGalacticDay, advise, ascend, applyHeroBattleLegacy, awakeningOptionsFor, awakeningStatus, awakenHero, bestBondsFor, bondKey, bondRelation, comboNameFor, hallOfFame, heroNemesisFor, heroNemesisTeam, legacyScore, recordHeroNemesisBattle, chooseTalent, classAdvantage, dnaOf, EQUIP_MAX_LEVEL, equipmentModsFor, equipmentUpgradeCost, equipItem, FORGE_TIERS, forgeEquipment, heroStatMods, masteryRankOf, masteryTitle, PERSONALITY_DIMS, personalityOf, respecTalents, rescueVariant, unequipItem, upgradeEquipment, variantStatus, fuseHeroes, fusionStatus, grantHeroXp, heroRankOf, isFavorite, nextLevelPreview, toggleFavorite, xpForLevel, adjustHeroLoyalty, councilChairOf, disasterRoll, heroLoyaltyOf, loyaltyTickHourly, revealSecretCiv, runGalacticElection, buildPlanetDefense, colonyDailyEvent, colonyDefensePower, colonyProduction, colonyTickHourly, planetDevOf, setPlanetSpecialization, setTradeRoute, surveyPlanet, upgradePlanet, beginSagaBoss, makeSagaDecision, sagaBossTeam, sagaBossWon, sagaEndingForScore, sagaHarmonyScore, sagaObjectiveStatus, assignCommander, assignGroupCommander, awardCommanderXp, commanderLevelOf, createFleetGroup, deleteFleetGroup, detachShip, fleetSynergyMult, fleetUpkeepPerSecond, groupPower, logisticsDiscount, maintainFleet, raiderPower, recruitCommander, readinessMult, returnShip, runFleetMission, setGroupFormation, spendReadiness, bondSummary, bossRushReward, bossRushTeam, buildMegastructureStage, civicPulse, civById, claimConquestTier, conquestStatus, declareWarOn, deepScanPlanet, defensePower, embargoCiv, fleetBattle, galacticNews, giftCiv, generateProceduralPlanet, districtBonusMap, districtsOf, exploreOutcome, forgeArtifact, isDiscovered, legacyBonusPct, pushChronicle, resolveInvasion, shipUpgradeCost, signPact, signTradePact, upgradeShip, marketMultiplier, npcCivilizations, pushJournal, realmStanding, generateTerrain, heroStats, mulberry32, nemesisReward, nemesisTeam, newGame, productionPerSecond, recordNemesisBattle, recoverSaveState, rollHero, rollLegend,
   serialize, simulateBattle, spend, teamUnits, tick, tradeSell, upgradeCost,
 } from './engine';
 import { ALL_HEROES, CAMPAIGN, EQUIPMENT, FUSIONS, HEROES, VARIANTS, buildingDef, equipmentById, heroDef, talentsForClass } from './data';
@@ -1483,5 +1483,122 @@ describe('Infinite Multiverse M2 — mastery, talents, awakening, equipment', ()
     const slots = new Set(EQUIPMENT.map((e) => e.slot));
     expect([...slots].sort()).toEqual(['accessory', 'armor', 'artifact', 'core', 'relic', 'weapon']);
     expect(FORGE_TIERS.map((f) => f.bands.reduce((acc, b) => acc + b.pct, 0))).toEqual([100, 100, 100]);
+  });
+});
+
+describe('Infinite Multiverse M3 — bonds, combos, nemeses, legacy', () => {
+  const hero = (uid: string, heroId: string, level = 20): OwnedHero => ({ uid, heroId, level, xp: 0, stars: 3, artifactId: null, skillLevel: 2 });
+  const findPair = (pred: (pa: ReturnType<typeof personalityOf>, pb: ReturnType<typeof personalityOf>) => boolean) => {
+    const roster = ALL_HEROES;
+    for (const a of roster) for (const b of roster) {
+      if (a.id === b.id) continue;
+      if (pred(personalityOf(a), personalityOf(b))) return [a.id, b.id] as const;
+    }
+    return null;
+  };
+  it('bond kinds evolve by XP and personality: strangers → friendship/trust/rivalry/conflict/mentorship', () => {
+    const xpPair = findPair((pa, pb) => pa.loyalty + pb.loyalty < 130 && !(pa.aggression >= 68 && pb.aggression >= 68));
+    const s = newGame();
+    if (xpPair) {
+      s.heroes = [hero('b1', xpPair[0]), hero('b2', xpPair[1])];
+      expect(bondRelation(s, 'b1', 'b2').kind).toBe('Strangers');
+      s.bondXp[bondKey('b1', 'b2')] = 30;
+      expect(bondRelation(s, 'b1', 'b2').kind).toBe('Friendship');
+      s.bondXp[bondKey('b1', 'b2')] = 450;
+      expect(bondRelation(s, 'b1', 'b2').tier).toBe('Legendary Partnership');
+    }
+    const trustPair = findPair((pa, pb) => pa.loyalty + pb.loyalty >= 130);
+    if (trustPair) {
+      const s2 = newGame();
+      s2.heroes = [hero('b3', trustPair[0]), hero('b4', trustPair[1])];
+      s2.bondXp[bondKey('b3', 'b4')] = 150;
+      const rel = bondRelation(s2, 'b3', 'b4');
+      expect(['Trust', 'Mentorship']).toContain(rel.kind);
+    }
+    const rivalPair = findPair((pa, pb) => pa.aggression >= 68 && pb.aggression >= 68 && (pa.discipline + pb.discipline) / 2 >= 45);
+    if (rivalPair) {
+      const s3 = newGame();
+      s3.heroes = [hero('b5', rivalPair[0]), hero('b6', rivalPair[1])];
+      s3.bondXp[bondKey('b5', 'b6')] = 40;
+      expect(bondRelation(s3, 'b5', 'b6').kind).toBe('Rivalry');
+    }
+    const conflictPair = findPair((pa, pb) => pa.aggression + pb.aggression >= 135 && (pa.discipline + pb.discipline) / 2 < 45);
+    if (conflictPair) {
+      const s4 = newGame();
+      s4.heroes = [hero('b7', conflictPair[0]), hero('b8', conflictPair[1])];
+      s4.bondXp[bondKey('b7', 'b8')] = 60;
+      expect(bondRelation(s4, 'b7', 'b8').kind).toBe('Conflict');
+      s4.bondXp[bondKey('b7', 'b8')] = 250; // conflict resolves with shared history
+      expect(bondRelation(s4, 'b7', 'b8').kind).not.toBe('Conflict');
+    }
+    // mentorship by level gap, regardless of personality
+    const s5 = newGame();
+    s5.heroes = [hero('b9', 'kael', 40), hero('b10', 'sister', 10)];
+    s5.bondXp[bondKey('b10', 'b9')] = 30;
+    const ment = bondRelation(s5, 'b9', 'b10');
+    expect(ment.kind).toBe('Mentorship');
+    expect(ment.mentorUid).toBe('b9');
+    expect(ment.menteeUid).toBe('b10');
+  });
+  it('combo attacks unlock at 150 bond XP and fire once per battle', () => {
+    const mk = (name: string, cls: string, uid: string, comboWith?: string) => ({
+      name, emoji: '⚔️', color: '#fff', hp: 4000, maxHp: 4000, atk: 80, def: 10, spd: 12,
+      skillName: 'Strike', heroClass: cls, side: 'player' as const, heroUid: uid, comboWith, comboName: comboWith ? comboNameFor(cls, 'Mage') : undefined,
+    });
+    const foe = { name: 'Foe', emoji: '👹', color: '#f00', hp: 6000, maxHp: 6000, atk: 40, def: 8, spd: 8, skillName: 'Maul', side: 'enemy' as const };
+    const r = simulateBattle([mk('Kael', 'Warrior', 'u1', 'u2'), mk('Nyx', 'Mage', 'u2', 'u1')], [foe], 7);
+    const combos = r.log.filter((l) => l.text.includes('COMBO'));
+    expect(combos).toHaveLength(1);
+    expect(combos[0].text).toContain('Starfall Union');
+    // teamUnits wires combo fields from real bond XP
+    const s = newGame();
+    s.heroes = [hero('c1', 'kael', 25), hero('c2', 'nyx', 25)];
+    s.team = ['c1', 'c2'];
+    const units = teamUnits(s);
+    expect(units[0].comboWith).toBeUndefined();
+    s.bondXp[bondKey('c1', 'c2')] = 160;
+    const bonded = teamUnits(s);
+    expect(bonded.find((u) => u.heroUid === 'c1')?.comboWith).toBe('c2');
+    expect(bonded.find((u) => u.heroUid === 'c1')?.comboName).toBe(comboNameFor('Warrior', heroDef('nyx').heroClass));
+    expect(bestBondsFor(s, 'c1')[0].rel.xp).toBe(160);
+  });
+  it('personal nemesis: deterministic identity, intensity drift, adaptation, defeat reward', () => {
+    const s = newGame();
+    const h = hero('n1', 'kael', 20);
+    s.heroes = [h];
+    s.team = ['n1'];
+    const t1 = heroNemesisFor(s, 'n1')!;
+    const t2 = heroNemesisFor(s, 'n1')!;
+    expect(t1).toBe(t2);
+    expect(t1.intensity).toBe(30);
+    recordHeroNemesisBattle(s, 'n1', false);
+    expect(t1.intensity).toBe(40);
+    expect(t1.losses).toBe(1);
+    recordHeroNemesisBattle(s, 'n1', true);
+    expect(t1.intensity).toBe(28);
+    const note = recordHeroNemesisBattle(s, 'n1', true); // battle 3 → adaptation warning
+    expect(note).toContain('adapts');
+    const teamBefore = heroNemesisTeam(s, 'n1', () => 0.5)[0];
+    const cr0 = s.resources.credits;
+    recordHeroNemesisBattle(s, 'n1', true); // 3rd win → defeated
+    expect(t1.defeated).toBe(true);
+    expect(s.resources.credits).toBeGreaterThan(cr0);
+    const teamAfter = heroNemesisTeam(s, 'n1', () => 0.5)[0];
+    expect(teamAfter.hp).toBeLessThanOrEqual(teamBefore.hp + 1); // adaptation bonus gone after defeat
+    expect(heroNemesisFor(s, 'missing')).toBeNull();
+  });
+  it('legacy score ranks the Hall of Fame; boss kills tracked via battle legacy', () => {
+    const s = newGame();
+    const a = hero('L1', 'kael'); const b = hero('L2', 'sister');
+    a.battles = 50; a.wins = 40; a.bossKills = 3; a.masteryXp = 400; a.awakened = 'eternal';
+    b.battles = 5; b.wins = 2;
+    s.heroes = [b, a];
+    s.team = ['L2'];
+    applyHeroBattleLegacy(s, true, () => 0.99, { boss: true });
+    expect(b.bossKills).toBe(1);
+    expect(legacyScore(s, a)).toBeGreaterThan(legacyScore(s, b));
+    const fame = hallOfFame(s, 2);
+    expect(fame[0].hero.uid).toBe('L1');
+    expect(fame[0].score).toBe(50 + 80 + 75 + 20 + 100);
   });
 });

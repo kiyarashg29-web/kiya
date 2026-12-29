@@ -1,6 +1,6 @@
 import { Component, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import MapCanvas from './components/MapCanvas';
-import { applyHeroBattleLegacy, chooseTalent, equipItem, forgeEquipment, respecTalents, rescueVariant, unequipItem, upgradeEquipment, awakenHero } from './game/engine';
+import { applyHeroBattleLegacy, chooseTalent, equipItem, forgeEquipment, heroNemesisTeam, recordHeroNemesisBattle, respecTalents, rescueVariant, unequipItem, upgradeEquipment, awakenHero } from './game/engine';
 import { fuseHeroes, toggleFavorite } from './game/engine';
 import { adjustHeroLoyalty } from './game/engine';
 import { buildPlanetDefense, setPlanetSpecialization, setTradeRoute, surveyPlanet, upgradePlanet } from './game/engine';
@@ -270,7 +270,7 @@ export default function App() {
   };
 
   /* --------------------------- combat helpers --------------------------- */
-  const finishBattle = (d: GameState, result: BattleResult, title: string, winRewards: Cost[], winXp: number) => {
+  const finishBattle = (d: GameState, result: BattleResult, title: string, winRewards: Cost[], winXp: number, isBoss = false) => {
     adjustHeroLoyalty(d, result.win ? 2 : -1, true);
     d.stats.battlesFought += 1;
     if (result.win) {
@@ -287,7 +287,7 @@ export default function App() {
       d.team.forEach((uid) => { const h = d.heroes.find((x) => x.uid === uid); if (h) grantHeroXp(d, h, 15); });
       grantCommanderXp(d, 10);
     }
-    const legacyNote = applyHeroBattleLegacy(d, result.win, mulberry32((Date.now() % 100000) | 0));
+    const legacyNote = applyHeroBattleLegacy(d, result.win, mulberry32((Date.now() % 100000) | 0), { boss: isBoss });
     d.lastSeenAt = Date.now();
     const base = result.win ? `${title} — victory in ${result.rounds} rounds! Rewards: ${winRewards.map((c) => `${RESOURCE_META[c.resource].icon}${c.amount}`).join(' ')} + hero XP.` : `${title} — defeat. Consolation 40⬢. Train heroes, upgrade tech and return stronger.`;
     return legacyNote ? `${base} ${legacyNote}` : base;
@@ -312,7 +312,7 @@ export default function App() {
       const winRewards: Cost[] = boss
         ? [{ resource: 'credits', amount: 500 + idx * 250 }, { resource: 'titanium', amount: 300 + idx * 150 }, { resource: 'rareMatter', amount: 50 + idx * 20 }, { resource: 'darkEnergy', amount: 20 + idx * 15 }]
         : [{ resource: 'credits', amount: 130 + node * 60 + idx * 90 }, { resource: 'titanium', amount: 70 + node * 35 + idx * 40 }, { resource: (realm.specialty === 'titanium' ? 'crystals' : realm.specialty) as ResourceId, amount: 35 + node * 15 + idx * 15 }];
-      summary = finishBattle(d, result, boss ? `👑 Boss: ${realm.boss.name}` : `⚔️ ${realm.name} node ${node + 1}`, winRewards, boss ? 160 : 80);
+      summary = finishBattle(d, result, boss ? `👑 Boss: ${realm.boss.name}` : `⚔️ ${realm.name} node ${node + 1}`, winRewards, boss ? 160 : 80, boss);
       if (result.win) {
         d.realmProgress[realmId] = boss ? 6 : Math.min(5, node + 1);
         summary += maybeArtifactNote(d, boss ? 0.35 : 0.08);
@@ -581,6 +581,25 @@ export default function App() {
         return true;
       });
       setBattle({ title: `👑 Nemesis — ${stateRef.current.nemesis.name}`, result, rewardText: `${result.win ? 'Victory' : 'Defeat'} · “${line}”`, accent: '#a855f7' });
+      sfx.portal();
+    },
+    fightHeroNemesis: (uid) => {
+      const units = teamUnits(stateRef.current);
+      if (!units.length) { pushToast('⚠️ Assemble a team first (Heroes tab).', 'error'); return; }
+      const seed = (Date.now() % 100000) | 0;
+      const foes = heroNemesisTeam(stateRef.current, uid, mulberry32(seed));
+      if (!foes.length) { pushToast('⚠️ Hero not found.', 'error'); return; }
+      const result = simulateBattle(units, foes, seed);
+      let line = '';
+      mutate((s) => {
+        line = recordHeroNemesisBattle(s, uid, result.win);
+        const legacyNote = applyHeroBattleLegacy(s, result.win, mulberry32(seed));
+        if (legacyNote) line = `${line} ${legacyNote}`;
+        s.stats.battlesFought++; if (result.win) s.stats.battlesWon++;
+        return true;
+      });
+      const nemName = foes[0]?.name ?? 'Nemesis';
+      setBattle({ title: `⚔️ Personal Nemesis — ${nemName}`, result, rewardText: `${result.win ? 'Victory' : 'Defeat'} · “${line}”`, accent: '#a855f7' });
       sfx.portal();
     },
     forgeArtifact: () => {

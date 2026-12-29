@@ -3,7 +3,7 @@ import {
   artifactDef, buildingDef, commanderDef, heroDef, planetDef, realmDef, sagaBossDef, shipDef, techDef,
 } from './data';
 import type {
-  BattleHistoryEntry, BattleResult, CombatUnit, Cost, FleetGroup, GameState, HeroDef, PlanetDev, OwnedHero, OwnedItem, Resources, TerrainKind, ResourceId, HeroBond, NemesisState, PlacedBuilding, JournalEntry, GalCiv, ProceduralPlanet } from './types';
+  BattleHistoryEntry, BattleResult, CombatUnit, Cost, FleetGroup, GameState, HeroDef, HeroNemesisTrack, PlanetDev, OwnedHero, OwnedItem, Resources, TerrainKind, ResourceId, HeroBond, NemesisState, PlacedBuilding, JournalEntry, GalCiv, ProceduralPlanet } from './types';
 import { GRID } from './types';
 
 /* ---------------------------------- RNG ---------------------------------- */
@@ -238,6 +238,7 @@ export function newGame(): GameState {
     council: {},
     heroQuests: {},
     equipment: [],
+    heroNemesis: {},
     councilChair: '',
     lastElectionDay: 0,
     galCivs: initialGalCivs(),
@@ -451,7 +452,7 @@ export function teamUnits(s: GameState): CombatUnit[] {
     const h = s.heroes.find((x) => x.uid === uid);
     return h && heroDef(h.heroId).passiveKind === 'command';
   });
-  return s.team
+  const baseUnits = s.team
     .map((uid) => s.heroes.find((h) => h.uid === uid))
     .filter(Boolean)
     .map((h) => {
@@ -464,6 +465,44 @@ export function teamUnits(s: GameState): CombatUnit[] {
       if (bb.hpPct) { u.maxHp = Math.max(1, Math.round(u.maxHp * (1 + bb.hpPct / 100))); u.hp = u.maxHp; }
       return u;
     });
+  // Infinite Multiverse M3: evolved pair bonds (friendship/rivalry/conflict…)
+  const units = baseUnits;
+  const pairMods = new Map<string, { atk: number; hp: number }>();
+  for (let i = 0; i < units.length; i++) {
+    for (let j = i + 1; j < units.length; j++) {
+      const a = units[i]; const b = units[j];
+      if (!a.heroUid || !b.heroUid) continue;
+      const rel = bondRelation(s, a.heroUid, b.heroUid);
+      const add = (uid: string, atk: number, hp: number) => {
+        const cur = pairMods.get(uid) ?? { atk: 0, hp: 0 };
+        cur.atk += atk; cur.hp += hp;
+        pairMods.set(uid, cur);
+      };
+      if (rel.kind === 'Conflict') { add(a.heroUid, -4, 0); add(b.heroUid, -4, 0); }
+      else if (rel.kind === 'Rivalry') { add(a.heroUid, 3, -2); add(b.heroUid, 3, -2); }
+      else if (rel.kind === 'Mentorship') {
+        add(a.heroUid, 1, 0); add(b.heroUid, 1, 0);
+        if (rel.menteeUid) add(rel.menteeUid, 0, 4);
+      } else if (rel.kind === 'Friendship' || rel.kind === 'Trust') {
+        const bonus = 2 + (rel.xp >= 120 ? 1 : 0) + (rel.xp >= 250 ? 1 : 0) + (rel.xp >= 400 ? 1 : 0);
+        add(a.heroUid, bonus, 0); add(b.heroUid, bonus, 0);
+      }
+      if (rel.xp >= 150 && (rel.kind === 'Friendship' || rel.kind === 'Trust' || rel.kind === 'Mentorship')) {
+        a.comboWith = b.heroUid; b.comboWith = a.heroUid;
+        const name = comboNameFor(a.heroClass ?? '', b.heroClass ?? '');
+        a.comboName = name; b.comboName = name;
+      }
+    }
+  }
+  for (const u of units) {
+    const m = pairMods.get(u.heroUid ?? '');
+    if (!m) continue;
+    const atkC = Math.max(-10, Math.min(10, m.atk));
+    const hpC = Math.max(-8, Math.min(8, m.hp));
+    u.atk = Math.max(1, Math.round(u.atk * (1 + atkC / 100)));
+    if (hpC !== 0) { u.maxHp = Math.max(1, Math.round(u.maxHp * (1 + hpC / 100))); u.hp = u.maxHp; }
+  }
+  return units;
 }
 
 export function enemyTeamForRealm(s: GameState, realmId: string, node: number, rng: () => number): CombatUnit[] {
@@ -497,12 +536,29 @@ export function simulateBattle(player: CombatUnit[], enemy: CombatUnit[], seed =
   const snap = () => snapshots.push({ p: P.map((u) => Math.max(0, u.hp)), e: E.map((u) => Math.max(0, u.hp)) });
   const pushLog = (round: number, text: string) => { log.push({ round, text }); snap(); };
   let round = 0;
+  const usedCombos = new Set<string>();
   const alive = (arr: CombatUnit[]) => arr.filter((u) => u.hp > 0);
   while (alive(P).length && alive(E).length && round < 30) {
     round += 1;
     // aura-regen passives (e.g. Lotus): every living ally mends each round
     if (alive(P).some((u) => u.passiveKind === 'aura-regen')) {
       for (const u of alive(P)) u.hp = Math.min(u.maxHp, u.hp + Math.round(u.maxHp * 0.03));
+    }
+    // M3 combo attacks: bonded pairs strike together once per battle
+    for (const u of alive(P)) {
+      if (!u.comboWith || !u.heroUid) continue;
+      const pairKey = [u.heroUid, u.comboWith].sort().join('::');
+      if (usedCombos.has(pairKey)) continue;
+      const partner = P.find((x) => x.heroUid === u.comboWith && x.hp > 0);
+      if (!partner) continue;
+      usedCombos.add(pairKey);
+      const target = [...alive(E)].sort((a, b) => a.hp - b.hp)[0];
+      if (!target) break;
+      const dmg = Math.max(1, Math.round(((u.atk + partner.atk) * 0.7 - target.def * 0.5) * (0.9 + rng() * 0.3) * classAdvantage(u.heroClass, target.heroClass)));
+      target.hp -= dmg;
+      pushLog(round, `✨ COMBO — ${u.emoji} ${u.name} & ${partner.emoji} ${partner.name} unleash “${u.comboName ?? 'Dimensional Duet'}” on ${target.name} for ${dmg} damage!`);
+      if (target.hp <= 0) pushLog(round, `💀 ${target.name} has fallen!`);
+      if (!alive(E).length) break;
     }
     const order = [...alive(P), ...alive(E)].sort((a, b) => b.spd - a.spd || rng() - 0.5);
     for (const unit of order) {
@@ -2144,6 +2200,7 @@ export function fuseHeroes(s: GameState, recipeId: string): FusionResult {
   const level = Math.min(...st.owned.map((h) => h.level));
   const hero: OwnedHero = { uid: 'fusion-' + recipe.id, heroId: recipe.def.id, level, xp: 0, stars: 4, artifactId: null, skillLevel: 2 };
   s.heroes.push(hero);
+  for (const p of st.owned) p.fusionCount = (p.fusionCount ?? 0) + 1;
   const parentNames = st.owned.map((h) => heroDef(h.heroId).name).join(' + ');
   pushJournal(s, { planetId: 'fusion-lab', kind: 'Hero Fusion', text: `${recipe.def.name} forged from ${parentNames} (both retained). Fusion level ${level}, ★4.` });
   pushChronicle(s, `Fusion achieved: ${recipe.def.name} (${parentNames}).`);
@@ -2440,7 +2497,7 @@ export function awardBondXpForBattle(s: GameState, victory: boolean): void {
 }
 /** Shared post-battle bookkeeping for every hero battle: legacy tallies,
  *  mastery growth, bond XP, and a transparent 22% equipment drop on wins. */
-export function applyHeroBattleLegacy(s: GameState, victory: boolean, rng: () => number): string {
+export function applyHeroBattleLegacy(s: GameState, victory: boolean, rng: () => number, opts?: { boss?: boolean }): string {
   const notes: string[] = [];
   for (const uid of s.team) {
     const h = s.heroes.find((x) => x.uid === uid);
@@ -2448,6 +2505,7 @@ export function applyHeroBattleLegacy(s: GameState, victory: boolean, rng: () =>
     const before = masteryRankOf(h);
     h.battles = (h.battles ?? 0) + 1;
     if (victory) h.wins = (h.wins ?? 0) + 1;
+    if (victory && opts?.boss) h.bossKills = (h.bossKills ?? 0) + 1;
     h.masteryXp = (h.masteryXp ?? 0) + (victory ? 12 : 6);
     const after = masteryRankOf(h);
     if (after > before) notes.push(`🎖️ ${heroDef(h.heroId).name} reached Mastery rank ${after} — ${masteryTitle(h)}!`);
@@ -2463,6 +2521,128 @@ export function applyHeroBattleLegacy(s: GameState, victory: boolean, rng: () =>
     notes.push(`🎒 Battle forgery recovered: ${d.icon} ${d.name} (${d.rarity}).`);
   }
   return notes.join(' ');
+}
+
+
+// ---------------------------------------------------------------------------
+// Infinite Multiverse M3 — Bond evolution, combo attacks, hero nemeses, legacy.
+// ---------------------------------------------------------------------------
+export type BondKind = 'Strangers' | 'Friendship' | 'Rivalry' | 'Mentorship' | 'Trust' | 'Conflict';
+export interface BondRelation { xp: number; tier: string; kind: BondKind; mentorUid?: string; menteeUid?: string; }
+export function bondRelation(s: GameState, uidA: string, uidB: string): BondRelation {
+  const xp = s.bondXp?.[bondKey(uidA, uidB)] ?? 0;
+  const ha = s.heroes.find((h) => h.uid === uidA);
+  const hb = s.heroes.find((h) => h.uid === uidB);
+  const tier = xp >= 400 ? 'Legendary Partnership' : xp >= 250 ? 'Sworn' : xp >= 120 ? 'Bonded' : xp >= 60 ? 'Comrades' : xp >= 20 ? 'Acquaintances' : 'Strangers';
+  if (!ha || !hb || xp < 20) return { xp, tier: 'Strangers', kind: 'Strangers' };
+  const pa = personalityOf(heroDef(ha.heroId));
+  const pb = personalityOf(heroDef(hb.heroId));
+  if (pa.aggression + pb.aggression >= 135 && (pa.discipline + pb.discipline) / 2 < 45 && xp < 200) {
+    return { xp, tier, kind: 'Conflict' };
+  }
+  const levelDiff = Math.abs(ha.level - hb.level);
+  const rankDiff = Math.abs(masteryRankOf(ha) - masteryRankOf(hb));
+  if (levelDiff >= 12 || rankDiff >= 4) {
+    const mentor = masteryRankOf(ha) * 100 + ha.level >= masteryRankOf(hb) * 100 + hb.level ? ha : hb;
+    const mentee = mentor === ha ? hb : ha;
+    return { xp, tier, kind: 'Mentorship', mentorUid: mentor.uid, menteeUid: mentee.uid };
+  }
+  if (pa.aggression >= 68 && pb.aggression >= 68) return { xp, tier, kind: 'Rivalry' };
+  if (pa.loyalty + pb.loyalty >= 130 && xp >= 120) return { xp, tier, kind: 'Trust' };
+  return { xp, tier, kind: 'Friendship' };
+}
+export function comboNameFor(classA: string, classB: string): string {
+  const pair = [classA, classB].sort().join('+');
+  const table: Record<string, string> = {
+    'Mage+Warrior': 'Starfall Union',
+    'Warrior+Warrior': 'Twin Tempest',
+    'Mage+Mage': 'Double Eclipse',
+    'Assassin+Warrior': 'Blade & Bulwark',
+    'Engineer+Engineer': 'Overload Duet',
+    'Assassin+Mage': 'Umbral Starfire',
+    'Commander+Warrior': 'Iron Concord',
+  };
+  if (table[pair]) return table[pair];
+  if (classA === 'Support' || classB === 'Support') return 'Guardian\'s Grace';
+  if (classA === 'Cosmic Entity' || classB === 'Cosmic Entity') return 'Reality Chord';
+  if (classA === 'Commander' || classB === 'Commander') return 'Perfect Formation';
+  if (classA === classB) return 'Twin Resonance';
+  return 'Dimensional Duet';
+}
+export function bestBondsFor(s: GameState, uid: string, limit = 3): { otherUid: string; otherName: string; rel: BondRelation }[] {
+  const out: { otherUid: string; otherName: string; rel: BondRelation }[] = [];
+  for (const h of s.heroes) {
+    if (h.uid === uid) continue;
+    const rel = bondRelation(s, uid, h.uid);
+    if (rel.xp > 0) out.push({ otherUid: h.uid, otherName: heroDef(h.heroId).name, rel });
+  }
+  return out.sort((a, b) => b.rel.xp - a.rel.xp).slice(0, limit);
+}
+const HERO_NEMESIS_NAMES = ['The Pale Warden', 'Captain Null', 'Mother Static', 'The Gilded Hollow', 'Saint Ruin', 'The Ninth Echo', 'Vex Marrow', 'The Quiet Auditor', 'Lady Umbra', 'The Iron Confessor'];
+const HERO_NEMESIS_EMOJI = ['👤', '🎭', '🕳️', '🪞', '⚰️', '🔔', '🦂', '🧮', '🌑', '⛓️'];
+export function heroNemesisFor(s: GameState, uid: string): HeroNemesisTrack | null {
+  const h = s.heroes.find((x) => x.uid === uid);
+  if (!h) return null;
+  s.heroNemesis = s.heroNemesis ?? {};
+  const existing = s.heroNemesis[uid];
+  if (existing) return existing;
+  const idx = hashStr(h.heroId + ':nemesis') % HERO_NEMESIS_NAMES.length;
+  const track: HeroNemesisTrack = { name: HERO_NEMESIS_NAMES[idx], emoji: HERO_NEMESIS_EMOJI[idx], battles: 0, wins: 0, losses: 0, intensity: 30, defeated: false };
+  s.heroNemesis[uid] = track;
+  return track;
+}
+export function heroNemesisTeam(s: GameState, uid: string, rng: () => number): CombatUnit[] {
+  const h = s.heroes.find((x) => x.uid === uid);
+  if (!h) return [];
+  const track = heroNemesisFor(s, uid)!;
+  const power = heroPower(s, h);
+  const adapted = track.battles >= 3 && !track.defeated;
+  const scale = (0.8 + track.intensity / 250) * (adapted ? 1.1 : 1);
+  const ringIdx = (CLASS_RING as readonly string[]).indexOf(heroDef(h.heroId).heroClass);
+  const nemesisClass: string = ringIdx >= 0 ? CLASS_RING[(ringIdx + 1) % CLASS_RING.length] : 'Assassin';
+  const mk = (name: string, emoji: string, mult: number, spd: number): CombatUnit => {
+    const hp = Math.max(50, Math.round(power * scale * mult * 3.0));
+    return { name, emoji, color: '#a855f7', hp, maxHp: hp, atk: Math.max(5, Math.round(power * scale * mult * 0.16)), def: Math.max(2, Math.round(power * scale * mult * 0.07)), spd, skillName: 'Personal Vendetta', heroClass: nemesisClass, side: 'enemy' };
+  };
+  return [
+    mk(track.name, track.emoji, 1, 9 + rng() * 4),
+    mk(`${track.name}'s Echo`, '👥', 0.6, 12 + rng() * 4),
+  ];
+}
+export function recordHeroNemesisBattle(s: GameState, uid: string, win: boolean): string {
+  const h = s.heroes.find((x) => x.uid === uid);
+  const track = heroNemesisFor(s, uid);
+  if (!h || !track) return 'Nemesis unresolved.';
+  const def = heroDef(h.heroId);
+  track.battles += 1;
+  if (win) track.wins += 1; else track.losses += 1;
+  track.intensity = Math.max(10, Math.min(100, track.intensity + (win ? -12 : 10)));
+  const notes: string[] = [];
+  if (track.battles === 3 && !track.defeated) notes.push(`${track.name} has studied ${def.name} — it adapts (+10% power from now on).`);
+  if (win && track.wins >= 3 && !track.defeated) {
+    track.defeated = true;
+    const reward: Cost[] = [{ resource: 'credits', amount: 800 + h.level * 15 }, { resource: 'darkEnergy', amount: 25 }, { resource: 'fragments', amount: 60 }];
+    for (const c of reward) s.resources[c.resource] += c.amount;
+    pushJournal(s, { planetId: 'nemesis', kind: 'Nemesis Defeated', text: `${def.name} finally defeats ${track.name} after ${track.battles} battles. Reward claimed.` });
+    pushChronicle(s, `NEMESIS FALLEN: ${track.name} defeated by ${def.name}.`);
+    notes.push(`🏆 ${track.name} defeated! Reward: ${reward.map((c) => `${c.amount} ${c.resource}`).join(', ')}.`);
+  } else if (track.defeated) {
+    notes.push(`${track.name} returns as a redeemed echo — a training rematch.`);
+  }
+  return notes.join(' ');
+}
+export function legacyScore(s: GameState, h: OwnedHero): number {
+  const nemesisWins = s.heroNemesis?.[h.uid]?.wins ?? 0;
+  return Math.round(
+    (h.battles ?? 0) + (h.wins ?? 0) * 2 + (h.bossKills ?? 0) * 25 + nemesisWins * 30
+    + (h.masteryXp ?? 0) * 0.05 + (h.awakened ? 100 : 0) + (h.fusionCount ?? 0) * 40 + (h.talents?.length ?? 0) * 10,
+  );
+}
+export function hallOfFame(s: GameState, limit = 10): { hero: OwnedHero; score: number }[] {
+  return s.heroes
+    .map((hero) => ({ hero, score: legacyScore(s, hero) }))
+    .sort((a, b) => b.score - a.score)
+    .slice(0, limit);
 }
 
 export { ARTIFACTS, BUILDINGS, HEROES, LEGEND_HEROES, PLANETS, REALMS, SHIPS, TECHS };

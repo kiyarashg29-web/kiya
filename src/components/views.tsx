@@ -5,7 +5,7 @@ import {
 } from '../game/data';
 import {
   LEGEND_SUMMON_COST, SUMMON_COST, SUMMON10_COST, advise, bondSummary, canAfford, civicPulse, districtsOf, FORMATIONS, FORGE_COST, galacticNews, isDiscovered, shipUpgradeCost, npcCivilizations, realmStanding, defensePower, empirePower, evolutionCost, explorationMultiplier,
-  alliedSupportPower, commanderLevelOf, sagaObjectiveStatus, fusionStatus, heroRankOf, isFavorite, nextLevelPreview, dnaOf, personalityOf, variantStatus, masteryRankOf, masteryTitle, MASTERY_THRESHOLDS, awakeningOptionsFor, awakeningStatus, equipmentUpgradeCost, talentRespecCost, FORGE_TIERS, DEV_TIERS, DEV_UPGRADE_COSTS, PLANET_SURVEY_COST, devTierName, planetDefenseCost, planetDevOf, fleetPower, fleetUpkeepPerSecond, groupPower, CONQUEST_TIERS, conquestStatus, heroPower, heroStats, maintainFleetCost, planetExploreRewards, productionPerSecond, synergyBonus, xpForLevel,
+  alliedSupportPower, commanderLevelOf, sagaObjectiveStatus, fusionStatus, heroRankOf, isFavorite, nextLevelPreview, dnaOf, personalityOf, variantStatus, masteryRankOf, masteryTitle, MASTERY_THRESHOLDS, awakeningOptionsFor, awakeningStatus, equipmentUpgradeCost, talentRespecCost, FORGE_TIERS, bondRelation, bestBondsFor, heroNemesisFor, legacyScore, DEV_TIERS, DEV_UPGRADE_COSTS, PLANET_SURVEY_COST, devTierName, planetDefenseCost, planetDevOf, fleetPower, fleetUpkeepPerSecond, groupPower, CONQUEST_TIERS, conquestStatus, heroPower, heroStats, maintainFleetCost, planetExploreRewards, productionPerSecond, synergyBonus, xpForLevel,
 } from '../game/engine';
 import { sfx } from '../game/audio';
 import HeroPortrait from './HeroPortrait';
@@ -56,6 +56,7 @@ export interface GameActions {
   toggleFavorite: (uid: string) => void;
   fuseHeroes: (recipeId: string) => void;
   rescueVariant: (variantId: string) => void;
+  fightHeroNemesis: (uid: string) => void;
   chooseTalent: (uid: string, talentId: string) => void;
   respecTalents: (uid: string) => void;
   awakenHero: (uid: string, pathId: string) => void;
@@ -299,6 +300,24 @@ export function HeroesView({ s, act }: { s: GameState; act: GameActions }) {
               {preview && (preview.atCap ? <p className="muted">⭐ Level 100 — maximum level reached.</p> : <p className="muted">⬆️ Next level ({sel.level + 1}): HP {preview.cur.hp} → {preview.next.hp} · ATK {preview.cur.atk} → {preview.next.atk} · DEF {preview.cur.def} → {preview.next.def} · SPD {preview.cur.spd} → {preview.next.spd} (XP {preview.xpHave}/{preview.xpNeeded} this level)</p>)}
               {FUSIONS.filter((f) => f.parents.includes(sel.heroId)).map((f) => (<p key={f.id} className="muted">🧬 Fusion parent for <b>{f.def.name}</b> — see the Fusion Laboratory below (min Lv{f.minLevel} each; both originals retained).</p>))}
               <button className="btn btn-small" onClick={() => act.toggleFavorite(sel.uid)}>{isFavorite(s, sel.uid) ? '⭐ Favorited — click to remove' : '☆ Add to favorites'}</button>
+              <div className="bond-evo-box">
+                <b>🤝 Bonds & Legend</b>
+                {bestBondsFor(s, sel.uid).length === 0 && <small className="muted">No bonds yet — heroes on your team gain relationship XP together after every battle.</small>}
+                {bestBondsFor(s, sel.uid).map(({ otherName, rel }) => (
+                  <span key={otherName} className="talent-row"><i>{rel.kind === 'Conflict' ? '⚡' : rel.kind === 'Rivalry' ? '⚔️' : rel.kind === 'Mentorship' ? '🧑🏫' : '💞'} <b>{otherName}</b> — {rel.kind} · {rel.tier} <small className="muted">({rel.xp} bond XP)</small></i></span>
+                ))}
+                {s.team.filter((u) => u !== sel.uid).map((u2) => {
+                  const rel = bondRelation(s, sel.uid, u2);
+                  const mate = s.heroes.find((x) => x.uid === u2);
+                  if (!mate) return null;
+                  return <small key={u2} className="muted">Team mate {heroDef(mate.heroId).name}: {rel.kind} ({rel.xp} XP){rel.xp >= 150 && rel.kind !== 'Conflict' && rel.kind !== 'Strangers' ? ' — combo attack unlocked ✨' : ''}</small>;
+                })}
+                <small className="muted">Legacy score: <b>{legacyScore(s, sel)}</b> · Bosses defeated: {sel.bossKills ?? 0} · Fusions parented: {sel.fusionCount ?? 0}</small>
+                {(() => { const nem = heroNemesisFor(s, sel.uid); return nem ? (
+                  <span className="talent-row"><i>{nem.emoji} Personal nemesis: <b>{nem.name}</b> <small className="muted">({nem.wins}W–{nem.losses}L · intensity {nem.intensity}/100{nem.defeated ? ' · DEFEATED ✓' : ''})</small></i>
+                    <button className="btn btn-small" onClick={() => act.fightHeroNemesis(sel.uid)}>⚔️ Challenge</button></span>
+                ) : null; })()}
+              </div>
               {d.universe && (
                 <div className="legend-lore">
                   <div className="ability-block"><b>🌌 Universe</b><span>{d.universe} · Synergy tag: {d.synergyTag}</span></div>

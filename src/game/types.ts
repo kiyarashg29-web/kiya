@@ -88,7 +88,10 @@ export interface OwnedHero {
   battles?: number;
   wins?: number;
   lastTrainAt?: number;
+  bossKills?: number;
+  fusionCount?: number;
 }
+export interface HeroNemesisTrack { name: string; emoji: string; battles: number; wins: number; losses: number; intensity: number; defeated: boolean; }
 export interface OwnedItem { uid: string; itemDefId: string; level: number; equippedTo: string | null; }
 export interface VariantDef { id: string; baseHeroId: string; chance: number; cost: Cost[]; echoText: string; def: HeroDef; }
 export interface TalentDef { id: string; name: string; cls: string; path: string; tier: number; stat: 'atk' | 'hp' | 'def' | 'spd'; pct: number; desc: string; }
@@ -206,6 +209,8 @@ export interface CombatUnit {
   heroClass?: string; // for class-counter damage in simulateBattle
   side: 'player' | 'enemy';
   heroUid?: string;
+  comboWith?: string; // heroUid of combo partner (Infinite Multiverse M3)
+  comboName?: string;
 }
 
 export interface BattleLogLine { round: number; text: string; }
@@ -287,6 +292,7 @@ export interface GameState {
   council: Record<string, string>; // role -> heroUid (M4)
   heroQuests: Record<string, number>; // heroId -> personal quest chapter reached (M4)
   equipment: OwnedItem[]; // legendary equipment inventory (M4)
+  heroNemesis: Record<string, HeroNemesisTrack>; // per-hero nemesis tracks (M3)
   councilChair: string; // V17 Galactic Council chair: 'player' | civId | '' (none yet)
   lastElectionDay: number;
   alliance: { name: string; level: number; points: number } | null;
