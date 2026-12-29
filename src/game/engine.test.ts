@@ -4,7 +4,7 @@ import {
   advanceGalacticDay, advise, ascend, applyHeroBattleLegacy, appointCouncil, CLASS_RING, councilBonusScale, councilDecision, councilFit, runAcademyTraining, questChapterFor, questTeamFor, recordQuestBattle, duelTeamFor, recordDuel, enterTournament, tournamentTeamFor, recordTournamentBattle, awakeningOptionsFor, awakeningStatus, awakenHero, bestBondsFor, bondKey, bondRelation, comboNameFor, hallOfFame, heroNemesisFor, heroNemesisTeam, legacyScore, recordHeroNemesisBattle, chooseTalent, classAdvantage, dnaOf, EQUIP_MAX_LEVEL, equipmentModsFor, equipmentUpgradeCost, equipItem, FORGE_TIERS, forgeEquipment, heroStatMods, masteryRankOf, masteryTitle, PERSONALITY_DIMS, personalityOf, respecTalents, rescueVariant, unequipItem, upgradeEquipment, variantStatus, fuseHeroes, fusionStatus, grantHeroXp, heroRankOf, isFavorite, nextLevelPreview, toggleFavorite, xpForLevel, adjustHeroLoyalty, councilChairOf, disasterRoll, heroLoyaltyOf, loyaltyTickHourly, revealSecretCiv, runGalacticElection, buildPlanetDefense, colonyDailyEvent, colonyDefensePower, colonyProduction, colonyTickHourly, planetDevOf, setPlanetSpecialization, setTradeRoute, surveyPlanet, upgradePlanet, beginSagaBoss, makeSagaDecision, sagaBossTeam, sagaBossWon, sagaEndingForScore, sagaHarmonyScore, sagaObjectiveStatus, assignCommander, assignGroupCommander, awardCommanderXp, commanderLevelOf, createFleetGroup, deleteFleetGroup, detachShip, fleetSynergyMult, fleetUpkeepPerSecond, groupPower, logisticsDiscount, maintainFleet, raiderPower, recruitCommander, readinessMult, returnShip, runFleetMission, setGroupFormation, spendReadiness, bondSummary, bossRushReward, bossRushTeam, buildMegastructureStage, civicPulse, civById, claimConquestTier, conquestStatus, declareWarOn, deepScanPlanet, defensePower, embargoCiv, fleetBattle, galacticNews, giftCiv, generateProceduralPlanet, districtBonusMap, districtsOf, exploreOutcome, forgeArtifact, isDiscovered, legacyBonusPct, pushChronicle, resolveInvasion, shipUpgradeCost, signPact, signTradePact, upgradeShip, marketMultiplier, npcCivilizations, pushJournal, realmStanding, generateTerrain, heroStats, mulberry32, nemesisReward, nemesisTeam, newGame, productionPerSecond, recordNemesisBattle, recoverSaveState, rollHero, rollLegend,
   serialize, simulateBattle, spend, teamUnits, tick, tradeSell, upgradeCost,
 } from './engine';
-import { ALL_HEROES, ACADEMY, CAMPAIGN, COUNCIL_ROLES, EQUIPMENT, FUSION_HEROES, FUSIONS, HEROES, SHIPS, VARIANTS, buildingDef, equipmentById, heroDef, kitOf, talentsForClass, ultimateNameOf } from './data';
+import { ALL_HEROES, ACADEMY, CAMPAIGN, COUNCIL_ROLES, EQUIPMENT, FUSION_HEROES, FUSIONS, HEROES, KITS, SHIPS, VARIANTS, buildingDef, equipmentById, heroDef, kitOf, talentsForClass, ultimateNameOf } from './data';
 import { GRID } from './types';
 import type { GameState, OwnedHero } from './types';
 import type { CombatUnit } from './types';
@@ -256,9 +256,9 @@ describe('Legends of the Multiverse (v4 prototype roster)', () => {
   });
   it('reflex passive dodges (log evidence) and plating reduces damage taken', async () => {
     const { LEGEND_HEROES } = await import('./data');
-    const reflex = LEGEND_HEROES.find((l) => l.id === 'arachne-kid')!;
+    const reflex = LEGEND_HEROES.find((l) => l.id === 'wren-silk')!;
     const s = newGame();
-    s.heroes = [{ uid: 'hx', heroId: 'arachne-kid', level: 10, xp: 0, stars: 3, artifactId: null, skillLevel: 3 }];
+    s.heroes = [{ uid: 'hx', heroId: 'wren-silk', level: 10, xp: 0, stars: 3, artifactId: null, skillLevel: 3 }];
     s.team = ['hx'];
     void reflex;
     let sawDodge = false;
@@ -281,12 +281,12 @@ describe('Legends of the Multiverse (v4 prototype roster)', () => {
   it('command passive raises ally attack in teamUnits; legend synergy is universe-based', async () => {
     const s = newGame();
     s.heroes = [
-      { uid: 'c1', heroId: 'sentinel-captain', level: 5, xp: 0, stars: 2, artifactId: null, skillLevel: 1 },
-      { uid: 'a1', heroId: 'aegis-prime', level: 5, xp: 0, stars: 2, artifactId: null, skillLevel: 1 },
+      { uid: 'c1', heroId: 'captain-warden', level: 5, xp: 0, stars: 2, artifactId: null, skillLevel: 1 },
+      { uid: 'a1', heroId: 'vela-hale', level: 5, xp: 0, stars: 2, artifactId: null, skillLevel: 1 },
     ];
     s.team = ['c1', 'a1'];
     const units = teamUnits(s);
-    const aegisWithCmdr = units.find((u) => u.name === 'Aegis Prime')!.atk;
+    const aegisWithCmdr = units.find((u) => u.name === 'Vela Hale')!.atk;
     s.team = ['a1'];
     const aegisSolo = teamUnits(s)[0].atk;
     expect(aegisWithCmdr).toBeGreaterThan(aegisSolo);
@@ -295,7 +295,7 @@ describe('Legends of the Multiverse (v4 prototype roster)', () => {
   });
   it('rage passive boosts attack below half HP (snapshot-verified damage ramp)', () => {
     const s = newGame();
-    s.heroes = [{ uid: 'r1', heroId: 'verdant-titan', level: 30, xp: 0, stars: 3, artifactId: null, skillLevel: 3 }];
+    s.heroes = [{ uid: 'r1', heroId: 'bramble-titan', level: 30, xp: 0, stars: 3, artifactId: null, skillLevel: 3 }];
     s.team = ['r1'];
     const u = teamUnits(s)[0];
     expect(u.passiveKind).toBe('rage');
@@ -409,17 +409,17 @@ describe('V9 Living Civilization — districts, civic pulse, bonds, nemesis', ()
   });
   it('hero bonds: bond pair outperforms synergy alone; rival pair underperforms it', () => {
     const s = newGame();
-    s.heroes = [mkHero('u1', 'aegis-prime'), mkHero('u2', 'stormlord')];
+    s.heroes = [mkHero('u1', 'wren-silk'), mkHero('u2', 'echo-silk')];
     s.team = ['u1', 'u2'];
-    const pairAtk = teamUnits(s).find((u) => u.name === 'Aegis Prime')!.atk;
+    const pairAtk = teamUnits(s).find((u) => u.name === 'Wren Arden')!.atk;
     s.team = ['u1'];
     const soloAtk = teamUnits(s)[0].atk;
-    expect(pairAtk).toBeGreaterThan(soloAtk * 1.12); // synergy ×1.10 + Skyfall Oath ×1.08
+    expect(pairAtk).toBeGreaterThan(soloAtk * 1.12); // synergy ×1.10 + Silkline Kin ×1.08
     expect(bondSummary(s)).toHaveLength(0);
     const s2 = newGame();
-    s2.heroes = [mkHero('v1', 'stormlord'), mkHero('v2', 'verdant-titan')];
+    s2.heroes = [mkHero('v1', 'aldric-fen'), mkHero('v2', 'bramble-titan')];
     s2.team = ['v1', 'v2'];
-    const rivalAtk = teamUnits(s2).find((u) => u.name === 'Thorin Stormlord')!.atk;
+    const rivalAtk = teamUnits(s2).find((u) => u.name === 'Aldric Fen')!.atk;
     s2.team = ['v1'];
     const rivalSolo = teamUnits(s2)[0].atk;
     expect(rivalAtk).toBeLessThan(rivalSolo * 1.08); // synergy ×1.10 × Old Grudges ×0.95 ≈ 1.045
@@ -1053,7 +1053,7 @@ describe('V16 Planetary Development — tiers, specialization, defenses, routes,
 describe('V17 Galactic politics — elections, revolutions, disasters, secret civ', () => {
   it('election: a mighty beloved empire wins the chair; trade income gets +50%', () => {
     const s = newGame();
-    s.heroes = [{ uid: 'a', heroId: 'kael', level: 30, xp: 0, stars: 5, artifactId: null, skillLevel: 5 }];
+    s.heroes = [{ uid: 'a', heroId: 'rowan', level: 30, xp: 0, stars: 5, artifactId: null, skillLevel: 5 }];
     s.team = ['a'];
     for (const c of s.galCivs) { c.rel = 90; c.power = 100; }
     const winner = runGalacticElection(s, 30);
@@ -1139,7 +1139,7 @@ describe('V17 Galactic politics — elections, revolutions, disasters, secret ci
 describe('V17 Hero loyalty — drift, effects, neutrality default', () => {
   it('loyalty 50 is exactly neutral; extremes scale combat stats ±5%', () => {
     const s = newGame();
-    const h = { uid: 'h1', heroId: 'kael', level: 10, xp: 0, stars: 3, artifactId: null, skillLevel: 2 };
+    const h = { uid: 'h1', heroId: 'rowan', level: 10, xp: 0, stars: 3, artifactId: null, skillLevel: 2 };
     s.heroes = [h];
     const neutral = heroStats(s, h);
     s.heroLoyalty['h1'] = 100;
@@ -1153,8 +1153,8 @@ describe('V17 Hero loyalty — drift, effects, neutrality default', () => {
   it('team heroes gain loyalty over time; benched drift back to neutral', () => {
     const s = newGame();
     s.heroes = [
-      { uid: 't1', heroId: 'kael', level: 1, xp: 0, stars: 1, artifactId: null, skillLevel: 1 },
-      { uid: 'b1', heroId: 'sister', level: 1, xp: 0, stars: 1, artifactId: null, skillLevel: 1 },
+      { uid: 't1', heroId: 'rowan', level: 1, xp: 0, stars: 1, artifactId: null, skillLevel: 1 },
+      { uid: 'b1', heroId: 'lumen', level: 1, xp: 0, stars: 1, artifactId: null, skillLevel: 1 },
     ];
     s.team = ['t1'];
     s.heroLoyalty = { t1: 50, b1: 90 };
@@ -1195,35 +1195,35 @@ describe('Hero sprint — fusion system', () => {
   const rich = (s: GameState) => { s.resources.credits = 100000; s.resources.fragments = 1000; s.resources.rareMatter = 1000; s.resources.titanium = 1000; s.resources.crystals = 1000; s.resources.darkEnergy = 1000; return s; };
   it('fusion gates: missing partner, low level, unaffordable, duplicate', () => {
     const s = rich(newGame());
-    expect(fuseHeroes(s, 'fuse-verdant-aegis').ok).toBe(false); // no parents
-    s.heroes = [mkHero('u1', 'kael', 10)];
-    expect(fuseHeroes(s, 'fuse-verdant-aegis').ok).toBe(false); // sister missing
-    s.heroes.push(mkHero('u2', 'sister', 3));
-    expect(fusionStatus(s, 'fuse-verdant-aegis').ready).toBe(false); // level gate (min 5)
+    expect(fuseHeroes(s, 'fuse-grove-warden').ok).toBe(false); // no parents
+    s.heroes = [mkHero('u1', 'rowan', 10)];
+    expect(fuseHeroes(s, 'fuse-grove-warden').ok).toBe(false); // lumen missing
+    s.heroes.push(mkHero('u2', 'lumen', 3));
+    expect(fusionStatus(s, 'fuse-grove-warden').ready).toBe(false); // level gate (min 5)
     s.heroes[1].level = 12;
     const credits0 = s.resources.credits;
-    const r = fuseHeroes(s, 'fuse-verdant-aegis');
+    const r = fuseHeroes(s, 'fuse-grove-warden');
     expect(r.ok).toBe(true);
-    expect(r.hero?.heroId).toBe('verdant-aegis');
+    expect(r.hero?.heroId).toBe('grove-warden');
     expect(r.hero?.level).toBe(10); // min parent level
     expect(r.hero?.stars).toBe(4);
     expect(s.resources.credits).toBeLessThan(credits0); // paid
-    expect(s.heroes.some((h) => h.heroId === 'kael')).toBe(true); // parents retained
-    expect(s.heroes.some((h) => h.heroId === 'sister')).toBe(true);
-    expect(heroDef('verdant-aegis').name).toBe('Verdant Aegis');
-    expect(fuseHeroes(s, 'fuse-verdant-aegis').ok).toBe(false); // once only
+    expect(s.heroes.some((h) => h.heroId === 'rowan')).toBe(true); // parents retained
+    expect(s.heroes.some((h) => h.heroId === 'lumen')).toBe(true);
+    expect(heroDef('grove-warden').name).toBe('Grove Warden');
+    expect(fuseHeroes(s, 'fuse-grove-warden').ok).toBe(false); // once only
     expect(s.journal.some((j) => j.kind === 'Hero Fusion')).toBe(true);
     // unaffordable path
     const poor = newGame();
-    poor.heroes = [mkHero('u1', 'aegis-prime', 20), mkHero('u2', 'stormlord', 20)];
-    expect(fuseHeroes(poor, 'fuse-tempest-aegis').ok).toBe(false);
+    poor.heroes = [mkHero('u1', 'vela-hale', 20), mkHero('u2', 'aldric-fen', 20)];
+    expect(fuseHeroes(poor, 'fuse-stormforge-array').ok).toBe(false);
   });
   it('fusion hero survives save/load and fights (real stats)', () => {
     const s = rich(newGame());
-    s.heroes = [mkHero('u1', 'orun', 12), mkHero('u2', 'azura', 15)];
-    expect(fuseHeroes(s, 'fuse-celestial-mechanism').ok).toBe(true);
+    s.heroes = [mkHero('u1', 'tick-9', 12), mkHero('u2', 'covna', 15)];
+    expect(fuseHeroes(s, 'fuse-orrery-admiral').ok).toBe(true);
     const healed = deserialize(serialize(s));
-    const fused = healed?.heroes.find((h) => h.heroId === 'celestial-mechanism');
+    const fused = healed?.heroes.find((h) => h.heroId === 'orrery-admiral');
     expect(fused).toBeTruthy();
     expect(heroStats(healed!, fused!).atk).toBeGreaterThan(100);
   });
@@ -1232,7 +1232,7 @@ describe('Hero sprint — fusion system', () => {
 describe('Hero sprint — progression to 100, ranks, favorites, previews', () => {
   it('level cap is 100 and stats keep scaling past 60', () => {
     const s = newGame();
-    const h = { uid: 'cap1', heroId: 'kael', level: 59, xp: 0, stars: 3, artifactId: null, skillLevel: 1 };
+    const h = { uid: 'cap1', heroId: 'rowan', level: 59, xp: 0, stars: 3, artifactId: null, skillLevel: 1 };
     s.heroes = [h];
     grantHeroXp(s, h, 100000);
     expect(h.level).toBe(100);
@@ -1243,14 +1243,14 @@ describe('Hero sprint — progression to 100, ranks, favorites, previews', () =>
     expect(h.level).toBe(100); // hard cap
   });
   it('ranks escalate with level/stars/skill', () => {
-    const bronze = { uid: 'r1', heroId: 'kael', level: 1, xp: 0, stars: 1, artifactId: null, skillLevel: 1 };
-    const mythic = { uid: 'r2', heroId: 'nyx', level: 90, xp: 0, stars: 5, artifactId: null, skillLevel: 5 };
+    const bronze = { uid: 'r1', heroId: 'rowan', level: 1, xp: 0, stars: 1, artifactId: null, skillLevel: 1 };
+    const mythic = { uid: 'r2', heroId: 'umbra-prime', level: 90, xp: 0, stars: 5, artifactId: null, skillLevel: 5 };
     expect(heroRankOf(bronze)).toContain('Bronze');
     expect(heroRankOf(mythic)).toContain('Mythic');
   });
   it('next-level preview is exact and respects the cap', () => {
     const s = newGame();
-    const h = { uid: 'p1', heroId: 'sister', level: 10, xp: 100, stars: 2, artifactId: null, skillLevel: 2 };
+    const h = { uid: 'p1', heroId: 'lumen', level: 10, xp: 100, stars: 2, artifactId: null, skillLevel: 2 };
     s.heroes = [h];
     const pv = nextLevelPreview(s, 'p1')!;
     expect(pv.atCap).toBe(false);
@@ -1286,15 +1286,15 @@ describe('Infinite Multiverse M1 — DNA, personality, variants, counters', () =
     }
   });
   it('personality is deterministic, in range, and class-biased (Support compassion > Warrior compassion)', () => {
-    const kael = personalityOf(heroDef('kael'));
-    const kael2 = personalityOf(heroDef('kael'));
-    expect(kael).toEqual(kael2);
+    const rowan = personalityOf(heroDef('rowan'));
+    const kael2 = personalityOf(heroDef('rowan'));
+    expect(rowan).toEqual(kael2);
     for (const dim of PERSONALITY_DIMS) {
-      expect(kael[dim]).toBeGreaterThanOrEqual(5);
-      expect(kael[dim]).toBeLessThanOrEqual(98);
+      expect(rowan[dim]).toBeGreaterThanOrEqual(5);
+      expect(rowan[dim]).toBeLessThanOrEqual(98);
     }
-    expect(personalityOf(heroDef('sister')).compassion).toBeGreaterThan(personalityOf(heroDef('kael')).compassion);
-    expect(personalityOf(heroDef('orun')).intelligence).toBeGreaterThan(personalityOf(heroDef('khar')).intelligence);
+    expect(personalityOf(heroDef('lumen')).compassion).toBeGreaterThan(personalityOf(heroDef('rowan')).compassion);
+    expect(personalityOf(heroDef('tick-9')).intelligence).toBeGreaterThan(personalityOf(heroDef('magmar')).intelligence);
   });
   it('echo rescue: requires base hero, transparent seeded odds, full cost spent either way', () => {
     const mk = () => { const s = newGame(); s.resources.energy = 5000; s.resources.credits = 50000; s.resources.fragments = 500; return s; };
@@ -1302,23 +1302,23 @@ describe('Infinite Multiverse M1 — DNA, personality, variants, counters', () =
     noBase.heroes = []; // strip starters: base hero genuinely absent
     expect(rescueVariant(noBase, 'var-drowned-warden', () => 0).ok).toBe(false);
     const s = mk();
-    s.heroes = [{ uid: 'u1', heroId: 'kael', level: 20, xp: 0, stars: 3, artifactId: null, skillLevel: 2 }];
+    s.heroes = [{ uid: 'u1', heroId: 'rowan', level: 20, xp: 0, stars: 3, artifactId: null, skillLevel: 2 }];
     const e0 = s.resources.energy;
     const fail = rescueVariant(s, 'var-drowned-warden', () => 0.99); // 65% chance → fail
     expect(fail.ok).toBe(true);
     expect(fail.win).toBe(false);
     expect(s.resources.energy).toBeLessThan(e0); // spent anyway (transparent)
-    expect(s.heroes.some((h) => h.heroId === 'kael-drowned')).toBe(false);
+    expect(s.heroes.some((h) => h.heroId === 'rowan-drowned')).toBe(false);
     const win = rescueVariant(s, 'var-drowned-warden', () => 0.01);
     expect(win.win).toBe(true);
-    const rescued = s.heroes.find((h) => h.heroId === 'kael-drowned')!;
+    const rescued = s.heroes.find((h) => h.heroId === 'rowan-drowned')!;
     expect(rescued.level).toBe(20); // inherits base hero level
     expect(rescued.stars).toBe(3);
     expect(rescueVariant(s, 'var-drowned-warden', () => 0).ok).toBe(false); // once only
     expect(variantStatus(s, 'var-drowned-warden').owned).toBe(true);
     // variant is a real distinct hero (different stats/skill from base)
-    expect(heroDef('kael-drowned').skillName).not.toBe(heroDef('kael').skillName);
-    expect(heroDef('kael-drowned').base.hp).not.toBe(heroDef('kael').base.hp);
+    expect(heroDef('rowan-drowned').skillName).not.toBe(heroDef('rowan').skillName);
+    expect(heroDef('rowan-drowned').base.hp).not.toBe(heroDef('rowan').base.hp);
   });
   it('class counters form a ring: beats next +15%, loses to previous −10%', () => {
     expect(classAdvantage('Warrior', 'Mage')).toBe(1.15);
@@ -1336,7 +1336,7 @@ describe('Infinite Multiverse M1 — DNA, personality, variants, counters', () =
     const dealtByA = (r: ReturnType<typeof simulateBattle>) => r.log.filter((l) => l.text.includes('A unleashes') || l.text.includes('A strikes')).reduce((acc, l) => acc + Number(/for (\d+)/.exec(l.text)?.[1] ?? 0), 0);
     expect(dealtByA(countered)).toBeGreaterThan(dealtByA(plain)); // +15% counter damage is real
     const allHeroes = newGame();
-    allHeroes.heroes = [{ uid: 't1', heroId: 'kael', level: 10, xp: 0, stars: 2, artifactId: null, skillLevel: 1 }];
+    allHeroes.heroes = [{ uid: 't1', heroId: 'rowan', level: 10, xp: 0, stars: 2, artifactId: null, skillLevel: 1 }];
     allHeroes.team = ['t1'];
     expect(teamUnits(allHeroes)[0].heroClass).toBe('Warrior');
   });
@@ -1354,7 +1354,7 @@ describe('Infinite Multiverse M2 — mastery, talents, awakening, equipment', ()
   const hero = (uid: string, heroId: string, level = 30): OwnedHero => ({ uid, heroId, level, xp: 0, stars: 3, artifactId: null, skillLevel: 2 });
   it('fresh heroes are exactly neutral (mastery rank 1, mods 1.0) — old balance preserved', () => {
     const s = newGame();
-    const h = hero('m1', 'kael');
+    const h = hero('m1', 'rowan');
     s.heroes = [h];
     const mods = heroStatMods(s, h);
     expect(mods).toEqual({ hp: 1, atk: 1, def: 1, spd: 1 });
@@ -1362,7 +1362,7 @@ describe('Infinite Multiverse M2 — mastery, talents, awakening, equipment', ()
   });
   it('mastery ranks/titles grow from real battle legacy; counters increment only for team', () => {
     const s = newGame();
-    const a = hero('m2a', 'kael'); const b = hero('m2b', 'sister');
+    const a = hero('m2a', 'rowan'); const b = hero('m2b', 'lumen');
     s.heroes = [a, b];
     s.team = ['m2a'];
     const note = applyHeroBattleLegacy(s, true, () => 0.99); // no drop roll
@@ -1379,7 +1379,7 @@ describe('Infinite Multiverse M2 — mastery, talents, awakening, equipment', ()
   });
   it('battle legacy rolls a transparent equipment drop on wins (seeded)', () => {
     const s = newGame();
-    s.heroes = [hero('m3', 'kael')];
+    s.heroes = [hero('m3', 'rowan')];
     s.team = ['m3'];
     const note = applyHeroBattleLegacy(s, true, () => 0); // roll 0 < 0.22 → drop
     expect(s.equipment).toHaveLength(1);
@@ -1392,7 +1392,7 @@ describe('Infinite Multiverse M2 — mastery, talents, awakening, equipment', ()
   });
   it('talent trees: tier order, single-path lock, class match, respec cost', () => {
     const s = newGame();
-    const h = hero('t1', 'kael');
+    const h = hero('t1', 'rowan');
     s.heroes = [h];
     s.team = ['t1'];
     const tree = talentsForClass('Warrior');
@@ -1415,10 +1415,10 @@ describe('Infinite Multiverse M2 — mastery, talents, awakening, equipment', ()
   });
   it('awakening: DNA options and gates (level, mastery, cost), then permanent stat bonus', () => {
     const s = newGame();
-    const h = hero('a1', 'kael', 10);
+    const h = hero('a1', 'rowan', 10);
     s.heroes = [h];
     s.team = ['a1'];
-    const opts = awakeningOptionsFor(heroDef('kael'));
+    const opts = awakeningOptionsFor(heroDef('rowan'));
     expect(opts.length).toBeGreaterThanOrEqual(1);
     const aw = opts[0];
     expect(awakeningStatus(s, h, aw.id).ready).toBe(false); // level 10 < 25
@@ -1437,7 +1437,7 @@ describe('Infinite Multiverse M2 — mastery, talents, awakening, equipment', ()
   });
   it('equipment: forge odds bands, equip slot swap, 50% class-fit, upgrades, set bonus', () => {
     const s = newGame();
-    const h = hero('e1', 'kael');
+    const h = hero('e1', 'rowan');
     s.heroes = [h];
     s.team = ['e1'];
     s.resources.credits = 100000; s.resources.titanium = 100000; s.resources.rareMatter = 100000; s.resources.darkEnergy = 100000; s.resources.fragments = 100000;
@@ -1451,7 +1451,7 @@ describe('Infinite Multiverse M2 — mastery, talents, awakening, equipment', ()
     s.equipment.push(sword);
     expect(equipmentModsFor(s, h).atk).toBeCloseTo(1.12, 5);
     // same sword on a Mage → 50% effect
-    const mage = hero('e2', 'nyx');
+    const mage = hero('e2', 'umbra-prime');
     s.heroes.push(mage);
     const sword2 = { uid: 'eq-sword2', itemDefId: 'w-starbrand', level: 1, equippedTo: 'e2' };
     s.equipment.push(sword2);
@@ -1507,7 +1507,7 @@ describe('Infinite Multiverse M3 — bonds, combos, nemeses, legacy', () => {
       s.bondXp[bondKey('b1', 'b2')] = 450;
       expect(bondRelation(s, 'b1', 'b2').tier).toBe('Legendary Partnership');
     }
-    const trustPair = findPair((pa, pb) => pa.loyalty + pb.loyalty >= 130);
+    const trustPair = findPair((pa, pb) => pa.loyalty + pb.loyalty >= 130 && pa.aggression + pb.aggression < 135);
     if (trustPair) {
       const s2 = newGame();
       s2.heroes = [hero('b3', trustPair[0]), hero('b4', trustPair[1])];
@@ -1533,7 +1533,7 @@ describe('Infinite Multiverse M3 — bonds, combos, nemeses, legacy', () => {
     }
     // mentorship by level gap, regardless of personality
     const s5 = newGame();
-    s5.heroes = [hero('b9', 'kael', 40), hero('b10', 'sister', 10)];
+    s5.heroes = [hero('b9', 'rowan', 40), hero('b10', 'lumen', 10)];
     s5.bondXp[bondKey('b10', 'b9')] = 30;
     const ment = bondRelation(s5, 'b9', 'b10');
     expect(ment.kind).toBe('Mentorship');
@@ -1552,19 +1552,19 @@ describe('Infinite Multiverse M3 — bonds, combos, nemeses, legacy', () => {
     expect(combos[0].text).toContain('Starfall Union');
     // teamUnits wires combo fields from real bond XP
     const s = newGame();
-    s.heroes = [hero('c1', 'kael', 25), hero('c2', 'nyx', 25)];
+    s.heroes = [hero('c1', 'rowan', 25), hero('c2', 'umbra-prime', 25)];
     s.team = ['c1', 'c2'];
     const units = teamUnits(s);
     expect(units[0].comboWith).toBeUndefined();
     s.bondXp[bondKey('c1', 'c2')] = 160;
     const bonded = teamUnits(s);
     expect(bonded.find((u) => u.heroUid === 'c1')?.comboWith).toBe('c2');
-    expect(bonded.find((u) => u.heroUid === 'c1')?.comboName).toBe(comboNameFor('Warrior', heroDef('nyx').heroClass));
+    expect(bonded.find((u) => u.heroUid === 'c1')?.comboName).toBe(comboNameFor('Warrior', heroDef('umbra-prime').heroClass));
     expect(bestBondsFor(s, 'c1')[0].rel.xp).toBe(160);
   });
   it('personal nemesis: deterministic identity, intensity drift, adaptation, defeat reward', () => {
     const s = newGame();
-    const h = hero('n1', 'kael', 20);
+    const h = hero('n1', 'rowan', 20);
     s.heroes = [h];
     s.team = ['n1'];
     const t1 = heroNemesisFor(s, 'n1')!;
@@ -1589,7 +1589,7 @@ describe('Infinite Multiverse M3 — bonds, combos, nemeses, legacy', () => {
   });
   it('legacy score ranks the Hall of Fame; boss kills tracked via battle legacy', () => {
     const s = newGame();
-    const a = hero('L1', 'kael'); const b = hero('L2', 'sister');
+    const a = hero('L1', 'rowan'); const b = hero('L2', 'lumen');
     a.battles = 50; a.wins = 40; a.bossKills = 3; a.masteryXp = 400; a.awakened = 'eternal';
     b.battles = 5; b.wins = 2;
     s.heroes = [b, a];
@@ -1607,8 +1607,8 @@ describe('Infinite Multiverse M4 — academy, quests, council, duels, tournament
   const hero = (uid: string, heroId: string, level = 20): OwnedHero => ({ uid, heroId, level, xp: 0, stars: 3, artifactId: null, skillLevel: 2 });
   it('academy training: real costs, cooldowns, mastery/bond rewards, mentor requirement', () => {
     const s = newGame();
-    const h = hero('ac1', 'kael', 10);
-    const mentor = hero('ac2', 'nyx', 30);
+    const h = hero('ac1', 'rowan', 10);
+    const mentor = hero('ac2', 'umbra-prime', 30);
     s.heroes = [h, mentor];
     s.team = ['ac1', 'ac2'];
     s.resources.credits = 10000; s.resources.crystals = 1000; s.resources.rareMatter = 1000;
@@ -1625,7 +1625,7 @@ describe('Infinite Multiverse M4 — academy, quests, council, duels, tournament
     expect(mentor.masteryXp).toBe(8);
     // no eligible mentor
     const s2 = newGame();
-    s2.heroes = [hero('ac9', 'kael', 50)];
+    s2.heroes = [hero('ac9', 'rowan', 50)];
     s2.team = ['ac9'];
     s2.resources.credits = 10000;
     expect(runAcademyTraining(s2, 'ac9', 'mentor', now).ok).toBe(false);
@@ -1633,7 +1633,7 @@ describe('Infinite Multiverse M4 — academy, quests, council, duels, tournament
   });
   it('personal quests advance chapters, grant choices, and open the awakening gate', () => {
     const s = newGame();
-    const h = hero('q1', 'kael', 30);
+    const h = hero('q1', 'rowan', 30);
     s.heroes = [h];
     s.team = ['q1'];
     const ch0 = questChapterFor(s, 'q1')!;
@@ -1653,18 +1653,18 @@ describe('Infinite Multiverse M4 — academy, quests, council, duels, tournament
     expect(questChapterFor(s, 'q1')).toBeNull();
     expect(h.questsDone).toBe(3);
     // awakening gate: quest complete substitutes for mastery rank 3
-    const opts = awakeningOptionsFor(heroDef('kael'));
+    const opts = awakeningOptionsFor(heroDef('rowan'));
     s.resources.darkEnergy = 5000; s.resources.fragments = 5000; s.resources.rareMatter = 5000; s.resources.crystals = 5000; s.resources.titanium = 50000;
     expect(awakeningStatus(s, h, opts[0].id).ready).toBe(true);
   });
   it('council: fit scores, one-seat rule, decision effects + cooldown, and real bonus hooks', () => {
     const s = newGame();
-    const strat = hero('co1', 'orun', 20);
-    const sci = hero('co2', 'orun', 20);
-    s.heroes = [strat, hero('co3', 'sister', 20)];
+    const strat = hero('co1', 'tick-9', 20);
+    const sci = hero('co2', 'tick-9', 20);
+    s.heroes = [strat, hero('co3', 'lumen', 20)];
     s.team = ['co1'];
     for (const role of COUNCIL_ROLES) {
-      const fit = councilFit(role.id, heroDef('orun'));
+      const fit = councilFit(role.id, heroDef('tick-9'));
       expect(fit).toBeGreaterThanOrEqual(5);
       expect(fit).toBeLessThanOrEqual(100);
     }
@@ -1685,13 +1685,13 @@ describe('Infinite Multiverse M4 — academy, quests, council, duels, tournament
     expect(councilDecision(s, 'intel', 0, () => 0.5, now).ok).toBe(false); // vacant seat
     // guardian hook: defense power rises with a fit guardian appointed
     const base = newGame();
-    base.heroes = [hero('g1', 'kael', 20)];
+    base.heroes = [hero('g1', 'rowan', 20)];
     base.buildings.push({ uid: 'test-tower', typeId: 'defense', x: 0, y: 0, level: 10, status: 'active', endsAt: 0 });
     const defBefore = defensePower(base);
     appointCouncil(base, 'guardian', 'g1');
     expect(defensePower(base)).toBeGreaterThan(defBefore);
     // diplomat hook: trade credits rise
-    const mkTrade = () => { const st = newGame(); st.heroes = [hero('d1', 'sister', 20)]; st.resources.titanium = 100; return st; };
+    const mkTrade = () => { const st = newGame(); st.heroes = [hero('d1', 'lumen', 20)]; st.resources.titanium = 100; return st; };
     const tA = mkTrade(); const tB = mkTrade();
     appointCouncil(tB, 'diplomat', 'd1');
     const nowT = 777_000_000;
@@ -1699,19 +1699,19 @@ describe('Infinite Multiverse M4 — academy, quests, council, duels, tournament
     const gainB = tradeSell(tB, 'titanium', 50, nowT);
     expect(gainB).toBeGreaterThan(gainA);
     // exploration hook: credit production rises
-    const pA = newGame(); pA.heroes = [hero('x1', 'khar', 20)];
-    const pB = newGame(); pB.heroes = [hero('x1', 'khar', 20)];
+    const pA = newGame(); pA.heroes = [hero('x1', 'magmar', 20)];
+    const pB = newGame(); pB.heroes = [hero('x1', 'magmar', 20)];
     appointCouncil(pB, 'exploration', 'x1');
     expect((productionPerSecond(pB).credits ?? 0)).toBeGreaterThan(productionPerSecond(pA).credits ?? 0);
     // strategist hook: fleet power rises
-    const fA = newGame(); fA.heroes = [hero('s1', 'orun', 20)]; fA.ships[SHIPS[0].id] = 3;
-    const fB = newGame(); fB.heroes = [hero('s1', 'orun', 20)]; fB.ships[SHIPS[0].id] = 3;
+    const fA = newGame(); fA.heroes = [hero('s1', 'tick-9', 20)]; fA.ships[SHIPS[0].id] = 3;
+    const fB = newGame(); fB.heroes = [hero('s1', 'tick-9', 20)]; fB.ships[SHIPS[0].id] = 3;
     appointCouncil(fB, 'strategist', 's1');
     expect(fleetPower(fB)).toBeGreaterThan(fleetPower(fA));
   });
   it('duels scale a mirror; tournament bracket progresses to champion rewards', () => {
     const s = newGame();
-    const h = hero('du1', 'kael', 25);
+    const h = hero('du1', 'rowan', 25);
     s.heroes = [h];
     s.team = ['du1'];
     s.resources.credits = 99999;
@@ -1739,7 +1739,7 @@ describe('Infinite Multiverse M4 — academy, quests, council, duels, tournament
     expect(s.resources.credits).toBeGreaterThan(cr1 + 1000);
     expect(s.tourneyStage).toBe(0);
     const low = newGame();
-    low.heroes = [hero('du2', 'kael', 5)];
+    low.heroes = [hero('du2', 'rowan', 5)];
     low.resources.credits = 99999;
     expect(enterTournament(low, 'du2').ok).toBe(false); // level gate
   });
@@ -1791,11 +1791,11 @@ describe('Supreme combat kits v25 Batch A — base 18 full kits', () => {
   });
   it('a geared hero fires signature, specials, secondary and ultimate in a real battle', () => {
     const s = newGame();
-    const h = geared('ignis');
+    const h = geared('pyre-seer');
     s.heroes = [h];
     s.team = ['k1'];
     const units = teamUnits(s);
-    expect(units[0].kit?.heroId).toBe('ignis');
+    expect(units[0].kit?.heroId).toBe('pyre-seer');
     expect(units[0].kitS2).toBe(true);
     expect(units[0].kitS3).toBe(true);
     expect(units[0].kitUlt).toBe(true);
@@ -1811,7 +1811,7 @@ describe('Supreme combat kits v25 Batch A — base 18 full kits', () => {
   });
   it('unlocks gate progression: skill level and mastery gate S2/S3/Ultimate', () => {
     const s = newGame();
-    const rookie: OwnedHero = { uid: 'r1', heroId: 'ignis', level: 10, xp: 0, stars: 2, artifactId: null, skillLevel: 1 };
+    const rookie: OwnedHero = { uid: 'r1', heroId: 'pyre-seer', level: 10, xp: 0, stars: 2, artifactId: null, skillLevel: 1 };
     s.heroes = [rookie];
     s.team = ['r1'];
     const u = teamUnits(s)[0];
@@ -1826,7 +1826,7 @@ describe('Supreme combat kits v25 Batch A — base 18 full kits', () => {
   });
   it('defensive ability triggers under 40% HP and shields absorb real damage', () => {
     const s = newGame();
-    const h = geared('kael');
+    const h = geared('rowan');
     s.heroes = [h];
     s.team = ['k1'];
     const u = teamUnits(s)[0];
@@ -1837,9 +1837,9 @@ describe('Supreme combat kits v25 Batch A — base 18 full kits', () => {
   });
   it('forms: start forms modify stats in toUnit; low-hp forms transform mid-battle', () => {
     const s = newGame();
-    const omni = geared('omnimother');
-    const khar = geared('khar', 'k2');
-    s.heroes = [omni, khar];
+    const omni = geared('matris');
+    const magmar = geared('magmar', 'k2');
+    s.heroes = [omni, magmar];
     s.team = ['k1'];
     const uOmni = teamUnits(s)[0];
     expect(uOmni.formActive).toBe(true);
@@ -1847,11 +1847,11 @@ describe('Supreme combat kits v25 Batch A — base 18 full kits', () => {
     s.team = ['k2'];
     const r = simulateBattle(teamUnits(s), [tank(70, 900000)], 77);
     const text = r.log.map((l) => l.text).join('\n');
-    expect(text).toContain('transforms into Khar, the Unburnt');
+    expect(text).toContain('transforms into Magmar the Unburnt');
   });
-  it('lyra deathcheat: survives a fatal blow once at 1 HP', () => {
+  it('selene deathcheat: survives a fatal blow once at 1 HP', () => {
     const s = newGame();
-    const h = geared('lyra');
+    const h = geared('selene');
     s.heroes = [h];
     s.team = ['k1'];
     const u = teamUnits(s)[0];
@@ -1861,10 +1861,10 @@ describe('Supreme combat kits v25 Batch A — base 18 full kits', () => {
     expect(text).toContain('survives a fatal blow');
     expect(r.playerSurvivors.length).toBeGreaterThanOrEqual(0); // battle ran; cheat fired at least once
   });
-  it('omnimother revive: dead ally returns to the fight', () => {
+  it('matris revive: dead ally returns to the fight', () => {
     const s = newGame();
-    const omni = geared('omnimother');
-    const fragile: OwnedHero = { uid: 'f1', heroId: 'drex', level: 5, xp: 0, stars: 1, artifactId: null, skillLevel: 1 };
+    const omni = geared('matris');
+    const fragile: OwnedHero = { uid: 'f1', heroId: 'jax-rim', level: 5, xp: 0, stars: 1, artifactId: null, skillLevel: 1 };
     s.heroes = [omni, fragile];
     s.team = ['k1', 'f1'];
     const units = teamUnits(s);
@@ -1872,8 +1872,8 @@ describe('Supreme combat kits v25 Batch A — base 18 full kits', () => {
     function fragilize(us: ReturnType<typeof teamUnits>) { const f = us.find((x) => x.heroUid === 'f1')!; f.hp = 1; f.maxHp = 1; }
     const r = simulateBattle(units, [tank(120, 900000)], 55);
     const text = r.log.map((l) => l.text).join('\n');
-    // drex (1hp) dies fast vs atk120; omnimother revive S1 should bring drex back at 35% at some point OR drex fell log exists
-    expect(text).toContain('Genesis Bloom');
+    // jax-rim (1hp) dies fast vs atk120; matris revive S1 should bring jax-rim back at 35% at some point OR jax-rim fell log exists
+    expect(text).toContain('Worldseed Bloom');
     const drexEnd = (r.playerUnits ?? []).find((x) => x.heroUid === 'f1');
     expect(drexEnd).toBeDefined();
   });
@@ -1905,10 +1905,10 @@ describe('Supreme combat kits v25 Batch B — full roster (52 characters)', () =
   });
   it('cross-batch spot checks: legend, fusion and echo kits fire signature + ultimate in real battles', () => {
     const cases: [string, string][] = [
-      ['stormlord', 'Clouds Gather'],
-      ['bulwark-titan', 'First Impact'],
-      ['nyx-queen', 'First Annotation'],
-      ['celestial-mechanism', 'First Alignment'],
+      ['aldric-fen', 'Clouds Gather'],
+      ['bastion-twin', 'First Impact'],
+      ['umbra-queen', 'First Annotation'],
+      ['orrery-admiral', 'First Alignment'],
     ];
     for (const [heroId, sig] of cases) {
       const s = newGame();
@@ -1921,9 +1921,9 @@ describe('Supreme combat kits v25 Batch B — full roster (52 characters)', () =
       expect(text, heroId).toContain(ultimateNameOf(heroDef(heroId)));
     }
   });
-  it('glass-cannon mechanic trades HP for attack (bandit-r9)', () => {
+  it('glass-cannon mechanic trades HP for attack (scraps)', () => {
     const s = newGame();
-    const h = geared('bandit-r9');
+    const h = geared('scraps');
     s.heroes = [h];
     s.team = ['k1'];
     const u = teamUnits(s)[0];
@@ -1933,10 +1933,10 @@ describe('Supreme combat kits v25 Batch B — full roster (52 characters)', () =
   });
   it('mirror duel opponent carries the same kit', () => {
     const s = newGame();
-    s.heroes = [geared('stormlord')];
+    s.heroes = [geared('aldric-fen')];
     s.team = ['k1'];
     const mirror = duelTeamFor(s, 'k1', () => 0.5)[0];
-    expect(mirror.kit?.heroId).toBe('stormlord');
+    expect(mirror.kit?.heroId).toBe('aldric-fen');
     expect(mirror.energy).toBe(15);
   });
   it('old saves (pre-kit fields) still load and kits resolve from data alone', () => {
@@ -1944,7 +1944,67 @@ describe('Supreme combat kits v25 Batch B — full roster (52 characters)', () =
     delete raw.bondXp; delete raw.council; delete raw.heroQuests; delete raw.equipment; delete raw.heroNemesis; delete raw.councilCd; delete raw.tourneyStage; delete raw.tourneyHero;
     const healed = deserialize(JSON.stringify(raw));
     expect(healed).not.toBeNull();
-    expect(kitOf('kael')).toBeDefined();
+    expect(kitOf('rowan')).toBeDefined();
     expect(kitOf('nonexistent-hero')).toBeUndefined();
+  });
+});
+
+describe('Roster replacement (v26) — old roster removed, new cast playable', () => {
+  const LEGACY_IDS = ['kael', 'sister', 'drex', 'tova', 'ignis', 'pelagia-princess', 'orun', 'vex', 'brannok', 'lyra', 'azura', 'solgard', 'yemaja', 'khar', 'the-archivist', 'aurelion', 'nyx', 'omnimother', 'aegis-prime', 'stormlord', 'verdant-titan', 'sentinel-captain', 'sovereign-panther', 'arachne-kid', 'ghost-web', 'night-spider', 'noir-spider', 'the-titan', 'wile-trickster', 'captain-aurora', 'the-regent', 'doctor-meridian', 'rogueclaw', 'magnetar', 'tempest-queen', 'bandit-r9', 'elderbark', 'lotus-empath', 'verdant-aegis', 'tempest-aegis', 'bulwark-titan', 'spider-nexus', 'eclipse-oracle', 'celestial-mechanism', 'kael-drowned', 'aegis-superior', 'stormlord-rune', 'arachne-night', 'nyx-queen', 'orun-heretic', 'khar-saint', 'sister-eclipse'];
+  const rosterIds = [...ALL_HEROES, ...FUSION_HEROES, ...VARIANTS.map((v) => v.def)].map((h) => h.id);
+
+  it('old roster absent from defs, fusions, echoes and kits; 52 new characters present', () => {
+    expect(rosterIds).toHaveLength(52);
+    for (const id of LEGACY_IDS) expect(rosterIds).not.toContain(id);
+    const kitIds = KITS.map((k) => k.heroId);
+    expect(kitIds).toHaveLength(52);
+    for (const id of LEGACY_IDS) expect(kitIds).not.toContain(id);
+    for (const id of rosterIds) expect(kitIds).toContain(id);
+  });
+
+  it('every new character has portrait data, profile text and a full identity', () => {
+    for (const h of [...ALL_HEROES, ...FUSION_HEROES, ...VARIANTS.map((v) => v.def)]) {
+      expect(h.name.length).toBeGreaterThan(0);
+      expect(h.color).toMatch(/^#[0-9a-f]{6}$/i);
+      expect(h.emoji.length).toBeGreaterThan(0);
+      expect(h.backstory.length).toBeGreaterThan(30);
+      expect(h.skillName.length).toBeGreaterThan(0);
+      expect((h.ultimateName ?? '').length).toBeGreaterThan(0);
+      expect((h.passiveName ?? '').length).toBeGreaterThan(0);
+      expect(h.universe?.length).toBeGreaterThan(0);
+    }
+  });
+
+  it('new cast covers the six universes and new starters are rowan + lumen', () => {
+    const universes = new Set(ALL_HEROES.map((h) => h.universe));
+    for (const u of ['aetherwild', 'starforge', 'stormthrone', 'silkverse', 'kidominion', 'cursedcourt']) expect(universes.has(u)).toBe(true);
+    const s = newGame();
+    expect(s.heroes.map((h) => h.heroId)).toEqual(['rowan', 'lumen']);
+  });
+
+  it('legacy save migrates: old heroes reincarnate preserving uid/level/xp/stars/skill, keys remapped', () => {
+    const s = newGame();
+    s.heroes = [
+      { uid: 'keep-kael', heroId: 'kael', level: 9, xp: 123, stars: 3, artifactId: null, skillLevel: 4, masteryXp: 777 },
+      { uid: 'keep-drex', heroId: 'drex', level: 4, xp: 10, stars: 2, artifactId: null, skillLevel: 2 },
+      { uid: 'keep-nyx', heroId: 'nyx', level: 12, xp: 0, stars: 5, artifactId: null, skillLevel: 5 },
+    ];
+    s.team = ['keep-kael', 'keep-drex'];
+    s.bondXp = { 'kael|nyx': 88 };
+    s.heroNemesis = { drex: { stage: 2, wins: 3, losses: 1 } as never };
+    const restored = deserialize(serialize(s))!;
+    const byUid = Object.fromEntries(restored.heroes.map((h) => [h.uid, h]));
+    expect(byUid['keep-kael'].heroId).toBe('rowan');
+    expect(byUid['keep-kael'].level).toBe(9);
+    expect(byUid['keep-kael'].xp).toBe(123);
+    expect(byUid['keep-kael'].stars).toBe(3);
+    expect(byUid['keep-kael'].skillLevel).toBe(4);
+    expect(byUid['keep-kael'].masteryXp).toBe(777);
+    expect(byUid['keep-drex'].heroId).toBe('jax-rim');
+    expect(byUid['keep-nyx'].heroId).toBe('umbra-prime');
+    expect(restored.team).toEqual(['keep-kael', 'keep-drex']);
+    expect(restored.bondXp['rowan|umbra-prime']).toBe(88);
+    expect(Object.keys(restored.heroNemesis)).toContain('jax-rim');
+    expect(heroDef(byUid['keep-kael'].heroId).name).toBe('Rowan Ashe');
   });
 });

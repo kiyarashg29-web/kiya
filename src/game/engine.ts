@@ -213,8 +213,8 @@ export function newGame(): GameState {
       { uid: 'b-habitat', typeId: 'habitat', x: 9, y: 9, level: 1, status: 'active', endsAt: 0 },
     ],
     terrain: generateTerrain(),
-    heroes: [makeHero('h-kael', 'kael'), makeHero('h-sister', 'sister')],
-    team: ['h-kael', 'h-sister'],
+    heroes: [makeHero('h-rowan', 'rowan'), makeHero('h-lumen', 'lumen')],
+    team: ['h-rowan', 'h-lumen'],
     artifacts: [],
     tech: {},
     researchQueue: null,
@@ -1082,10 +1082,10 @@ export function ensureStarterCity(s: GameState): GameState {
   // Heal heroes/team/resources if a damaged save is missing them.
   if (!Array.isArray(s.heroes) || s.heroes.length === 0) {
     s.heroes = [
-      { uid: 'h-kael', heroId: 'kael', level: 1, xp: 0, stars: 1, artifactId: null, skillLevel: 1 },
-      { uid: 'h-sister', heroId: 'sister', level: 1, xp: 0, stars: 1, artifactId: null, skillLevel: 1 },
+      { uid: 'h-rowan', heroId: 'rowan', level: 1, xp: 0, stars: 1, artifactId: null, skillLevel: 1 },
+      { uid: 'h-lumen', heroId: 'lumen', level: 1, xp: 0, stars: 1, artifactId: null, skillLevel: 1 },
     ];
-    s.team = ['h-kael', 'h-sister'];
+    s.team = ['h-rowan', 'h-lumen'];
   }
   s.team = (s.team ?? []).filter((uid) => s.heroes.some((h) => h.uid === uid)).slice(0, 3);
   if (s.team.length === 0 && s.heroes.length) s.team = [s.heroes[0].uid];
@@ -1108,6 +1108,23 @@ export function deserialize(raw: string): GameState | null {
     // Fill any fields added later so old saves keep loading.
     const fresh = newGame();
     const merged: GameState = { ...fresh, ...parsed, settings: { ...fresh.settings, ...(parsed.settings ?? {}) }, stats: { ...fresh.stats, ...(parsed.stats ?? {}) } };
+
+    // Roster replacement migration: legacy hero ids reincarnate into their
+    // mapped equivalents, preserving uid/level/xp/stars/skill/mastery. Team,
+    // council and tournament references are uid-based and stay valid.
+    const LEGACY_HERO_MAP: Record<string, string> = { 'kael-drowned': 'rowan-drowned', 'aegis-superior': 'vela-superior', 'stormlord-rune': 'aldric-rune', 'arachne-night': 'wren-night', 'nyx-queen': 'umbra-queen', 'orun-heretic': 'tick-heretic', 'khar-saint': 'magmar-saint', 'sister-eclipse': 'lumen-eclipse', 'verdant-aegis': 'grove-warden', 'tempest-aegis': 'stormforge-array', 'bulwark-titan': 'bastion-twin', 'spider-nexus': 'silk-nexus', 'eclipse-oracle': 'umbral-oracle', 'celestial-mechanism': 'orrery-admiral', 'aegis-prime': 'vela-hale', 'stormlord': 'aldric-fen', 'verdant-titan': 'bramble-titan', 'sentinel-captain': 'captain-warden', 'sovereign-panther': 'sable', 'arachne-kid': 'wren-silk', 'ghost-web': 'echo-silk', 'night-spider': 'night-silk', 'noir-spider': 'silk-noir', 'the-titan': 'the-tithe', 'wile-trickster': 'mirth', 'captain-aurora': 'solvane', 'the-regent': 'iron-regent', 'doctor-meridian': 'doctor-wayland', 'rogueclaw': 'clawson', 'magnetar': 'poleward', 'tempest-queen': 'gale-regent', 'bandit-r9': 'scraps', 'elderbark': 'oldbark', 'lotus-empath': 'lotus', 'pelagia-princess': 'ondine', 'the-archivist': 'codex', 'omnimother': 'matris', 'aurelion': 'stellan', 'brannok': 'bram-iron', 'solgard': 'solbrand', 'yemaja': 'marea', 'sister': 'lumen', 'drex': 'jax-rim', 'tova': 'petra-rime', 'ignis': 'pyre-seer', 'orun': 'tick-9', 'vex': 'hexa', 'lyra': 'selene', 'azura': 'covna', 'khar': 'magmar', 'nyx': 'umbra-prime', 'kael': 'rowan' };
+    const remapHeroId = (id: string) => LEGACY_HERO_MAP[id] ?? id;
+    if (Array.isArray(merged.heroes)) merged.heroes.forEach((h) => { h.heroId = remapHeroId(h.heroId); });
+    const remapKeys = (rec: Record<string, unknown>) => {
+      const out: Record<string, unknown> = {};
+      Object.entries(rec ?? {}).forEach(([k, v]) => {
+        const nk = k.split('|').map(remapHeroId).join('|');
+        out[nk] = v;
+      });
+      return out;
+    };
+    if (merged.bondXp) merged.bondXp = remapKeys(merged.bondXp) as GameState['bondXp'];
+    if (merged.heroNemesis) merged.heroNemesis = remapKeys(merged.heroNemesis) as GameState['heroNemesis'];
     return ensureStarterCity(merged);
   } catch { return null; }
 }
@@ -3122,7 +3139,7 @@ export function councilDecision(s: GameState, roleId: string, choiceIdx: number,
   const readyAt = (s.councilCd[roleId] ?? 0) + 60000;
   if (now < readyAt) return { ok: false, text: `The ${role.name} needs ${Math.ceil((readyAt - now) / 1000)}s to prepare the next decision.` };
   s.councilCd[roleId] = now;
-  const chair = heroDef(s.heroes.find((x) => x.uid === s.council[roleId])?.heroId ?? 'kael');
+  const chair = heroDef(s.heroes.find((x) => x.uid === s.council[roleId])?.heroId ?? 'rowan');
   const c = choiceIdx === 1 ? 1 : 0;
   let text = '';
   const give = (arr: Cost[]) => applyRewards(s, arr);

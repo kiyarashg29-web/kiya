@@ -275,7 +275,7 @@ export default function App() {
     d.stats.battlesFought += 1;
     if (result.win) {
       d.stats.battlesWon += 1;
-      const drexBonus = d.heroes.some((x) => x.heroId === 'drex' && d.team.includes(x.uid)) ? 1.15 : 1;
+      const drexBonus = d.heroes.some((x) => x.heroId === 'jax-rim' && d.team.includes(x.uid)) ? 1.15 : 1;
       const scaledLoot = winRewards.map((c) => ({ ...c, amount: Math.round(c.amount * (1 + 0.08 * councilBonusScale(d, 'strategist')) * drexBonus) }));
       applyRewards(d, scaledLoot);
       (result.playerSurvivors.length ? d.team : d.team).forEach((uid) => {
@@ -410,7 +410,7 @@ export default function App() {
     trainHero: (uid) => {
       const h = state.heroes.find((x) => x.uid === uid);
       if (!h) return;
-      const tovaDisc = h.heroId === 'tova' ? 0.8 : 1;
+      const tovaDisc = h.heroId === 'petra-rime' ? 0.8 : 1;
       const cost: Cost[] = [{ resource: 'credits', amount: Math.round((120 + h.level * 45) * tovaDisc) }];
       const r = mutate((d) => {
         if (!spend(d, cost)) return false;

@@ -1,5 +1,24 @@
 # MULTIVERSE WAR — Changelog
 
+## v26 — Roster Replacement: A Brand-New Original Cast (159/159 tests)
+
+The legacy 52-character roster was **removed entirely** from the playable game and replaced (not expanded) by a new original multi-universe cast of the same size and balance slots.
+
+**New cast (52)** — six in-fiction universes with full v25 Supreme kits (10 slots each: basic, secondary, Special 1/2/3, defensive, signature, mechanic, passive, Ultimate), procedural SVG portraits, descriptions, stats, fusions, echoes and progression:
+- **Aetherwild** (nature wardens): Rowan Ashe, Sister Lumen, Ondine Tideborn, Marea Deep, Oldbark, Matris + Grove Warden/Rowan the Drowned Warden.
+- **Starforge** (armored star-inventors): Vela Hale, Tick-9, Bram Ironledger, Covna Prime, Captain Warden, Poleward, Scraps + Stormforge Array, Bastion Twin, Orrery Admiral, Vela Superior.
+- **Stormthrone** (thunder heirs): Petra Frostwall, Aldric Fen, Solbrand Dawnshield, Stellan, Gale + Aldric the Rune-King.
+- **Silkverse** (street silk-slingers): Jax Rimrunner, Hexa Marl, Wren Arden, Echo, Night-Silk, Silk Noir + Silk Nexus, Wren: Night Shift.
+- **Kidominion** (ki martial artists): Pyre Seer, Magmar the Unburnt, Solvane, Clawson + Magmar the Ember Saint.
+- **Cursed Court** (sorcerers): Selene Umbra, The Codex, Umbra-Prime, The Tithe-Bearer, Mirth, The Iron Regent, Doctor Wayland, Lotus + Umbral Oracle, Unwritten Queen, Lumen the Eclipse Lantern.
+
+**Save migration**: existing saves load safely — every legacy hero id reincarnates into its mapped equivalent preserving uid, level, xp, stars, skill level and mastery; team/council/tournament (uid-based) stay valid; bond XP and nemesis keys are remapped; cities, resources, buildings and all unrelated progression are untouched.
+
+**Verification**: old roster absent from defs/fusions/echoes/kits/portraits (automated test); every new character has portrait data, profile and full kit; starters, recruitment pools, BONDS, fusion parents, echo bases, the Drex→Jax loot hook and Tova→Petra training discount all rewired to the new cast. Tests 159/159, production build green.
+
+*IP note: all characters are original creations — no licensed franchise characters, names or likenesses.*
+
+
 ## v25 — Supreme combat kits: every character fully kit-complete — 2026-12-29
 - Every playable character (38 heroes + 6 fusions + 8 echoes = 52) now has a complete, functional 10-slot combat kit built on their own defined powers: named Basic Attack, triggered Secondary Attack, Special 1 (their signature skill, with 20 mechanical kinds — pierce/drain/mend/cleave/scaling/reckless/rally/mark/shields/revive/haste…), Special 2 (skill-level gate, 7 kinds), Special 3 (40 energy, 7 kinds), Defensive trigger (<40% HP: barriers, second winds, phase-dodges, counters, team aegis, venom wards), mechanical Passive, energy Ultimate (100, Mastery 2+ or Awakened; empirically empowered ×1.25 when Awakened or in form), Signature Opener (first action), Unique Mechanic (17 kinds: momentum, executioner, glass-cannon, thorns, vampire, ignite, shadowbane, def-strip, death-phase, overcharge, combo-master…), and identity Forms (start/low-HP transformations with stat mods and emoji swaps).
 - Real systems underneath: energy economy, shields that absorb, vulnerability/weakness/buff timers, damage-over-time, death-cheat and death-phase killing-blow negations, team ATK buffs, ally haste strikes, one revive per battle. Kit-less enemy units behave exactly as before.

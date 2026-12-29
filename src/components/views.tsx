@@ -505,7 +505,7 @@ export function HeroesView({ s, act }: { s: GameState; act: GameActions }) {
           <article className="card">
             <h4>🏆 Champion Tournament <small className="muted">(local bracket)</small></h4>
             <p className="muted">{(s.tourneyStage ?? 0) > 0
-              ? `Round ${s.tourneyStage}/3 — ${heroDef(s.heroes.find((x) => x.uid === s.tourneyHero)?.heroId ?? 'kael').name} is fighting. Win all 3 rounds for the crown (3000⬢, 80🌑, 150✦).`
+              ? `Round ${s.tourneyStage}/3 — ${heroDef(s.heroes.find((x) => x.uid === s.tourneyHero)?.heroId ?? 'rowan').name} is fighting. Win all 3 rounds for the crown (3000⬢, 80🌑, 150✦).`
               : 'Entry: 1000⬢, hero Lv15+. Three bracket rounds against escalating local contenders.'}</p>
             {(s.tourneyStage ?? 0) > 0 ? (
               <button className="btn btn-gold" onClick={() => act.fightTournament()}>⚔️ Fight Round {s.tourneyStage}</button>

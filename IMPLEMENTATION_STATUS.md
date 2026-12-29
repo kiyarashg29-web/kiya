@@ -1,3 +1,6 @@
+## v26 Roster Replacement
+Legacy 52-hero roster deleted; new original 52-character cast across six universes (Aetherwild, Starforge, Stormthrone, Silkverse, Kidominion, Cursed Court) with full v25 Supreme kits, portraits, fusions, echoes. Legacy-save migration in `deserialize` (uid/level/xp/stars/skill/mastery preserved; bond/nemesis keys remapped). 159/159 tests, build green. All characters original — no licensed franchise IP.
+
 # MULTIVERSE WAR — Implementation Status (live)
 
 Updated: 2026-12-29 · Build: ✅ · Tests: **155/155 ✓** · Branch: `arena/38b69d68-kiya` · HEAD: see `git log`

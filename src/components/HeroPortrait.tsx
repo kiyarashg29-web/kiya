@@ -11,14 +11,14 @@ export default function HeroPortrait({ hero, large = false }: { hero: HeroDef; l
   const c = hero.color;
   const cls = hero.heroClass;
   const gid = `hp-${hero.id}`;
-  const SKIN_OVERRIDES: Record<string, string> = { 'the-titan': '#a87fb8', elderbark: '#7a5a38', 'bandit-r9': '#a9835f', 'wile-trickster': '#9fb8d8', aegis: '#8a5a3b' };
+  const SKIN_OVERRIDES: Record<string, string> = { 'the-tithe': '#a87fb8', oldbark: '#7a5a38', 'scraps': '#a9835f', 'mirth': '#9fb8d8', aegis: '#8a5a3b' };
   const skin = SKIN_OVERRIDES[hero.id] ?? ['#f2c29b', '#c98d5f', '#8a5a3b', '#e8b48c', '#a9714b'][hash(hero.id) % 5];
   const hair = ['#2b2118', '#5b3a1e', '#b8b0a4', '#7c2d12', '#334155', '#6d28d9'][hash(hero.id + 'h') % 6];
-  const isRobot = hero.id === 'orun';
+  const isRobot = hero.id === 'tick-9';
   const isCosmic = hero.rarity === 'Cosmic' || hero.rarity === 'Mythic';
   const bulky = cls === 'Warrior' || cls === 'Defender' || cls === 'Commander';
   const robe = cls === 'Mage' || cls === 'Support';
-  const hood = cls === 'Assassin' || hero.id === 'the-archivist';
+  const hood = cls === 'Assassin' || hero.id === 'codex';
 
   return (
     <svg viewBox="0 0 200 240" className={`hero-svg ${large ? 'hero-svg--large' : ''}`} role="img" aria-label={`${hero.name} portrait`}>
@@ -142,13 +142,13 @@ export default function HeroPortrait({ hero, large = false }: { hero: HeroDef; l
           <ellipse cx="116" cy="59" rx="5" ry="3" fill="#f0a08a" opacity="0.5" />
           {hood ? (
             <path d="M64 66 Q58 18 100 12 Q142 18 136 66 Q130 44 100 40 Q70 44 64 66Z" fill={`url(#${gid}-cloth)`} stroke={c} strokeWidth="1.8" />
-          ) : hero.id === 'azura' || hero.id === 'aurelion' || hero.id === 'solgard' ? (
+          ) : hero.id === 'covna' || hero.id === 'stellan' || hero.id === 'solbrand' ? (
             <g>
               <path d="M72 34 Q100 6 128 34 L122 26 Q100 14 78 26Z" fill={hair} />
               <path d="M84 20 L88 34 L96 18 L100 32 L106 16 L110 32 L116 20 L118 36 Q100 26 82 36Z" fill={c} stroke="#fbbf24" strokeWidth="1.4" />
               <circle cx="100" cy="24" r="4" fill="#fde68a" />
             </g>
-          ) : hero.heroClass === 'Mage' || hero.id === 'lyra' || hero.id === 'the-archivist' ? (
+          ) : hero.heroClass === 'Mage' || hero.id === 'selene' || hero.id === 'codex' ? (
             <g>
               <path d="M100 6 L128 52 Q100 62 72 52Z" fill={`url(#${gid}-cloth)`} stroke={c} strokeWidth="1.8" />
               <ellipse cx="100" cy="54" rx="30" ry="7" fill={c} opacity="0.85" />
@@ -180,7 +180,7 @@ function LegendHeadgear({ id, color }: { id: string; color: string }) {
     <ellipse cx={cx} cy={cy} rx={rx} ry={ry} fill={fill} stroke="#0b1020" strokeWidth="1.6" transform={`rotate(-18 ${cx} ${cy})`} />
   );
   switch (id) {
-    case 'aegis-prime': return (
+    case 'vela-hale': return (
       <g>
         <path d="M68 42 Q100 6 132 42 L128 60 Q100 46 72 60Z" fill="#b91c1c" stroke="#fbbf24" strokeWidth="2" />
         <path d="M74 38 Q100 16 126 38" fill="none" stroke="#fde68a" strokeWidth="3" opacity="0.85" />
@@ -188,7 +188,7 @@ function LegendHeadgear({ id, color }: { id: string; color: string }) {
         <circle cx="100" cy="26" r="4" fill="#67e8f9" />
       </g>
     );
-    case 'stormlord': return (
+    case 'aldric-fen': return (
       <g>
         <path d="M70 30 Q52 22 44 8 Q60 10 68 20Z" fill="#cbd5e1" stroke="#64748b" strokeWidth="1.4" />
         <path d="M130 30 Q148 22 156 8 Q140 10 132 20Z" fill="#cbd5e1" stroke="#64748b" strokeWidth="1.4" />
@@ -196,19 +196,19 @@ function LegendHeadgear({ id, color }: { id: string; color: string }) {
         <path d="M76 34 Q100 22 124 34" fill="none" stroke={color} strokeWidth="3" />
       </g>
     );
-    case 'verdant-titan': return (
+    case 'bramble-titan': return (
       <g>
         <path d="M76 44 Q100 38 124 44 L122 52 Q100 47 78 52Z" fill="#14532d" />
         <path d="M72 76 Q100 86 128 76 L124 88 Q100 96 76 88Z" fill="#166534" opacity="0.85" />
       </g>
     );
-    case 'sentinel-captain': return (
+    case 'captain-warden': return (
       <g>
         <path d="M72 34 Q100 16 128 34 L126 48 Q100 38 74 48Z" fill="#1d4ed8" stroke="#93c5fd" strokeWidth="1.6" />
         <path d="M100 22 L103 29 L110 29 L104 34 L106 41 L100 37 L94 41 L96 34 L90 29 L97 29Z" fill="#f8fafc" />
       </g>
     );
-    case 'sovereign-panther': return (
+    case 'sable': return (
       <g>
         <path d="M74 24 L82 8 L92 20Z" fill="#1e293b" stroke={color} strokeWidth="1.6" />
         <path d="M126 24 L118 8 L108 20Z" fill="#1e293b" stroke={color} strokeWidth="1.6" />
@@ -216,21 +216,21 @@ function LegendHeadgear({ id, color }: { id: string; color: string }) {
         {[84, 94, 104, 114].map((x) => <path key={x} d={`M${x} 88 L${x + 3} 96 L${x + 6} 88Z`} fill="#f8fafc" />)}
       </g>
     );
-    case 'arachne-kid': return <g>{eye(89, 51)}{eye(111, 51)}</g>;
-    case 'ghost-web': return (
+    case 'wren-silk': return <g>{eye(89, 51)}{eye(111, 51)}</g>;
+    case 'echo-silk': return (
       <g>
         <path d="M66 36 Q100 14 134 36 L128 56 Q100 44 72 56Z" fill="#f8fafc" opacity="0.85" />
         {eye(89, 52, '#fbcfe8')}{eye(111, 52, '#fbcfe8')}
       </g>
     );
-    case 'night-spider': return (
+    case 'night-silk': return (
       <g>
         <path d="M68 38 Q100 12 132 38 L128 52 Q100 40 72 52Z" fill="#1e3a8a" />
         {eye(89, 52, '#f87171', 8, 4.6)}{eye(111, 52, '#f87171', 8, 4.6)}
         <path d="M150 168 L162 182 L154 184 L162 192 L148 188Z" fill="#cbd5e1" />
       </g>
     );
-    case 'noir-spider': return (
+    case 'silk-noir': return (
       <g>
         <rect x="78" y="10" width="44" height="18" rx="4" fill="#1f2430" />
         <ellipse cx="100" cy="30" rx="40" ry="7" fill="#111827" />
@@ -238,7 +238,7 @@ function LegendHeadgear({ id, color }: { id: string; color: string }) {
         {eye(89, 52, '#e2e8f0', 6.4, 4.6)}{eye(111, 52, '#e2e8f0', 6.4, 4.6)}
       </g>
     );
-    case 'the-titan': return (
+    case 'the-tithe': return (
       <g>
         <path d="M84 72 Q100 78 116 72 M86 78 Q100 84 114 78" fill="none" stroke="#6d4c7a" strokeWidth="2.4" />
         <g>
@@ -247,21 +247,21 @@ function LegendHeadgear({ id, color }: { id: string; color: string }) {
         </g>
       </g>
     );
-    case 'wile-trickster': return (
+    case 'mirth': return (
       <g>
         <path d="M74 26 Q56 8 48 2 Q64 6 76 18Z" fill="#fbbf24" stroke="#92400e" strokeWidth="1.4" />
         <path d="M126 26 Q144 8 152 2 Q136 6 124 18Z" fill="#fbbf24" stroke="#92400e" strokeWidth="1.4" />
         <path d="M82 40 Q100 30 118 40" fill="none" stroke={color} strokeWidth="3" />
       </g>
     );
-    case 'captain-aurora': return (
+    case 'solvane': return (
       <g>
         <path d="M96 6 L104 6 L102 30 L98 30Z" fill="#dc2626" />
         <path d="M98 18 Q122 8 128 26 Q110 26 100 24Z" fill="#f59e0b" opacity="0.9" />
         <circle cx="100" cy="14" r="5" fill="#fde68a" opacity="0.8" />
       </g>
     );
-    case 'the-regent': return (
+    case 'iron-regent': return (
       <g>
         <path d="M70 30 Q100 10 130 30 L126 68 Q100 76 74 68Z" fill="#9aa7b8" stroke="#475569" strokeWidth="2" />
         <path d="M88 46 L96 46 M104 46 L112 46" stroke="#4ade80" strokeWidth="3.4" strokeLinecap="round" />
@@ -269,7 +269,7 @@ function LegendHeadgear({ id, color }: { id: string; color: string }) {
         <path d="M58 86 L74 74 L82 90 L94 76 L106 90 L118 76 L126 90 L142 74 L142 94 Q100 104 58 94Z" fill="#e2e8f0" opacity="0.92" />
       </g>
     );
-    case 'doctor-meridian': return (
+    case 'doctor-wayland': return (
       <g>
         <path d="M92 64 L108 64 L104 82 Q100 84 96 82Z" fill="#3f2d20" />
         <path d="M90 66 Q100 70 110 66" fill="none" stroke="#3f2d20" strokeWidth="3" />
@@ -277,19 +277,19 @@ function LegendHeadgear({ id, color }: { id: string; color: string }) {
         <circle cx="100" cy="122" r="15" fill="none" stroke="#fbbf24" strokeWidth="2.6" />
       </g>
     );
-    case 'rogueclaw': return (
+    case 'clawson': return (
       <g>
         <path d="M68 36 L76 14 L84 28 L94 8 L102 26 L112 10 L118 28 L128 16 L130 38 Q100 26 68 36Z" fill="#2b2118" />
         <path d="M72 48 L70 70 L76 66 L76 48Z M128 48 L130 70 L124 66 L124 48Z" fill="#2b2118" />
       </g>
     );
-    case 'magnetar': return (
+    case 'poleward': return (
       <g>
         <path d="M68 44 Q66 12 100 10 Q134 12 132 44 L124 40 Q126 22 100 20 Q74 22 76 40Z" fill="#7f1d1d" stroke="#fca5a5" strokeWidth="1.8" />
         <path d="M80 24 Q100 16 120 24" fill="none" stroke="#fca5a5" strokeWidth="2.4" />
       </g>
     );
-    case 'tempest-queen': return (
+    case 'gale-regent': return (
       <g>
         <circle cx="68" cy="34" r="13" fill="#f1f5f9" /><circle cx="132" cy="34" r="13" fill="#f1f5f9" />
         <circle cx="100" cy="14" r="11" fill="#f8fafc" />
@@ -297,7 +297,7 @@ function LegendHeadgear({ id, color }: { id: string; color: string }) {
         <circle cx="100" cy="28" r="3.4" fill="#38bdf8" />
       </g>
     );
-    case 'bandit-r9': return (
+    case 'scraps': return (
       <g>
         <path d="M76 22 L72 8 L88 16Z M124 22 L128 8 L112 16Z" fill="#8a5a33" stroke="#5b3a1e" strokeWidth="1.6" />
         <ellipse cx="100" cy="66" rx="13" ry="9" fill="#d9b98a" />
@@ -307,7 +307,7 @@ function LegendHeadgear({ id, color }: { id: string; color: string }) {
         <circle cx="112" cy="33" r="6" fill="none" stroke="#f59e0b" strokeWidth="2.4" />
       </g>
     );
-    case 'elderbark': return (
+    case 'oldbark': return (
       <g>
         <path d="M78 44 Q100 52 122 44 M80 66 Q100 72 120 66" fill="none" stroke="#4a3423" strokeWidth="2.4" opacity="0.8" />
         <path d="M100 16 Q100 6 108 2" fill="none" stroke="#4a6b2f" strokeWidth="2.6" />
@@ -315,7 +315,7 @@ function LegendHeadgear({ id, color }: { id: string; color: string }) {
         <ellipse cx="98" cy="3" rx="5" ry="3" fill="#84cc16" transform="rotate(20 98 3)" />
       </g>
     );
-    case 'lotus-empath': return (
+    case 'lotus': return (
       <g>
         <path d="M86 24 Q78 8 70 4 M114 24 Q122 8 130 4" fill="none" stroke="#be185d" strokeWidth="2.4" />
         <circle cx="69" cy="4" r="3.4" fill="#f9a8d4" /><circle cx="131" cy="4" r="3.4" fill="#f9a8d4" />
@@ -327,7 +327,7 @@ function LegendHeadgear({ id, color }: { id: string; color: string }) {
 
 function Weapon({ cls, color, heroId }: { cls: string; color: string; heroId: string }) {
   const steel = '#cbd5e1';
-  if (heroId === 'sister' || cls === 'Support') {
+  if (heroId === 'lumen' || cls === 'Support') {
     return (
       <g>
         <path d="M156 176 L172 96" stroke="#8a5a33" strokeWidth="4" strokeLinecap="round" />
