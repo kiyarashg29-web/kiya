@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   canAfford, computeCapacity, costAtLevel, deserialize, enemyTeamForRealm, ensureStarterCity, fleetPower,
-  advanceGalacticDay, advise, ascend, applyHeroBattleLegacy, appointCouncil, councilBonusScale, councilDecision, councilFit, runAcademyTraining, questChapterFor, questTeamFor, recordQuestBattle, duelTeamFor, recordDuel, enterTournament, tournamentTeamFor, recordTournamentBattle, awakeningOptionsFor, awakeningStatus, awakenHero, bestBondsFor, bondKey, bondRelation, comboNameFor, hallOfFame, heroNemesisFor, heroNemesisTeam, legacyScore, recordHeroNemesisBattle, chooseTalent, classAdvantage, dnaOf, EQUIP_MAX_LEVEL, equipmentModsFor, equipmentUpgradeCost, equipItem, FORGE_TIERS, forgeEquipment, heroStatMods, masteryRankOf, masteryTitle, PERSONALITY_DIMS, personalityOf, respecTalents, rescueVariant, unequipItem, upgradeEquipment, variantStatus, fuseHeroes, fusionStatus, grantHeroXp, heroRankOf, isFavorite, nextLevelPreview, toggleFavorite, xpForLevel, adjustHeroLoyalty, councilChairOf, disasterRoll, heroLoyaltyOf, loyaltyTickHourly, revealSecretCiv, runGalacticElection, buildPlanetDefense, colonyDailyEvent, colonyDefensePower, colonyProduction, colonyTickHourly, planetDevOf, setPlanetSpecialization, setTradeRoute, surveyPlanet, upgradePlanet, beginSagaBoss, makeSagaDecision, sagaBossTeam, sagaBossWon, sagaEndingForScore, sagaHarmonyScore, sagaObjectiveStatus, assignCommander, assignGroupCommander, awardCommanderXp, commanderLevelOf, createFleetGroup, deleteFleetGroup, detachShip, fleetSynergyMult, fleetUpkeepPerSecond, groupPower, logisticsDiscount, maintainFleet, raiderPower, recruitCommander, readinessMult, returnShip, runFleetMission, setGroupFormation, spendReadiness, bondSummary, bossRushReward, bossRushTeam, buildMegastructureStage, civicPulse, civById, claimConquestTier, conquestStatus, declareWarOn, deepScanPlanet, defensePower, embargoCiv, fleetBattle, galacticNews, giftCiv, generateProceduralPlanet, districtBonusMap, districtsOf, exploreOutcome, forgeArtifact, isDiscovered, legacyBonusPct, pushChronicle, resolveInvasion, shipUpgradeCost, signPact, signTradePact, upgradeShip, marketMultiplier, npcCivilizations, pushJournal, realmStanding, generateTerrain, heroStats, mulberry32, nemesisReward, nemesisTeam, newGame, productionPerSecond, recordNemesisBattle, recoverSaveState, rollHero, rollLegend,
+  advanceGalacticDay, advise, ascend, applyHeroBattleLegacy, appointCouncil, CLASS_RING, councilBonusScale, councilDecision, councilFit, runAcademyTraining, questChapterFor, questTeamFor, recordQuestBattle, duelTeamFor, recordDuel, enterTournament, tournamentTeamFor, recordTournamentBattle, awakeningOptionsFor, awakeningStatus, awakenHero, bestBondsFor, bondKey, bondRelation, comboNameFor, hallOfFame, heroNemesisFor, heroNemesisTeam, legacyScore, recordHeroNemesisBattle, chooseTalent, classAdvantage, dnaOf, EQUIP_MAX_LEVEL, equipmentModsFor, equipmentUpgradeCost, equipItem, FORGE_TIERS, forgeEquipment, heroStatMods, masteryRankOf, masteryTitle, PERSONALITY_DIMS, personalityOf, respecTalents, rescueVariant, unequipItem, upgradeEquipment, variantStatus, fuseHeroes, fusionStatus, grantHeroXp, heroRankOf, isFavorite, nextLevelPreview, toggleFavorite, xpForLevel, adjustHeroLoyalty, councilChairOf, disasterRoll, heroLoyaltyOf, loyaltyTickHourly, revealSecretCiv, runGalacticElection, buildPlanetDefense, colonyDailyEvent, colonyDefensePower, colonyProduction, colonyTickHourly, planetDevOf, setPlanetSpecialization, setTradeRoute, surveyPlanet, upgradePlanet, beginSagaBoss, makeSagaDecision, sagaBossTeam, sagaBossWon, sagaEndingForScore, sagaHarmonyScore, sagaObjectiveStatus, assignCommander, assignGroupCommander, awardCommanderXp, commanderLevelOf, createFleetGroup, deleteFleetGroup, detachShip, fleetSynergyMult, fleetUpkeepPerSecond, groupPower, logisticsDiscount, maintainFleet, raiderPower, recruitCommander, readinessMult, returnShip, runFleetMission, setGroupFormation, spendReadiness, bondSummary, bossRushReward, bossRushTeam, buildMegastructureStage, civicPulse, civById, claimConquestTier, conquestStatus, declareWarOn, deepScanPlanet, defensePower, embargoCiv, fleetBattle, galacticNews, giftCiv, generateProceduralPlanet, districtBonusMap, districtsOf, exploreOutcome, forgeArtifact, isDiscovered, legacyBonusPct, pushChronicle, resolveInvasion, shipUpgradeCost, signPact, signTradePact, upgradeShip, marketMultiplier, npcCivilizations, pushJournal, realmStanding, generateTerrain, heroStats, mulberry32, nemesisReward, nemesisTeam, newGame, productionPerSecond, recordNemesisBattle, recoverSaveState, rollHero, rollLegend,
   serialize, simulateBattle, spend, teamUnits, tick, tradeSell, upgradeCost,
 } from './engine';
 import { ALL_HEROES, ACADEMY, CAMPAIGN, COUNCIL_ROLES, EQUIPMENT, FUSIONS, HEROES, SHIPS, VARIANTS, buildingDef, equipmentById, heroDef, talentsForClass } from './data';
@@ -1742,5 +1742,27 @@ describe('Infinite Multiverse M4 — academy, quests, council, duels, tournament
     low.heroes = [hero('du2', 'kael', 5)];
     low.resources.credits = 99999;
     expect(enterTournament(low, 'du2').ok).toBe(false); // level gate
+  });
+});
+
+describe('Infinite Multiverse M5 — counter ring completeness', () => {
+  it('every ring class beats exactly one and loses to exactly one (no universal winner)', () => {
+    expect(CLASS_RING).toHaveLength(6);
+    for (const atk of CLASS_RING) {
+      const wins = CLASS_RING.filter((def) => classAdvantage(atk, def) > 1);
+      const losses = CLASS_RING.filter((def) => classAdvantage(atk, def) < 1);
+      expect(wins, atk).toHaveLength(1);
+      expect(losses, atk).toHaveLength(1);
+      // talent trees exist for every playable class incl. neutral outsiders
+      expect(talentsForClass(atk).length).toBeGreaterThan(0);
+    }
+    expect(talentsForClass('Defender').length).toBeGreaterThan(0);
+    expect(talentsForClass('Cosmic Entity').length).toBeGreaterThan(0);
+    // outsiders are neutral against the whole ring
+    for (const def of CLASS_RING) {
+      expect(classAdvantage('Defender', def)).toBe(1);
+      expect(classAdvantage('Cosmic Entity', def)).toBe(1);
+      expect(classAdvantage(def, 'Cosmic Entity')).toBe(1);
+    }
   });
 });

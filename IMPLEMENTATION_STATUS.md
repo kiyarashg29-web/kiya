@@ -1,6 +1,15 @@
 # MULTIVERSE WAR — Implementation Status (live)
 
-Updated: 2026-12-29 · Build: ✅ · Tests: **72/72 ✓** · Branch: `arena/38b69d68-kiya` · HEAD: see `git log`
+Updated: 2026-12-29 · Build: ✅ · Tests: **143/143 ✓** · Branch: `arena/38b69d68-kiya` · HEAD: see `git log`
+
+## Infinite Multiverse hero transformation (v20–v24) ✅
+- **M1 (v20):** Multiverse DNA (10 dims) on all heroes; deterministic 8-dimension personality engine (loyalty drift, profiles); 8 original timeline-variant Echoes with transparent rescue odds; six-class counter ring in real combat + realm/boss/saga enemy classes.
+- **M2 (v21):** Mastery (XP from battles/training, 10 ranks/titles, +1.5%/rank); talent trees (2 paths × 3 tiers per class, respec cost); 7 DNA awakenings (level/mastery/material gates); legendary equipment (22 items, 6 slots, forge odds, Lv1–5 upgrades, class-fit 100%/50%, 3 set bonuses, battle drops) — all through heroStatMods, neutral for fresh heroes.
+- **M3 (v22):** Evolved bonds (XP tiers to Legendary Partnership; Friendship/Rivalry/Mentorship/Trust/Conflict with team modifiers); combo attacks in simulateBattle; per-hero nemeses (intensity/adaptation/defeat rewards); legacy counters + Hall-of-Fame score.
+- **M4 (v23):** Training Academy (5 activities with costs/cooldowns/rewards); personal quests (3 chapters, Might/Insight choices, awakening-gate interconnection); Hero Council (6 seats, personality-fit appointments, bonuses wired into loot/fleet/research/defense/trade/production/artifacts, 12 real decisions); mirror duels; 3-round Champion Tournament (local sim); Hall of Fame + Relationship Network UI.
+- **M5 (v24):** Counters matrix UI (ring + per-hero matchups); docs + final verified ZIP.
+- IP boundary honored throughout: original Legends roster only — Marvel-named examples realized as original archetype variants/echoes.
+- Honest limits: procedural SVG portraits (no hand-painted/animated art); duels/tournaments are labeled local simulations; backend/Telegram still undeployed (owner-gated, out of scope).
 
 ## Completed versions
 - **V1** Core game (empire, heroes, galaxy, fleet, research, missions, Telegram scaffolding) ✅

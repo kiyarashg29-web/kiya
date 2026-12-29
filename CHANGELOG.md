@@ -1,5 +1,39 @@
 # MULTIVERSE WAR — Changelog
 
+## v24 — Infinite Multiverse M5: counters matrix + mission close-out — 2026-12-29
+- Sixfold Ring UI in Heroes: full counter matrix, per-hero matchup multipliers, realm-class labels; ring completeness test (every class beats exactly one, loses to exactly one; Defender/Cosmic Entity neutral).
+- Tests 143/143.
+
+## v23 — Infinite Multiverse M4: Academy, quests, Council, duels, tournament — 2026-12-29
+- Training Academy: 5 activities (combat/tactics/ability/team/mentorship) with real costs, per-hero cooldowns, mastery + hero XP, team bond XP and mentor pairing.
+- Personal quests: 3 chapters per hero (level + mastery gates, real team battles, Might/Insight reward choice); completing a quest opens the awakening gate without Mastery rank 3.
+- Hero Council: 6 seats (Strategist/Science/Intel/Guardian/Diplomat/Exploration) appointed by personality-fit score; bonuses scale with fit and are wired into battle loot, fleet power, research duration, defense power, trade prices, credit production and artifact find chance. Two decisions per seat (60s cooldown) with real resource/readiness effects.
+- Mirror duels (1v1 vs a scaling copy of the hero) and a 3-round Champion Tournament bracket (local simulation, real combat engine).
+- Hall of Fame (legacy-score ranking) and Relationship Network panels.
+- Tests 142/142.
+
+## v22 — Infinite Multiverse M3: bonds, combos, nemeses, legacy — 2026-12-29
+- Evolved bonds: relationship XP from fighting together; deterministic kinds (Friendship/Rivalry/Mentorship/Trust/Conflict) from personality + XP; tiers to Legendary Partnership; team combat modifiers (trust/friendship +, rivalry glass-cannon, conflict −4% ATK, mentorship shields the mentee).
+- Combo attacks: bonded pairs (150+ bond XP) unleash a named cinematic strike once per battle in the real combat log.
+- Per-hero nemeses: deterministic identity per hero, intensity drift, adaptation after 3 battles (+10% power), defeat rewards at 3 wins; legacy counters (battles/wins/boss kills/fusion parenting) with a Hall-of-Fame score.
+- Tests 138/138.
+
+## v21 — Infinite Multiverse M2: mastery, talents, awakening, equipment — 2026-12-29
+- Mastery: separate XP from real battles/training; 10 ranks with titles; +1.5% stats per rank.
+- Talent trees: 2 paths × 3 tiers per class (incl. Defender/Cosmic Entity), path-locked, class-gated, respec for credits; all effects feed heroStats.
+- Awakenings: 7 DNA paths (Cosmic/Celestial/Shadow/Time/Chaos/Eternal/Dimensional) gated by level 25 + Mastery rank 3 (or completed quest) + materials; permanent ATK/HP bonuses.
+- Legendary equipment: 22 items across 6 slots, forge tiers with printed odds, equip/swap, upgrades to Lv5, class-fit (100% vs 50%), Bulwark/Eclipse/Storm set bonuses, 22% battle drop chance. All modifiers flow through heroStatMods — fresh heroes stay exactly neutral.
+- Tests 134/134.
+
+## v20 — Infinite Multiverse M1: DNA, personality, variants, counters — 2026-12-29
+- Multiverse DNA (10 dimensions) assigned to every hero; drives fusion resonance, awakening paths, equipment fit and counters.
+- Personality engine: 8 deterministic dimensions per hero (courage…curiosity), class-biased; shapes loyalty drift and shown as bars in hero profiles.
+- Dimensional Echoes: 8 original timeline variants with distinct stats/skills/purposes; rescue requires the base hero, prints success chance, always spends cost, inherits base level/stars.
+- Class counters: six-class ring (+15% vs next, −10% vs previous) applied in both damage lines of simulateBattle; realm/boss/saga enemies carry classes.
+- Roster note (unchanged): heroes are the original Legends cast — mission examples referencing third-party character names were realized as original archetype variants/echoes only.
+- Tests 128/128; old saves backfill new fields (bondXp/council/heroQuests/equipment/heroNemesis/councilCd/tourney*).
+
+
 ## v19 — Hero sprint: profiles, bond-bond ranks, favorites, FUSION — 2026-12-29
 - Complete profiles for all 38 original Legends heroes (+6 fusion forms): faction, element, role, universe, ultimate + passive (base 18 completed via metadata enrichment).
 - Level cap raised 60 → 100; hero ranks (Bronze→Mythic) from level/stars/skill; exact next-level stat preview in the detail panel.

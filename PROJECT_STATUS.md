@@ -4,6 +4,13 @@ _v1.0 delivery notes, plus the **v2 Graphics Overhaul** addendum (see v13 note b
 This document describes what actually exists and what was actually verified —
 no aspirational claims._
 
+## Infinite Multiverse hero transformation (v20–v24, 2026-12-29)
+- DNA + personality engine on every hero; six-class counter ring in combat; 8 original timeline-variant Echoes.
+- Mastery ranks/titles, per-class talent trees, 7 DNA awakenings, legendary equipment (forge/equip/upgrade/sets/class-fit) — all feeding one stat pipeline; fresh heroes unchanged.
+- Evolved bonds with combo attacks; per-hero nemeses; legacy counters + Hall of Fame.
+- Training Academy, personal quests (→ awakening gate), Hero Council with real economy/combat bonuses, mirror duels, Champion Tournament (local simulations), Relationship Network.
+- 143/143 tests; old saves backfill all new fields. IP boundary: original roster only. Honest limits: procedural portraits (no hand-painted animation), backend/Telegram undeployed (owner-gated).
+
 ## ✅ Completed & implemented
 
 ### Core loop (all real, state-driven)

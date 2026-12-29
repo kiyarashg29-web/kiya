@@ -2,6 +2,31 @@
 
 Every idea from the Master Blueprint (§01–§41 + Categories A–X) carries a status here. **Implemented** = works in-game with tests (Part 35 rule: UI alone never counts). Grouped rows reference the shared system that covers them (MERGED).
 
+## Infinite Multiverse hero transformation (v20–v24) — traceability
+| ID | Idea | Status | Evidence |
+|---|---|---|---|
+| IM-01 | Multiverse variants / timeline versions | ✅ Implemented (original archetypes; IP boundary) | `VARIANTS` ×8, `rescueVariant`, Echo panel |
+| IM-02 | Personality engine (8 dims) | ✅ Implemented | `personalityOf`, loyalty drift, profile bars |
+| IM-03 | Bond evolution (7 relationship kinds/tiers) | ✅ Implemented | `bondRelation`, `awardBondXpForBattle`, team modifiers |
+| IM-04 | Awakening (7 paths) | ✅ Implemented | `AWAKENINGS`, `awakenHero`, quest/mastery gates |
+| IM-05 | Talent trees (branching + respec) | ✅ Implemented | `TALENTS`, `chooseTalent`, `respecTalents` |
+| IM-06 | Legendary equipment (slots/rarity/upgrade/sets/compat) | ✅ Implemented | `EQUIPMENT`, `forgeEquipment`, `equipmentModsFor` |
+| IM-07 | Mastery (ranks/titles/passives/achievements) | ✅ Implemented | `masteryRankOf`, battle legacy hooks |
+| IM-08 | Legacy & Hall of Fame | ✅ Implemented | `legacyScore`, `hallOfFame`, counters on OwnedHero |
+| IM-09 | Training Academy | ✅ Implemented | `ACADEMY`, `runAcademyTraining` |
+| IM-10 | Personal quests (chapters/decisions/boss→awakening) | ✅ Implemented | `questChapterFor`, `recordQuestBattle` (Might/Insight) |
+| IM-11 | Duels & tournaments (real engine, local sim) | ✅ Implemented (labeled local) | `duelTeamFor`, `enterTournament` |
+| IM-12 | Combination attacks | ✅ Implemented | combo strike in `simulateBattle` |
+| IM-13 | Classes & counters (no universal superior) | ✅ Implemented | `CLASS_RING`, `classAdvantage`, counters matrix UI |
+| IM-14 | Discovery & collection (rescues, transparent odds) | ✅ Implemented | Echo rescue chances printed; fusions; summons |
+| IM-15 | Visual identity per hero/awakening/fusion/rank | 🟡 Partial | Procedural SVG portraits + rarity/echo/awakening badges; no hand-animated art (by design — original assets only) |
+| IM-16 | Multiverse DNA (10 dims) | ✅ Implemented | `dnaOf`, drives awakenings/equipment/council fit |
+| IM-17 | Hero Echoes (alternate-timeline purpose) | ✅ Implemented | Echo panel + inherited progression |
+| IM-18 | Hero Nemesis (intensity/adaptation/rewards) | ✅ Implemented | `heroNemesisFor`, `recordHeroNemesisBattle` |
+| IM-19 | Hero Council (6 seats, real bonuses + decisions) | ✅ Implemented | `appointCouncil`, `councilDecision`, 7 bonus hooks |
+| IM-20 | Interconnection (academy→mastery→talents; quests→awakening; DNA→equipment; bonds→combos; nemesis→legacy; council→economy) | ✅ Implemented | shared `heroStatMods` pipeline + gate wiring |
+| IM-21 | Animated portraits / cinematic presentation | 🟡 Partial | Combo logs + rarity tags + procedural portraits; no sprite animation pipeline |
+
 ## Core systems (implemented & tested)
 | Idea group | Status | Evidence |
 |---|---|---|

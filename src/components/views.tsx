@@ -5,7 +5,7 @@ import {
 } from '../game/data';
 import {
   LEGEND_SUMMON_COST, SUMMON_COST, SUMMON10_COST, advise, bondSummary, canAfford, civicPulse, districtsOf, FORMATIONS, FORGE_COST, galacticNews, isDiscovered, shipUpgradeCost, npcCivilizations, realmStanding, defensePower, empirePower, evolutionCost, explorationMultiplier,
-  alliedSupportPower, commanderLevelOf, sagaObjectiveStatus, fusionStatus, heroRankOf, isFavorite, nextLevelPreview, dnaOf, personalityOf, variantStatus, masteryRankOf, masteryTitle, MASTERY_THRESHOLDS, awakeningOptionsFor, awakeningStatus, equipmentUpgradeCost, talentRespecCost, FORGE_TIERS, bondRelation, bestBondsFor, heroNemesisFor, legacyScore, councilFit, questChapterFor, hallOfFame, DEV_TIERS, DEV_UPGRADE_COSTS, PLANET_SURVEY_COST, devTierName, planetDefenseCost, planetDevOf, fleetPower, fleetUpkeepPerSecond, groupPower, CONQUEST_TIERS, conquestStatus, heroPower, heroStats, maintainFleetCost, planetExploreRewards, productionPerSecond, synergyBonus, xpForLevel,
+  alliedSupportPower, commanderLevelOf, sagaObjectiveStatus, fusionStatus, heroRankOf, isFavorite, nextLevelPreview, dnaOf, personalityOf, variantStatus, masteryRankOf, masteryTitle, MASTERY_THRESHOLDS, awakeningOptionsFor, awakeningStatus, equipmentUpgradeCost, talentRespecCost, FORGE_TIERS, bondRelation, bestBondsFor, heroNemesisFor, legacyScore, councilFit, questChapterFor, hallOfFame, CLASS_RING, classAdvantage, DEV_TIERS, DEV_UPGRADE_COSTS, PLANET_SURVEY_COST, devTierName, planetDefenseCost, planetDevOf, fleetPower, fleetUpkeepPerSecond, groupPower, CONQUEST_TIERS, conquestStatus, heroPower, heroStats, maintainFleetCost, planetExploreRewards, productionPerSecond, synergyBonus, xpForLevel,
 } from '../game/engine';
 import { sfx } from '../game/audio';
 import HeroPortrait from './HeroPortrait';
@@ -243,6 +243,11 @@ export function HeroesView({ s, act }: { s: GameState; act: GameActions }) {
               <div className="ability-block"><b>🏅 Rank</b><span>{heroRankOf(sel)} · Power {heroPower(s, sel).toLocaleString()} · Loyalty ❤️{Math.round(s.heroLoyalty?.[sel.uid] ?? 50)}</span></div>
               <div className="ability-block"><b>🌌 Profile</b><span>{d.universe ?? '—'} · {d.faction ?? '—'} · {d.element ?? '—'} · {d.role ?? d.heroClass}</span></div>
               <div className="ability-block"><b>🧬 Multiverse DNA</b><span>{dnaOf(d).join(' · ')} — drives fusion resonance, awakening paths, equipment fit and counters</span></div>
+              <div className="ability-block"><b>🎯 Class counters — {d.heroClass}</b><span>
+                {(() => { const i = (CLASS_RING as readonly string[]).indexOf(d.heroClass); return i >= 0
+                  ? <>Deals <b>+15%</b> damage to <b>{CLASS_RING[(i + 1) % CLASS_RING.length]}</b>, takes <b>−10%</b> incoming from <b>{CLASS_RING[(i + CLASS_RING.length - 1) % CLASS_RING.length]}</b>. Defender and Cosmic Entity matchups are neutral.</>
+                  : <>This class stands outside the counter ring — all matchups neutral (1.00×).</>; })()}
+              </span></div>
               <div className="personality-box">
                 <b>🎭 Personality</b>
                 {Object.entries(personalityOf(d)).map(([dim, v]) => (
@@ -491,6 +496,21 @@ export function HeroesView({ s, act }: { s: GameState; act: GameActions }) {
             {Object.entries(s.bondXp ?? {}).filter(([, xp]) => xp >= 60).length === 0 && <p className="muted">No strong bonds yet — fight heroes side by side to grow them.</p>}
           </article>
         </div>
+      </section>
+
+      <section className="panel counter-lab">
+        <h3>🎯 Class Counters — the Sixfold Ring</h3>
+        <p className="muted">Every ring class deals +15% damage to the next class clockwise and suffers −10% against the previous one. No hero is universally superior — team composition and counters decide battles. Realm enemies carry classes too (Verdance Warriors, Rimefall Mages, Cindermaw Assassins, Sunder Engineers, Pelagia Support, Orrery Commanders).</p>
+        <div className="ring-row">
+          {CLASS_RING.map((cls, i) => (
+            <span key={cls} className="ring-chip"><b>{cls}</b><small>beats {CLASS_RING[(i + 1) % CLASS_RING.length]} · −10% vs {CLASS_RING[(i + CLASS_RING.length - 1) % CLASS_RING.length]}</small></span>
+          ))}
+        </div>
+        {sel && (
+          <p className="muted">Selected hero <b>{heroDef(sel.heroId).name}</b> ({heroDef(sel.heroId).heroClass}):{' '}
+            {CLASS_RING.map((cls) => { const m = classAdvantage(heroDef(sel.heroId).heroClass, cls); return <span key={cls} className={m > 1 ? 'counter-good' : m < 1 ? 'counter-bad' : ''}>{cls} {m.toFixed(2)}×{' · '}</span>; })}
+          </p>
+        )}
       </section>
 
       <section className="panel forge-lab">
