@@ -204,6 +204,11 @@ export interface BattleResult {
   snapshots?: { p: number[]; e: number[] }[];
 }
 
+export type CommanderSpec = 'assault' | 'guardian' | 'logistics' | 'exploration' | 'interception' | 'veteran';
+export interface CommanderDef { id: string; name: string; title: string; spec: CommanderSpec; icon: string; desc: string; }
+export interface FleetGroup { id: string; name: string; ships: Record<string, number>; commanderId: string; formation: string; availableAt: number; }
+export interface BattleHistoryEntry { date: string; kind: string; enemy: string; playerPower: number; enemyPower: number; win: boolean; summary: string; }
+
 export interface GameState {
   version: number;
   playerName: string;
@@ -236,7 +241,12 @@ export interface GameState {
   galDay: number; // last simulated galactic day index
   planetOwners: Record<string, string>; // planetId -> civId | 'player'
   fleetUpgrades: Record<string, number>; // shipId -> upgrade level 0..5
-  formation: string; // 'balanced' | 'assault' | 'guardian'
+  formation: string; // 'balanced' | 'assault' | 'guardian' | 'pincer' | 'screen'
+  commanders: Record<string, { level: number; xp: number }>; // recruited commanders -> progression
+  mainCommander: string; // commander id commanding the reserve/main fleet ('' = none)
+  fleetReadiness: number; // 0..100 — operational readiness; drains in operations, regens over time
+  fleetGroups: FleetGroup[]; // detached squadrons on missions (V13)
+  battleHistory: BattleHistoryEntry[]; // newest-first (capped 30)
   proceduralPlanets: ProceduralPlanet[]; // deep-scan discoveries (V16)
   legacy: { shards: number; ascensions: number };
   projects: Record<string, number>; // megastructure id -> completed stages

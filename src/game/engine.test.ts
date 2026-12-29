@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   canAfford, computeCapacity, costAtLevel, deserialize, enemyTeamForRealm, ensureStarterCity, fleetPower,
-  advanceGalacticDay, advise, ascend, bondSummary, bossRushReward, bossRushTeam, buildMegastructureStage, civicPulse, civById, claimConquestTier, conquestStatus, declareWarOn, deepScanPlanet, defensePower, embargoCiv, fleetBattle, galacticNews, giftCiv, generateProceduralPlanet, districtBonusMap, districtsOf, exploreOutcome, forgeArtifact, isDiscovered, legacyBonusPct, pushChronicle, resolveInvasion, shipUpgradeCost, signPact, signTradePact, upgradeShip, marketMultiplier, npcCivilizations, pushJournal, realmStanding, generateTerrain, heroStats, mulberry32, nemesisReward, nemesisTeam, newGame, productionPerSecond, recordNemesisBattle, recoverSaveState, rollHero, rollLegend,
+  advanceGalacticDay, advise, ascend, assignCommander, assignGroupCommander, awardCommanderXp, commanderLevelOf, createFleetGroup, deleteFleetGroup, detachShip, fleetSynergyMult, fleetUpkeepPerSecond, groupPower, logisticsDiscount, maintainFleet, raiderPower, recruitCommander, readinessMult, returnShip, runFleetMission, setGroupFormation, spendReadiness, bondSummary, bossRushReward, bossRushTeam, buildMegastructureStage, civicPulse, civById, claimConquestTier, conquestStatus, declareWarOn, deepScanPlanet, defensePower, embargoCiv, fleetBattle, galacticNews, giftCiv, generateProceduralPlanet, districtBonusMap, districtsOf, exploreOutcome, forgeArtifact, isDiscovered, legacyBonusPct, pushChronicle, resolveInvasion, shipUpgradeCost, signPact, signTradePact, upgradeShip, marketMultiplier, npcCivilizations, pushJournal, realmStanding, generateTerrain, heroStats, mulberry32, nemesisReward, nemesisTeam, newGame, productionPerSecond, recordNemesisBattle, recoverSaveState, rollHero, rollLegend,
   serialize, simulateBattle, spend, teamUnits, tick, tradeSell, upgradeCost,
 } from './engine';
 import { CAMPAIGN, HEROES, buildingDef, heroDef } from './data';
@@ -737,5 +737,127 @@ describe('V15 Galactic Conquest (endgame tiers)', () => {
     expect(claimConquestTier(s, 'foothold').ok).toBe(false); // double claim blocked
     expect(claimConquestTier(s, 'dominator').ok).toBe(false); // needs 9
     expect(s.chronicle.some((c) => c.includes('Foothold'))).toBe(true);
+  });
+});
+
+describe('V13 Advanced Fleet Command — commanders, logistics, detachments', () => {
+  it('commanders: recruit gates on cost, assign is exclusive, XP levels up', () => {
+    const s = newGame();
+    expect(recruitCommander(s, 'adm-sen').ok).toBe(false); // cannot afford 1200 credits fresh? may afford... see below
+    s.resources.credits = 5000; s.resources.titanium = 1000;
+    expect(recruitCommander(s, 'adm-sen').ok).toBe(true);
+    expect(recruitCommander(s, 'adm-sen').ok).toBe(false); // duplicate
+    expect(recruitCommander(s, 'qm-rill').ok).toBe(true);
+    expect(assignCommander(s, 'adm-sen').ok).toBe(true);
+    expect(s.mainCommander).toBe('adm-sen');
+    expect(assignCommander(s, 'adm-sen').ok).toBe(true);
+    // guardian commander in Guardian Shell raises defense vs no commander
+    s.buildings = [{ uid: 1, typeId: 'defense', level: 3, status: 'active' } as never];
+    s.formation = 'guardian';
+    const withCmd = defensePower(s);
+    assignCommander(s, '');
+    expect(defensePower(s)).toBeLessThan(withCmd);
+    // XP → level derived at 60/level, cap 10
+    awardCommanderXp(s, 'adm-sen', 130);
+    expect(commanderLevelOf(s, 'adm-sen')).toBe(3);
+    awardCommanderXp(s, 'adm-sen', 100000);
+    expect(commanderLevelOf(s, 'adm-sen')).toBe(10);
+  });
+  it('logistics: upkeep scales with ships and logistics commander discounts it', () => {
+    const s = newGame();
+    s.ships = { fighter: 100 };
+    const up0 = fleetUpkeepPerSecond(s);
+    expect(up0).toBeCloseTo(0.4, 3);
+    s.resources.credits = 5000; s.resources.titanium = 1000;
+    recruitCommander(s, 'qm-rill');
+    assignCommander(s, 'qm-rill');
+    expect(logisticsDiscount(s)).toBeGreaterThanOrEqual(0.3);
+    expect(fleetUpkeepPerSecond(s)).toBeLessThan(up0 * 0.75);
+    // production net reflects upkeep
+    const withShips = productionPerSecond(s).credits ?? 0;
+    s.ships = {};
+    const noShips = productionPerSecond(s).credits ?? 0;
+    expect(withShips).toBeLessThan(noShips);
+  });
+  it('readiness: drains fleet power, regens in tick, maintenance restores', () => {
+    const s = newGame();
+    s.ships = { fighter: 20 };
+    const full = fleetPower(s);
+    s.fleetReadiness = 0;
+    expect(readinessMult(s)).toBeCloseTo(0.55, 3);
+    expect(fleetPower(s)).toBeLessThan(full * 0.6);
+    s.fleetReadiness = 50;
+    s.resources.credits = 10000; s.resources.titanium = 10000;
+    expect(maintainFleet(s).ok).toBe(true);
+    expect(s.fleetReadiness).toBe(100);
+    expect(maintainFleet(s).ok).toBe(false); // already full
+    spendReadiness(s, 30);
+    const before = s.fleetReadiness;
+    tick(s, s.lastSeenAt + 3600_000); // +1h → +2 readiness
+    expect(s.fleetReadiness).toBeGreaterThan(before);
+    expect(s.fleetReadiness).toBeLessThanOrEqual(before + 2.01);
+  });
+  it('detachments conserve ships through detach/return/disband', () => {
+    const s = newGame();
+    s.ships = { fighter: 10, cruiser: 4 };
+    expect(createFleetGroup(s).ok).toBe(true);
+    const g = s.fleetGroups[0];
+    expect(detachShip(s, g.id, 'fighter', 6).ok).toBe(true);
+    expect(s.ships.fighter).toBe(4);
+    expect(g.ships.fighter).toBe(6);
+    expect(detachShip(s, g.id, 'fighter', 99).ok).toBe(true); // clamps to available
+    expect(s.ships.fighter).toBe(0);
+    expect(returnShip(s, g.id, 'fighter', 3).ok).toBe(true);
+    expect(deleteFleetGroup(s, g.id).ok).toBe(true);
+    expect(s.ships.fighter).toBe(10);
+    expect(s.ships.cruiser).toBe(4);
+    expect(s.fleetGroups).toHaveLength(0);
+  });
+  it('synergy rewards combined arms; pincer needs mixed classes', () => {
+    expect(fleetSynergyMult({ fighter: 5 })).toBe(1);
+    expect(fleetSynergyMult({ fighter: 5, cruiser: 2, scout: 1 })).toBeGreaterThan(1.04);
+    expect(fleetSynergyMult({ carrier: 1, fighter: 5 })).toBeGreaterThanOrEqual(1.08);
+    const s = newGame();
+    s.ships = { fighter: 20 };
+    s.formation = 'pincer';
+    const single = fleetPower(s);
+    s.ships = { fighter: 20, cruiser: 1 };
+    const mixed = fleetPower(s);
+    expect(mixed).toBeGreaterThan(single);
+  });
+  it('missions: escort needs trade pact; outcomes seeded; cooldown enforced; history recorded', () => {
+    const s = newGame();
+    s.ships = { battleship: 6, fighter: 10 };
+    s.resources.energy = 500;
+    createFleetGroup(s);
+    const g = s.fleetGroups[0];
+    detachShip(s, g.id, 'battleship', 6);
+    detachShip(s, g.id, 'fighter', 10);
+    expect(runFleetMission(s, g.id, 'escort', mulberry32(1), 1000).ok).toBe(false); // no trade pact
+    expect(signTradePact(s, 'synod').ok).toBe(true);
+    const r1 = runFleetMission(s, g.id, 'escort', mulberry32(7), 1000);
+    expect(r1.ok).toBe(true);
+    expect(s.battleHistory.length).toBeGreaterThan(0);
+    expect(s.battleHistory[0].kind).toBe('Escort convoy');
+    // immediate re-run blocked by cooldown
+    expect(runFleetMission(s, g.id, 'escort', mulberry32(7), 2000).ok).toBe(false);
+    // fresh-state determinism: same seed/state → same resolution
+    const mk = () => { const x = newGame(); x.ships = { battleship: 6, fighter: 10 }; createFleetGroup(x); const gg = x.fleetGroups[0]; detachShip(x, gg.id, 'battleship', 6); detachShip(x, gg.id, 'fighter', 10); signTradePact(x, 'synod'); return { x, gg }; };
+    const a = mk(); const b = mk();
+    const ra = runFleetMission(a.x, a.gg.id, 'intercept', mulberry32(42), 5000);
+    const rb = runFleetMission(b.x, b.gg.id, 'intercept', mulberry32(42), 5000);
+    expect([ra.win, ra.playerPower, ra.enemyPower]).toEqual([rb.win, rb.playerPower, rb.enemyPower]);
+    expect(raiderPower(mk().x, mulberry32(3))).toBeGreaterThan(0);
+    expect(setGroupFormation(s, g.id, 'assault').ok).toBe(true);
+    expect(groupPower(s, g)).toBeGreaterThan(0);
+  });
+  it('pre-V13 saves backfill fleet command state', () => {
+    const old = JSON.parse(serialize(newGame())) as Record<string, unknown>;
+    delete old.commanders; delete old.mainCommander; delete old.fleetReadiness; delete old.fleetGroups; delete old.battleHistory;
+    const healed = deserialize(JSON.stringify(old));
+    expect(healed?.commanders).toEqual({});
+    expect(healed?.fleetReadiness).toBe(100);
+    expect(healed?.fleetGroups).toEqual([]);
+    expect(healed?.battleHistory).toEqual([]);
   });
 });

@@ -1,5 +1,6 @@
 import { Component, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import MapCanvas from './components/MapCanvas';
+import { assignCommander, assignGroupCommander, awardCommanderXp, createFleetGroup, deleteFleetGroup, detachShip, maintainFleet, recordBattle, recruitCommander, returnShip, runFleetMission, setGroupFormation, spendReadiness } from './game/engine';
 import BattleCanvas from './components/BattleCanvas';
 import { claimConquestTier, deepScanPlanet, declareWarOn, embargoCiv, fleetBattle, giftCiv, resolveInvasion, signPact, signTradePact, upgradeShip } from './game/engine';
 import { ascend, bossRushReward, bossRushTeam, buildMegastructureStage, exploreOutcome, forgeArtifact, pushChronicle, pushJournal } from './game/engine';
@@ -634,6 +635,9 @@ export default function App() {
       const { win, playerPower, chance } = fleetBattle(st0, enemyPower, mulberry32(seed));
       let txt = '';
       mutate((s) => {
+        spendReadiness(s, 6);
+        const ups = awardCommanderXp(s, s.mainCommander, win ? 12 : 4);
+        recordBattle(s, 'Defense drill', foe ? foe.name : 'raiders', playerPower, enemyPower, win, win ? 'Home defense held.' : 'Home defense broken.');
         s.stats.battlesFought++;
         if (win) {
           s.stats.battlesWon++;
@@ -646,6 +650,7 @@ export default function App() {
           if (lost) { delete s.planetOwners[lost]; pushChronicle(s, `Colony lost: ${lost} overrun in a defeated defense drill.`); }
           txt = `🛡️ Defense drill DEFEAT vs ${foe ? foe.name : 'raiders'} (fleet ${playerPower} vs ${enemyPower}).${lost ? ` ${lost} colony overrun and lost!` : ' No colonies to lose — yet.'}`;
         }
+        if (ups.length) txt += ' ' + ups.join(' ');
         return true;
       });
       pushToast(txt, win ? 'good' : 'error');
@@ -662,6 +667,62 @@ export default function App() {
       const ok = mutate((s) => { const r = claimConquestTier(s, tierId); txt = r.text; return r.ok; });
       pushToast(txt, ok === false ? 'error' : 'good');
       if (ok !== false) sfx.victory();
+    },
+    recruitCommander: (id) => {
+      let txt = '';
+      const ok = mutate((s) => { const r = recruitCommander(s, id); txt = r.text; return r.ok; });
+      pushToast(txt, ok === false ? 'error' : 'good');
+      if (ok !== false) sfx.build();
+    },
+    assignCommander: (id) => {
+      let txt = '';
+      const ok = mutate((s) => { const r = assignCommander(s, id); txt = r.text; return r.ok; });
+      pushToast(txt, ok === false ? 'error' : 'good');
+      if (ok !== false) sfx.click();
+    },
+    maintainFleet: () => {
+      let txt = '';
+      const ok = mutate((s) => { const r = maintainFleet(s); txt = r.text; return r.ok; });
+      pushToast(txt, ok === false ? 'error' : 'good');
+      if (ok !== false) sfx.build();
+    },
+    createGroup: () => {
+      let txt = '';
+      const ok = mutate((s) => { const r = createFleetGroup(s); txt = r.text; return r.ok; });
+      pushToast(txt, ok === false ? 'error' : 'good');
+      if (ok !== false) sfx.click();
+    },
+    deleteGroup: (groupId) => {
+      let txt = '';
+      const ok = mutate((s) => { const r = deleteFleetGroup(s, groupId); txt = r.text; return r.ok; });
+      pushToast(txt, ok === false ? 'error' : 'good');
+    },
+    detachShip: (groupId, shipId, n) => {
+      let txt = '';
+      const ok = mutate((s) => { const r = detachShip(s, groupId, shipId, n); txt = r.text; return r.ok; });
+      if (ok === false) pushToast(txt, 'error');
+    },
+    returnShip: (groupId, shipId, n) => {
+      let txt = '';
+      const ok = mutate((s) => { const r = returnShip(s, groupId, shipId, n); txt = r.text; return r.ok; });
+      if (ok === false) pushToast(txt, 'error');
+    },
+    setGroupFormation: (groupId, formation) => {
+      let txt = '';
+      const ok = mutate((s) => { const r = setGroupFormation(s, groupId, formation); txt = r.text; return r.ok; });
+      if (ok !== false) sfx.click();
+    },
+    assignGroupCommander: (groupId, commanderId) => {
+      let txt = '';
+      const ok = mutate((s) => { const r = assignGroupCommander(s, groupId, commanderId); txt = r.text; return r.ok; });
+      pushToast(txt, ok === false ? 'error' : 'good');
+      if (ok !== false) sfx.click();
+    },
+    runMission: (groupId, kind) => {
+      let txt = ''; let won = false;
+      const ok = mutate((s) => { const r = runFleetMission(s, groupId, kind, mulberry32((Date.now() % 100000) | 0)); txt = r.text; won = r.win; return r.ok; });
+      pushToast(txt, ok === false ? 'error' : won ? 'good' : 'error');
+      if (ok !== false) { if (won) sfx.victory(); else sfx.click(); }
     },
     claimMission: (id) => {
       const md = CAMPAIGN.find((m) => m.id === id) ?? DAILY_POOL.find((m) => m.id === id) ?? LEGEND_CAMPAIGN.find((m) => m.id === id);

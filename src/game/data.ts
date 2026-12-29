@@ -1,5 +1,5 @@
 import type {
-  ArtifactDef, BuildingDef, HeroDef, MissionDef, PlanetDef, RealmDef, ShipDef, StatKey, Stats, TechDef, HeroBond, Cost } from './types';
+  ArtifactDef, BuildingDef, CommanderDef, HeroDef, MissionDef, PlanetDef, RealmDef, ShipDef, StatKey, Stats, TechDef, HeroBond, Cost } from './types';
 
 export const RESOURCE_META: Record<string, { name: string; icon: string; color: string }> = {
   energy: { name: 'Energy', icon: '⚡', color: '#facc15' },
@@ -114,6 +114,17 @@ export const SHIPS: ShipDef[] = [
   { id: 'dimensional', name: 'Paradox Ark', kind: 'Dimensional Ship', icon: '🌌', desc: 'Arrives before it departs. Insurance is confused.', cost: [c('rareMatter', 150), c('darkEnergy', 80), c('crystals', 400)], seconds: 180, power: 480, role: 'Reality-grade flagship' },
 ];
 export const shipDef = (id: string) => SHIPS.find((s) => s.id === id)!;
+
+export const COMMANDERS: CommanderDef[] = [
+  { id: 'adm-voss', name: 'Kaelith Voss', title: 'Admiral of the Lance', spec: 'assault', icon: '🗡️', desc: 'Assault formations strike +12% harder under Voss. Gains +1% fleet power per level.' },
+  { id: 'adm-sen', name: 'Mira Sen', title: 'Guardian Admiral', spec: 'guardian', icon: '🛡️', desc: 'Guardian Shell defense +12% under Sen. Gains +1% defense per level.' },
+  { id: 'qm-rill', name: 'Tova Rill', title: 'Quartermaster-General', spec: 'logistics', icon: '📦', desc: 'Fleet upkeep −30%, readiness regenerates twice as fast, maintenance 40% cheaper. +1% upkeep saved per level.' },
+  { id: 'adm-marchetti', name: 'Ilo Marchetti', title: 'Pathfinder Admiral', spec: 'exploration', icon: '🧭', desc: 'Deep scans cost 84⚡ instead of 120. Expedition mission rewards +25%. Scales +2% rewards per level.' },
+  { id: 'adm-quinn', name: 'Sable Quinn', title: 'Interdiction Admiral', spec: 'interception', icon: '🎯', desc: 'Interception missions gain +15% power, doubled when scouts fly. +1% interception power per level.' },
+  { id: 'adm-calloway', name: 'Rex Calloway', title: 'Fleet Veteran', spec: 'veteran', icon: '🎖️', desc: 'All fleets +6% power, any formation. +0.5% per level. A steady, unglamorous edge.' },
+];
+export const commanderDef = (id: string) => COMMANDERS.find((c) => c.id === id);
+export const COMMANDER_RECRUIT_COST: Cost[] = [c('credits', 1200), c('titanium', 150)];
 
 export const REALMS: RealmDef[] = [
   {

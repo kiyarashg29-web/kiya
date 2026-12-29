@@ -27,7 +27,7 @@ Versioned plan (brief Part 36). ✅ done · 🚧 in progress · ⏳ planned. Pri
 ## V12 — Living Galaxy (P3) — ✅ FULL shipped (build v13): persistent civs, daily sim, diplomacy (pacts/embargo/war/gifts), ownership + invasion, news network
 - [ ] NPC civilization simulation (seeded, local) · galactic trade routes · faction development
 
-## V13 — Expansion (P3/P5) — 🚧 fleet core + animated battle presentation shipped (build v13): upgrades, formations, fleet battles, defense drills, multi-phase boss, BattleCanvas; fleet logistics/commanders next
+## V13 — Expansion (P3/P5) — 🚧 fleet core + fleet core + presentation + Advanced Fleet Command shipped (build v14): admirals with XP/levels/specs, readiness & logistics/upkeep, detachments & missions (escort/intercept/expedition), synergies, allied aux power, battle history — co-op is NPC-ally architecture only, no real multiplayer
 - [ ] Advanced fleets (modules/formations) · new battle modes (Boss Rush, Defense) · procedural planets · per-hero AI portrait batches
 
 ## V14 — Connected World (P4, backend)
@@ -40,3 +40,6 @@ Versioned plan (brief Part 36). ✅ done · 🚧 in progress · ⏳ planned. Pri
 
 ## Standing rules (every version)
 Tests + build green before commit · backup ZIP per phase (`backups/`, git-ignored) · docs updated same-commit · no simulated system labeled as real · saves never silently reset.
+
+
+> **v14 checkpoint:** V13 Advanced Fleet Command complete (81/81 tests). Next: V14 backend audit/finish (code-only; deploy owner-gated), V15 Ancient Entity Saga, V16 Planetary Development.

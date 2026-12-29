@@ -1,9 +1,9 @@
 import {
-  ARTIFACTS, BUILDINGS, HEROES, LEGEND_HEROES, PLANETS, RARITY_WEIGHT, REALMS, SHIPS, TECHS,
-  artifactDef, buildingDef, heroDef, planetDef, realmDef, shipDef, techDef,
+  ARTIFACTS, BUILDINGS, COMMANDER_RECRUIT_COST, COMMANDERS, HEROES, LEGEND_HEROES, PLANETS, RARITY_WEIGHT, REALMS, SHIPS, TECHS,
+  artifactDef, buildingDef, commanderDef, heroDef, planetDef, realmDef, shipDef, techDef,
 } from './data';
 import type {
-  BattleResult, CombatUnit, Cost, GameState, OwnedHero, Resources, TerrainKind, ResourceId, HeroBond, NemesisState, PlacedBuilding, JournalEntry, GalCiv, ProceduralPlanet } from './types';
+  BattleHistoryEntry, BattleResult, CombatUnit, Cost, FleetGroup, GameState, OwnedHero, Resources, TerrainKind, ResourceId, HeroBond, NemesisState, PlacedBuilding, JournalEntry, GalCiv, ProceduralPlanet } from './types';
 import { GRID } from './types';
 
 /* ---------------------------------- RNG ---------------------------------- */
@@ -115,6 +115,7 @@ export function productionPerSecond(s: GameState): Partial<Resources> {
   const civic = civicPulse(s).productionMult;
   const legacy = 1 + legacyBonusPct(s) / 100;
   (Object.keys(out) as (keyof Resources)[]).forEach((r) => { out[r] = (out[r] ?? 0) * eco2 * art * civic * legacy; });
+  out.credits = (out.credits ?? 0) - fleetUpkeepPerSecond(s);
   const megaStage = s.projects[MEGASTRUCTURE.id] ?? 0;
   if (megaStage > 0 && out.energy) out.energy *= 1 + megaStage * 0.15;
   return out;
@@ -129,7 +130,7 @@ export function defensePower(s: GameState): number {
     if (b.status !== 'active') continue;
     p += (buildingDef(b.typeId).defense ?? 0) * b.level * (dMult.get(b.uid) ?? 1);
   }
-  return Math.round(p * (1 + (s.tech['def-1'] ?? 0) * 0.10 + (s.tech['def-2'] ?? 0) * 0.25) * (FORMATIONS[s.formation]?.defenseMult ?? 1));
+  return Math.round(p * (1 + (s.tech['def-1'] ?? 0) * 0.10 + (s.tech['def-2'] ?? 0) * 0.25) * formationDefenseMult(s, s.ships) * commanderDefenseMult(s));
 }
 
 export function fleetPower(s: GameState): number {
@@ -137,7 +138,7 @@ export function fleetPower(s: GameState): number {
   for (const [id, n] of Object.entries(s.ships)) p += shipDef(id).power * n * (1 + (s.fleetUpgrades[id] ?? 0) * 0.08);
   const mult = 1 + (s.tech['fleet-1'] ?? 0) * 0.10 + (s.tech['fleet-2'] ?? 0) * 0.20;
   const hasFleetcmd = s.buildings.some((b) => b.typeId === 'fleetcmd' && b.status === 'active');
-  return Math.round(p * mult * (hasFleetcmd ? 1.15 : 1) * (FORMATIONS[s.formation]?.fleetMult ?? 1));
+  return Math.round(p * mult * (hasFleetcmd ? 1.15 : 1) * formationFleetMult(s, s.ships) * commanderFleetMultFor(s, s.mainCommander, s.formation) * fleetSynergyMult(s.ships) * readinessMult(s));
 }
 
 export function heroPower(s: GameState, h: OwnedHero): number {
@@ -236,6 +237,11 @@ export function newGame(): GameState {
     planetOwners: initialPlanetOwners(),
     fleetUpgrades: {},
     formation: 'balanced',
+    commanders: {},
+    mainCommander: '',
+    fleetReadiness: 100,
+    fleetGroups: [],
+    battleHistory: [],
     proceduralPlanets: [],
     stats: { buildingsBuilt: 4, buildingsUpgraded: 0, heroesRecruited: 2, battlesWon: 0, battlesFought: 0, researchDone: 0, shipsBuilt: 0, planetsExplored: 0, coloniesFounded: 0, artifactsFound: 0, resourcesCollected: 0, heroLevels: 0, alliancePoints: 0 },
     dailyKey: todayKey(),
@@ -279,6 +285,10 @@ export function tick(s: GameState, now = Date.now(), dtCapSeconds = 8 * 3600): T
     (Object.entries(pps) as [keyof Resources, number][]).forEach(([r, v]) => {
       if (v > 0) gain(s, { [r]: v * dt } as Partial<Resources>);
     });
+    if ((pps.credits ?? 0) < 0) s.resources.credits = Math.max(0, s.resources.credits + (pps.credits ?? 0) * dt);
+    // V13: fleet readiness regenerates over time (logistics commander doubles it)
+    const regen = 2 * (dt / 3600) * (logisticsDiscount(s) > 0 ? 2 : 1);
+    s.fleetReadiness = Math.min(100, (s.fleetReadiness ?? 100) + regen);
   }
   // realm unlocks (checked after completions below too)
   const checkRealms = () => {
@@ -1201,6 +1211,8 @@ export const FORMATIONS: Record<string, { name: string; fleetMult: number; defen
   balanced: { name: 'Balanced Wall', fleetMult: 1, defenseMult: 1, desc: 'No modifiers.' },
   assault: { name: 'Assault Lance', fleetMult: 1.2, defenseMult: 0.9, desc: '+20% fleet power, −10% planetary defense.' },
   guardian: { name: 'Guardian Shell', fleetMult: 0.9, defenseMult: 1.15, desc: '−10% fleet power, +15% planetary defense.' },
+  pincer: { name: 'Pincer Maneuver', fleetMult: 1.1, defenseMult: 0.85, desc: '+10% fleet power — but only with ≥2 ship classes flying together; a single-class fleet drops to −15%.' },
+  screen: { name: 'Scout Screen', fleetMult: 0.92, defenseMult: 1.08, desc: '−8% fleet power, +8% defense. Each scout adds +1.5% fleet power (max +15%).' },
 };
 
 export function shipUpgradeCost(level: number): Cost[] {
@@ -1237,6 +1249,7 @@ export function resolveInvasion(s: GameState, planetId: string, rng: () => numbe
   if (!p || !civ) return { win: false, text: 'No opposing fleet to invade.' };
   if (fleetPower(s) < p.difficulty * 25) return { win: false, text: `Fleet too weak: need power ≥ ${p.difficulty * 25} to force a landing on ${p.name}.` };
   if (!canAfford(s, p.colonizeCost)) return { win: false, text: 'Cannot afford the colonization cost.' };
+  spendReadiness(s, 8);
   const { win } = fleetBattle(s, civ.power * 0.7, rng);
   civ.rel = Math.max(-100, civ.rel - (win ? 25 : 5));
   if (!win) {
@@ -1301,10 +1314,15 @@ export function generateProceduralPlanet(seed: number): ProceduralPlanet {
   };
 }
 
+export function deepScanCost(s: GameState): number {
+  const cmd = commanderDef(s.mainCommander ?? '');
+  return cmd && cmd.spec === 'exploration' ? 84 : 120;
+}
 export function deepScanPlanet(s: GameState, now = Date.now()): { ok: boolean; text: string; planet?: ProceduralPlanet } {
-  if (!canAfford(s, [{ resource: 'energy', amount: 120 }])) return { ok: false, text: 'Deep scan needs 120 energy.' };
+  const scanCost = deepScanCost(s);
+  if (!canAfford(s, [{ resource: 'energy', amount: scanCost }])) return { ok: false, text: `Deep scan needs ${scanCost} energy.` };
   if (s.proceduralPlanets.length >= 12) return { ok: false, text: 'Chart is full (12 procedural worlds) — the array is saturated.' };
-  spend(s, [{ resource: 'energy', amount: 120 }]);
+  spend(s, [{ resource: 'energy', amount: scanCost }]);
   const seed = (Math.floor(now / 60000) * 2654435761 + s.proceduralPlanets.length * 40503 + 11) >>> 0;
   const planet = generateProceduralPlanet(seed);
   s.proceduralPlanets.push(planet);
@@ -1345,4 +1363,277 @@ export function claimConquestTier(s: GameState, tierId: string): { ok: boolean; 
   pushChronicle(s, `Conquest milestone: ${tier.name} (${tier.need} worlds).`);
   return { ok: true, text: `🏆 ${tier.name}! ${got}` };
 }
+
+// ---------------------------------------------------------------------------
+// V13 — Advanced Fleet Command: commanders, logistics/readiness, fleet
+// groups, missions, synergies, allied support, battle history.
+// ---------------------------------------------------------------------------
+export function commanderLevelOf(s: GameState, id: string): number {
+  const xp = s.commanders[id]?.xp ?? 0;
+  return Math.min(10, 1 + Math.floor(xp / 60));
+}
+export function recruitCommander(s: GameState, id: string): DiploResult {
+  const def = commanderDef(id);
+  if (!def) return { ok: false, text: 'No such commander.' };
+  if (s.commanders[id]) return { ok: false, text: `${def.name} already serves in your fleet.` };
+  if (!canAfford(s, COMMANDER_RECRUIT_COST)) return { ok: false, text: `Recruiting ${def.name} costs ${COMMANDER_RECRUIT_COST.map((c) => c.amount + ' ' + c.resource).join(', ')}.` };
+  spend(s, COMMANDER_RECRUIT_COST);
+  s.commanders[id] = { level: 1, xp: 0 };
+  return { ok: true, text: `${def.icon} ${def.name} (${def.title}) joins your officer corps!` };
+}
+export function assignCommander(s: GameState, id: string): DiploResult {
+  if (id && !s.commanders[id]) return { ok: false, text: 'Recruit that commander first.' };
+  s.mainCommander = id;
+  for (const g of s.fleetGroups) if (g.commanderId === id && id) g.commanderId = '';
+  const def = commanderDef(id);
+  return { ok: true, text: id ? `${def?.icon ?? ''} ${def?.name} now commands the main fleet.` : 'Main fleet command vacated.' };
+}
+export function assignGroupCommander(s: GameState, groupId: string, id: string): DiploResult {
+  const g = s.fleetGroups.find((x) => x.id === groupId);
+  if (!g) return { ok: false, text: 'No such detachment.' };
+  if (id) {
+    if (!s.commanders[id]) return { ok: false, text: 'Recruit that commander first.' };
+    if (s.mainCommander === id) s.mainCommander = '';
+    for (const o of s.fleetGroups) if (o.commanderId === id) o.commanderId = '';
+  }
+  g.commanderId = id;
+  const def = commanderDef(id);
+  return { ok: true, text: id ? `${def?.icon ?? ''} ${def?.name} commands ${g.name}.` : `${g.name} has no commander.` };
+}
+/** Award XP to a commander; returns level-up notes. Level derives from XP (cap 10). */
+export function awardCommanderXp(s: GameState, id: string, amount: number): string[] {
+  if (!id || !s.commanders[id]) return [];
+  const before = commanderLevelOf(s, id);
+  s.commanders[id].xp += amount;
+  s.commanders[id].level = commanderLevelOf(s, id);
+  const after = s.commanders[id].level;
+  return after > before ? [`${commanderDef(id)?.name} reached level ${after}!`] : [];
+}
+export function commanderFleetMultFor(s: GameState, commanderId: string, formation: string): number {
+  const def = commanderDef(commanderId ?? '');
+  if (!def || !s.commanders[commanderId]) return 1;
+  const lvl = commanderLevelOf(s, commanderId);
+  let m = 1;
+  if (def.spec === 'veteran') m += 0.06 + lvl * 0.005;
+  if (def.spec === 'assault') { m += lvl * 0.01; if (formation === 'assault') m += 0.12; }
+  if (def.spec === 'exploration') m += lvl * 0.005;
+  return m;
+}
+export function commanderDefenseMult(s: GameState): number {
+  const def = commanderDef(s.mainCommander ?? '');
+  if (!def || !s.commanders[s.mainCommander]) return 1;
+  const lvl = commanderLevelOf(s, s.mainCommander);
+  let m = 1;
+  if (def.spec === 'guardian') { m += lvl * 0.01; if (s.formation === 'guardian') m += 0.12; }
+  return m;
+}
+export function logisticsDiscount(s: GameState): number {
+  const def = commanderDef(s.mainCommander ?? '');
+  if (!def || def.spec !== 'logistics' || !s.commanders[s.mainCommander]) return 0;
+  return Math.min(0.4, 0.3 + commanderLevelOf(s, s.mainCommander) * 0.01);
+}
+export function readinessMult(s: GameState): number {
+  const r = Math.min(100, Math.max(0, s.fleetReadiness ?? 100));
+  return 0.55 + 0.45 * (r / 100);
+}
+export function spendReadiness(s: GameState, amount: number): void {
+  s.fleetReadiness = Math.min(100, Math.max(0, (s.fleetReadiness ?? 100) - amount));
+}
+export function totalShips(s: GameState): number {
+  let n = Object.values(s.ships).reduce((a, b) => a + b, 0);
+  for (const g of s.fleetGroups) n += Object.values(g.ships).reduce((a, b) => a + b, 0);
+  return n;
+}
+export function fleetUpkeepPerSecond(s: GameState): number {
+  return Math.round(totalShips(s) * 0.004 * (1 - logisticsDiscount(s)) * 10000) / 10000;
+}
+export function maintainFleetCost(s: GameState): Cost[] {
+  const missing = 100 - (s.fleetReadiness ?? 100);
+  const n = Math.max(1, totalShips(s));
+  const disc = 1 - logisticsDiscount(s) * 1.33; // logistics also cuts maintenance ~40% at full discount
+  const credits = Math.round(missing * n * 0.35 * Math.max(0.5, disc));
+  const titanium = Math.round(missing * n * 0.06 * Math.max(0.5, disc));
+  return [{ resource: 'credits', amount: credits }, { resource: 'titanium', amount: titanium }];
+}
+export function maintainFleet(s: GameState): DiploResult {
+  if ((s.fleetReadiness ?? 100) >= 100) return { ok: false, text: 'Fleet readiness is already at 100%.' };
+  const cost = maintainFleetCost(s);
+  if (!canAfford(s, cost)) return { ok: false, text: `Maintenance costs ${cost.map((c) => c.amount + ' ' + c.resource).join(', ')} — cannot afford.` };
+  spend(s, cost);
+  s.fleetReadiness = 100;
+  return { ok: true, text: `🔧 Fleet fully serviced — readiness 100%.` };
+}
+export function shipKinds(ships: Record<string, number>): number {
+  return Object.entries(ships).filter(([, n]) => n > 0).length;
+}
+/** Combined-arms synergy: mixed fleets fight above their paper strength. */
+export function fleetSynergyMult(ships: Record<string, number>): number {
+  let m = 1;
+  if (shipKinds(ships) >= 3) m *= 1.05;
+  if ((ships['carrier'] ?? 0) > 0 && (ships['fighter'] ?? 0) > 0) m *= 1.08;
+  if ((ships['battleship'] ?? 0) > 0 && (ships['hauler'] ?? 0) > 0) m *= 1.03;
+  return m;
+}
+export function formationFleetMult(s: GameState, ships: Record<string, number>): number {
+  const f = FORMATIONS[s.formation] ?? FORMATIONS.balanced;
+  let m = f.fleetMult;
+  if (s.formation === 'pincer') m = shipKinds(ships) >= 2 ? 1.1 : 0.85;
+  if (s.formation === 'screen') m = 0.92 + Math.min(0.15, (ships['scout'] ?? 0) * 0.015);
+  return m;
+}
+export function formationDefenseMult(s: GameState, ships: Record<string, number>): number {
+  const f = FORMATIONS[s.formation] ?? FORMATIONS.balanced;
+  let m = f.defenseMult;
+  if (s.formation === 'pincer') m = shipKinds(ships) >= 2 ? 0.85 : 0.75;
+  void ships;
+  return m;
+}
+export function groupFormationFleetMult(group: FleetGroup, ships: Record<string, number>): number {
+  const f = FORMATIONS[group.formation] ?? FORMATIONS.balanced;
+  if (group.formation === 'pincer') return shipKinds(ships) >= 2 ? 1.1 : 0.85;
+  if (group.formation === 'screen') return 0.92 + Math.min(0.15, (ships['scout'] ?? 0) * 0.015);
+  return f.fleetMult;
+}
+export function groupPower(s: GameState, group: FleetGroup): number {
+  let p = 0;
+  for (const [id, n] of Object.entries(group.ships)) p += shipDef(id).power * n * (1 + (s.fleetUpgrades[id] ?? 0) * 0.08);
+  const mult = 1 + (s.tech['fleet-1'] ?? 0) * 0.10 + (s.tech['fleet-2'] ?? 0) * 0.20;
+  return Math.round(p * mult * groupFormationFleetMult(group, group.ships) * commanderFleetMultFor(s, group.commanderId, group.formation) * fleetSynergyMult(group.ships) * readinessMult(s));
+}
+/** Defensive-pact allies lend aux fleets beyond your borders (NPC allies, not real players). */
+export function alliedSupportPower(s: GameState): number {
+  let p = 0;
+  for (const c of s.galCivs) if (c.ally && c.rel >= 30) p += c.power * 0.2;
+  return Math.round(p);
+}
+export function raiderPower(s: GameState, rng: () => number): number {
+  const base = 90 + s.colonies.length * 30 + Math.min(300, Math.floor((s.galDay ?? 0) % 1000) * 0.2);
+  return Math.round(base * (0.75 + rng() * 0.5));
+}
+export function recordBattle(s: GameState, kind: string, enemy: string, playerPower: number, enemyPower: number, win: boolean, summary: string): void {
+  const entry: BattleHistoryEntry = { date: new Date().toISOString().slice(0, 10), kind, enemy, playerPower, enemyPower, win, summary };
+  s.battleHistory = [entry, ...s.battleHistory].slice(0, 30);
+}
+const GROUP_NAMES = ['Detachment Alpha', 'Detachment Bravo', 'Detachment Charlie'];
+export function createFleetGroup(s: GameState): DiploResult {
+  if (s.fleetGroups.length >= 3) return { ok: false, text: 'Fleet command staff supports at most 3 detachments.' };
+  const n = s.fleetGroups.length + 1;
+  const g: FleetGroup = { id: 'fg' + Date.now().toString(36) + n, name: GROUP_NAMES[n - 1] ?? ('Detachment ' + n), ships: {}, commanderId: '', formation: 'balanced', availableAt: 0 };
+  s.fleetGroups.push(g);
+  return { ok: true, text: `${g.name} formed — detach ships from the reserve below.` };
+}
+export function deleteFleetGroup(s: GameState, groupId: string): DiploResult {
+  const i = s.fleetGroups.findIndex((g) => g.id === groupId);
+  if (i < 0) return { ok: false, text: 'No such detachment.' };
+  const g = s.fleetGroups[i];
+  for (const [id, n] of Object.entries(g.ships)) s.ships[id] = (s.ships[id] ?? 0) + n;
+  s.fleetGroups.splice(i, 1);
+  return { ok: true, text: `${g.name} disbanded; its ships returned to the reserve.` };
+}
+export function detachShip(s: GameState, groupId: string, shipId: string, n: number): DiploResult {
+  const g = s.fleetGroups.find((x) => x.id === groupId);
+  if (!g) return { ok: false, text: 'No such detachment.' };
+  const have = s.ships[shipId] ?? 0;
+  const move = Math.min(Math.max(0, Math.floor(n)), have);
+  if (move <= 0) return { ok: false, text: `No reserve ${shipDef(shipId).name} to detach.` };
+  s.ships[shipId] = have - move;
+  g.ships[shipId] = (g.ships[shipId] ?? 0) + move;
+  return { ok: true, text: `Detached ${move}× ${shipDef(shipId).name} to ${g.name}.` };
+}
+export function returnShip(s: GameState, groupId: string, shipId: string, n: number): DiploResult {
+  const g = s.fleetGroups.find((x) => x.id === groupId);
+  if (!g) return { ok: false, text: 'No such detachment.' };
+  const have = g.ships[shipId] ?? 0;
+  const move = Math.min(Math.max(0, Math.floor(n)), have);
+  if (move <= 0) return { ok: false, text: `${g.name} has no ${shipDef(shipId).name} to return.` };
+  g.ships[shipId] = have - move;
+  s.ships[shipId] = (s.ships[shipId] ?? 0) + move;
+  return { ok: true, text: `Returned ${move}× ${shipDef(shipId).name} to the reserve.` };
+}
+export function setGroupFormation(s: GameState, groupId: string, formation: string): DiploResult {
+  const g = s.fleetGroups.find((x) => x.id === groupId);
+  if (!g || !FORMATIONS[formation]) return { ok: false, text: 'Invalid detachment or formation.' };
+  g.formation = formation;
+  return { ok: true, text: `${g.name} adopts ${FORMATIONS[formation].name}.` };
+}
+export type MissionKind = 'escort' | 'intercept' | 'expedition';
+export interface MissionResult { ok: boolean; text: string; win: boolean; playerPower: number; enemyPower: number; }
+export function runFleetMission(s: GameState, groupId: string, kind: MissionKind, rng: () => number, now = Date.now()): MissionResult {
+  const fail = (text: string): MissionResult => ({ ok: false, text, win: false, playerPower: 0, enemyPower: 0 });
+  const g = s.fleetGroups.find((x) => x.id === groupId);
+  if (!g) return fail('No such detachment.');
+  if (now < g.availableAt) return fail(`${g.name} is still completing its previous mission.`);
+  if (Object.values(g.ships).reduce((a, b) => a + b, 0) <= 0) return fail(`${g.name} has no ships — detach some from the reserve.`);
+  if ((s.fleetReadiness ?? 100) < 15) return fail('Fleet readiness below 15% — service the fleet first (Fleet tab → Maintain).');
+  const cmd = commanderDef(g.commanderId ?? '');
+  const cmdLevel = g.commanderId && s.commanders[g.commanderId] ? commanderLevelOf(s, g.commanderId) : 0;
+  let playerPower = groupPower(s, g);
+  let enemyPower = 0;
+  let enemyName = 'Raiders';
+  let cooldownMin = 3;
+  let readinessCost = 5;
+  if (kind === 'escort') {
+    const partner = s.galCivs.filter((c) => c.tradePact).sort((a, b) => b.economy - a.economy)[0];
+    if (!partner) return fail('Escort missions need a trade pact — sign one in the Alliance tab first.');
+    enemyName = 'Pirate convoy hunters';
+    enemyPower = Math.round(raiderPower(s, rng) * 0.65);
+    playerPower += Math.round(alliedSupportPower(s) * 0.5);
+    cooldownMin = 3; readinessCost = 4;
+    void partner;
+  } else if (kind === 'intercept') {
+    enemyName = 'Raider strike wing';
+    enemyPower = raiderPower(s, rng);
+    const scouts = g.ships['scout'] ?? 0;
+    let bonus = 0;
+    if (cmd?.spec === 'interception') bonus = 0.15 + cmdLevel * 0.01 + (scouts > 0 ? 0.15 : 0);
+    else if (scouts > 0) bonus = 0.08;
+    playerPower = Math.round(playerPower * (1 + bonus));
+    playerPower += Math.round(alliedSupportPower(s) * 0.5);
+    cooldownMin = 4; readinessCost = 6;
+  } else {
+    if (!canAfford(s, [{ resource: 'energy', amount: 40 }])) return fail('Expedition needs 40⚡ of fuel energy.');
+    spend(s, [{ resource: 'energy', amount: 40 }]);
+    enemyName = 'Anomalous guardian constructs';
+    enemyPower = Math.round(raiderPower(s, rng) * 0.5);
+    playerPower += Math.round(alliedSupportPower(s) * 0.25);
+    cooldownMin = 6; readinessCost = 5;
+  }
+  const chance = Math.max(0.05, Math.min(0.95, playerPower / Math.max(1, playerPower + enemyPower)));
+  const win = rng() < chance;
+  spendReadiness(s, readinessCost);
+  g.availableAt = now + cooldownMin * 60000;
+  const xpTarget = g.commanderId || s.mainCommander;
+  const lvlUps = awardCommanderXp(s, xpTarget, win ? 10 : 4);
+  const kindName = kind === 'escort' ? 'Escort convoy' : kind === 'intercept' ? 'Interception' : 'Deep expedition';
+  if (!win) {
+    const summary = `${g.name} lost the engagement (${playerPower} vs ${enemyPower}).`;
+    recordBattle(s, kindName, enemyName, playerPower, enemyPower, false, summary);
+    pushJournal(s, { planetId: g.id, kind: 'Mission', text: `${kindName} failed: ${summary}` });
+    return { ok: true, win: false, playerPower, enemyPower, text: `💥 ${g.name} — ${kindName} FAILED vs ${enemyName} (${playerPower} vs ${enemyPower}, odds ${Math.round(chance * 100)}%). Readiness −${readinessCost}%. ${lvlUps.join(' ')}` };
+  }
+  let reward: Cost[] = [];
+  if (kind === 'escort') {
+    const partner = s.galCivs.filter((c) => c.tradePact).sort((a, b) => b.economy - a.economy)[0]!;
+    const haulerBonus = (g.ships['hauler'] ?? 0) > 0 ? 1.4 : 1;
+    reward = [{ resource: 'credits', amount: Math.round((260 + partner.economy * 2.2) * haulerBonus) }];
+  } else if (kind === 'intercept') {
+    reward = [{ resource: 'credits', amount: 200 }, { resource: 'fragments', amount: 4 }];
+  } else {
+    const scale = Math.min(3, 0.6 + playerPower / 600);
+    const expBonus = cmd?.spec === 'exploration' ? 1.25 + cmdLevel * 0.02 : 1;
+    reward = [
+      { resource: 'rareMatter', amount: Math.max(8, Math.round(22 * scale * expBonus)) },
+      { resource: 'crystals', amount: Math.max(10, Math.round(30 * scale * expBonus)) },
+      { resource: 'fragments', amount: Math.max(1, Math.round(2 * scale * expBonus)) },
+    ];
+  }
+  applyRewards(s, reward);
+  const got = reward.map((c) => `+${c.amount} ${c.resource}`).join(', ');
+  const summary = `${g.name} won (${playerPower} vs ${enemyPower}): ${got}.`;
+  recordBattle(s, kindName, enemyName, playerPower, enemyPower, true, summary);
+  pushJournal(s, { planetId: g.id, kind: 'Mission', text: `${kindName} success: ${summary}` });
+  if (kind !== 'expedition') pushChronicle(s, `${kindName} by ${g.name} succeeded.`);
+  return { ok: true, win: true, playerPower, enemyPower, text: `✅ ${g.name} — ${kindName} VICTORY vs ${enemyName} (${playerPower} vs ${enemyPower}, odds ${Math.round(chance * 100)}%). ${got}. ${lvlUps.join(' ')}` };
+}
+
 export { ARTIFACTS, BUILDINGS, HEROES, LEGEND_HEROES, PLANETS, REALMS, SHIPS, TECHS };

@@ -1,5 +1,11 @@
 # MULTIVERSE WAR — Changelog
 
+## v14 — Advanced Fleet Command (roadmap V13 FULL core) — 2026-12-29
+- Six recruitable admirals with specs (assault/guardian/logistics/exploration/interception/veteran), XP→level progression (max 10), exclusive assignments to main fleet or detachments; bonuses feed fleetPower/defensePower/upkeep/deep-scan costs.
+- Fleet logistics: readiness 0–100 (drains on operations, regens 2%/h, logistics-doubled), fleet power scales ×0.55–1.0 with readiness, upkeep −credits/s by ship count (discounted by logistics), paid maintenance action.
+- Detachments (max 3): detach/return ships from reserve (conserved), per-group formation & commander, seeded missions — Escort convoy (trade-pact economy), Interception (scout/interdiction bonuses), Deep expedition (energy fuel) — with cooldowns, allied aux power from defensive pacts, battle history ledger.
+- Combined-arms synergies and conditional formations (Pincer needs ≥2 classes; Scout Screen scales with scouts). Tests 81/81.
+
 ## v13 — Living Galaxy (roadmap V12 FULL, V13 fleet core, V16-lite) — 2026-12-29
 - Persistent galactic civilizations with daily deterministic simulation (crises, disputes, expansion), diplomacy actions (trade/defensive pacts, embargo, war, gifts), territorial ownership + invasion conquest, Galactic News Network.
 - Fleet upgrades Lv0–5, formations (balanced/assault/guardian), seeded fleet battles, defense drills; Boss Rush ⟪Phase II⟫ bosses.

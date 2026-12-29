@@ -1,11 +1,11 @@
 import { useState } from 'react';
 import {
   ACHIEVEMENTS, ALL_HEROES, ARTIFACTS, BUILDINGS, CAMPAIGN, DAILY_POOL, DYNAMIC_EVENTS, HEROES, LEGEND_CAMPAIGN, LEGEND_HEROES, MEGASTRUCTURE, PLANETS, REALMS, RESOURCE_META,
-  SHIPS, SIMULATED_RIVALS, TECHS, artifactDef, buildingDef, heroDef, planetDef, realmDef, shipDef, techDef,
+  COMMANDERS, COMMANDER_RECRUIT_COST, SHIPS, SIMULATED_RIVALS, TECHS, artifactDef, buildingDef, heroDef, planetDef, realmDef, shipDef, techDef,
 } from '../game/data';
 import {
   LEGEND_SUMMON_COST, SUMMON_COST, SUMMON10_COST, advise, bondSummary, canAfford, civicPulse, districtsOf, FORMATIONS, FORGE_COST, galacticNews, isDiscovered, shipUpgradeCost, npcCivilizations, realmStanding, defensePower, empirePower, evolutionCost, explorationMultiplier,
-  fleetPower, CONQUEST_TIERS, conquestStatus, heroPower, heroStats, planetExploreRewards, productionPerSecond, synergyBonus, xpForLevel,
+  alliedSupportPower, commanderLevelOf, fleetPower, fleetUpkeepPerSecond, groupPower, CONQUEST_TIERS, conquestStatus, heroPower, heroStats, maintainFleetCost, planetExploreRewards, productionPerSecond, synergyBonus, xpForLevel,
 } from '../game/engine';
 import { sfx } from '../game/audio';
 import HeroPortrait from './HeroPortrait';
@@ -41,6 +41,16 @@ export interface GameActions {
   fightDefense: () => void;
   deepScan: () => void;
   claimConquest: (tierId: string) => void;
+  recruitCommander: (id: string) => void;
+  assignCommander: (id: string) => void;
+  maintainFleet: () => void;
+  createGroup: () => void;
+  deleteGroup: (groupId: string) => void;
+  detachShip: (groupId: string, shipId: string, n: number) => void;
+  returnShip: (groupId: string, shipId: string, n: number) => void;
+  setGroupFormation: (groupId: string, formation: string) => void;
+  assignGroupCommander: (groupId: string, commanderId: string) => void;
+  runMission: (groupId: string, kind: 'escort' | 'intercept' | 'expedition') => void;
   claimEvent: () => void;
   createAlliance: (name: string) => void;
   donateAlliance: (amount: number) => void;
@@ -458,7 +468,7 @@ export function FleetView({ s, act }: { s: GameState; act: GameActions }) {
     <div className="view">
       <div className="view-head">
         <div><h2>🚀 Space Fleet</h2><p>Build ships at your Spaceport. Fleet power gates colonization and boosts expeditions.</p></div>
-        <div className="stat-strip inline"><span>Fleet power <b>{fleetPower(s).toLocaleString()}</b></span><span>Ships <b>{Object.values(s.ships).reduce((a, b) => a + b, 0)}</b></span></div>
+        <div className="stat-strip inline"><span>Fleet power <b>{fleetPower(s).toLocaleString()}</b></span><span>Ships <b>{Object.values(s.ships).reduce((a, b) => a + b, 0)}</b></span><span>Readiness <b>{Math.round(s.fleetReadiness ?? 100)}%</b></span></div>
       </div>
       <section className="panel">
         <h3>🎖️ Fleet Command</h3>
@@ -473,6 +483,95 @@ export function FleetView({ s, act }: { s: GameState; act: GameActions }) {
           <span className="muted">A raider squadron probes your colonies — odds come from your real fleet power. Win spoils; defeat costs a colony.</span>
         </div>
       </section>
+      <section className="panel">
+        <h3>🎖️ Admirals & Logistics (V13)</h3>
+        <p className="muted">Readiness <b>{Math.round(s.fleetReadiness ?? 100)}%</b> — operations drain it, time restores it (2%/h). Low readiness cuts fleet power (min ×0.55). Upkeep −{fleetUpkeepPerSecond(s).toFixed(2)}⬢/s. Allied aux fleets from defensive pacts add <b>+{alliedSupportPower(s).toLocaleString()}</b> power to missions beyond your borders.</p>
+        <div className="rel-bar"><div style={{ width: `${Math.round(s.fleetReadiness ?? 100)}%` }} /></div>
+        <div className="btn-row">
+          <button className="btn btn-gold" disabled={(s.fleetReadiness ?? 100) >= 100 || !canAfford(s, maintainFleetCost(s))} onClick={() => act.maintainFleet()}>🔧 Maintain fleet ({maintainFleetCost(s).map((c) => `${c.amount} ${c.resource}`).join(', ')})</button>
+          <span className="muted">Commanders earn XP from fleet operations; their spec bonuses scale with level (max 10).</span>
+        </div>
+        <div className="cards-grid">
+          {COMMANDERS.map((cmd) => {
+            const own = s.commanders[cmd.id];
+            const lvl = own ? commanderLevelOf(s, cmd.id) : 0;
+            const isMain = s.mainCommander === cmd.id;
+            const groupOf = s.fleetGroups.find((g) => g.commanderId === cmd.id);
+            return (
+              <article key={cmd.id} className="card">
+                <h4>{cmd.icon} {cmd.name}</h4>
+                <p><small className="muted">{cmd.title} · {cmd.spec}</small><br />{cmd.desc}</p>
+                {own ? (
+                  <>
+                    <small className="muted">Level {lvl} · {own.xp} XP (next level at {lvl * 60} XP)</small>
+                    <div className="card-foot">
+                      <span className="owned-badge">{isMain ? '⭐ Main fleet' : groupOf ? `Commands ${groupOf.name}` : 'Available'}</span>
+                      {!isMain && !groupOf && <button className="btn btn-primary" onClick={() => act.assignCommander(cmd.id)}>Assign to main fleet</button>}
+                      {isMain && <button className="btn btn-small" onClick={() => act.assignCommander('')}>Vacate</button>}
+                    </div>
+                  </>
+                ) : (
+                  <div className="card-foot">
+                    <CostLine s={s} costs={COMMANDER_RECRUIT_COST} />
+                    <button className="btn btn-gold" disabled={!canAfford(s, COMMANDER_RECRUIT_COST)} onClick={() => act.recruitCommander(cmd.id)}>Recruit</button>
+                  </div>
+                )}
+              </article>
+            );
+          })}
+        </div>
+      </section>
+      <section className="panel">
+        <h3>🛰️ Detachments & Missions (V13)</h3>
+        <p className="muted">Detach squadrons from the reserve fleet and send them on missions. Detached ships leave home defense — what stays behind matters. Escort needs a trade pact; Expedition costs 40⚡ fuel. Outcomes are seeded from real group power.</p>
+        <div className="btn-row"><button className="btn btn-primary" disabled={s.fleetGroups.length >= 3} onClick={() => act.createGroup()}>+ Form detachment ({s.fleetGroups.length}/3)</button></div>
+        {s.fleetGroups.map((g) => {
+          const nShips = Object.values(g.ships).reduce((a, b) => a + b, 0);
+          const readyAt = g.availableAt - Date.now();
+          const cmdDef = COMMANDERS.find((c) => c.id === g.commanderId);
+          return (
+            <div key={g.id} className="civ-card">
+              <strong>{g.name}</strong> <small className="muted">· power {groupPower(s, g).toLocaleString()} · {nShips} ships · {FORMATIONS[g.formation]?.name ?? g.formation}{cmdDef ? ` · 🎖️ ${cmdDef.name} Lv${commanderLevelOf(s, cmdDef.id)}` : ' · no commander'}</small>
+              <div className="btn-row wrap">
+                {SHIPS.filter((sh) => (g.ships[sh.id] ?? 0) > 0).map((sh) => (
+                  <span key={sh.id} className="owned-badge">{sh.icon} ×{g.ships[sh.id]} <button className="btn btn-small" onClick={() => act.returnShip(g.id, sh.id, 1)}>−1</button><button className="btn btn-small" onClick={() => act.returnShip(g.id, sh.id, g.ships[sh.id])}>All</button></span>
+                ))}
+                {SHIPS.filter((sh) => (s.ships[sh.id] ?? 0) > 0).map((sh) => (
+                  <span key={'r' + sh.id} className="owned-badge">Reserve {sh.icon} ×{s.ships[sh.id]} <button className="btn btn-small" onClick={() => act.detachShip(g.id, sh.id, 1)}>+1</button><button className="btn btn-small" onClick={() => act.detachShip(g.id, sh.id, 5)}>+5</button></span>
+                ))}
+              </div>
+              <div className="btn-row wrap">
+                <span className="muted">Formation:</span>
+                {Object.entries(FORMATIONS).map(([key, f]) => (
+                  <button key={key} className={`btn btn-small ${g.formation === key ? 'btn-primary' : ''}`} onClick={() => act.setGroupFormation(g.id, key)} title={f.desc}>{f.name}</button>
+                ))}
+              </div>
+              <div className="btn-row wrap">
+                <span className="muted">Commander:</span>
+                {COMMANDERS.filter((c) => s.commanders[c.id]).map((c) => (
+                  <button key={c.id} className={`btn btn-small ${g.commanderId === c.id ? 'btn-primary' : ''}`} onClick={() => act.assignGroupCommander(g.id, c.id)}>{c.icon} {c.name}</button>
+                ))}
+                {g.commanderId && <button className="btn btn-small" onClick={() => act.assignGroupCommander(g.id, '')}>None</button>}
+              </div>
+              <div className="btn-row wrap">
+                <button className="btn btn-primary" disabled={readyAt > 0 || nShips === 0} onClick={() => act.runMission(g.id, 'escort')}>🛡️ Escort convoy</button>
+                <button className="btn btn-primary" disabled={readyAt > 0 || nShips === 0} onClick={() => act.runMission(g.id, 'intercept')}>🎯 Intercept raiders</button>
+                <button className="btn btn-gold" disabled={readyAt > 0 || nShips === 0 || s.resources.energy < 40} onClick={() => act.runMission(g.id, 'expedition')}>🧭 Expedition (40⚡)</button>
+                <button className="btn btn-danger btn-small" onClick={() => act.deleteGroup(g.id)}>Disband</button>
+                {readyAt > 0 && <small className="muted">ready in {fmtTime(readyAt)}</small>}
+              </div>
+            </div>
+          );
+        })}
+      </section>
+      {s.battleHistory.length > 0 && (
+        <section className="panel">
+          <h3>📜 Battle History</h3>
+          <ul className="journal-list">
+            {s.battleHistory.slice(0, 8).map((b, i) => (<li key={i}><b>{b.date}</b> {b.win ? '✅' : '💥'} {b.kind} vs {b.enemy} — {b.summary}</li>))}
+          </ul>
+        </section>
+      )}
       {!hasPort && <div className="notice warn">⚠️ Build an active <b>Spaceport</b> on the Empire map before shipbuilding unlocks.</div>}
       {q && <div className="notice">🛠️ Building <b>{shipDef(q.shipId).name}</b> — ready in <b>{fmtTime(q.endsAt - Date.now())}</b></div>}
       <div className="cards-grid">
