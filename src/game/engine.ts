@@ -3,7 +3,7 @@ import {
   artifactDef, buildingDef, heroDef, planetDef, realmDef, shipDef, techDef,
 } from './data';
 import type {
-  BattleResult, CombatUnit, Cost, GameState, OwnedHero, Resources, TerrainKind, ResourceId, HeroBond, NemesisState, PlacedBuilding } from './types';
+  BattleResult, CombatUnit, Cost, GameState, OwnedHero, Resources, TerrainKind, ResourceId, HeroBond, NemesisState, PlacedBuilding, JournalEntry } from './types';
 import { GRID } from './types';
 
 /* ---------------------------------- RNG ---------------------------------- */
@@ -110,7 +110,10 @@ export function productionPerSecond(s: GameState): Partial<Resources> {
   const eco2 = 1 + (s.tech['eco-2'] ?? 0) * 0.20;
   const art = 1 + artifactBonuses(s).resource / 100;
   const civic = civicPulse(s).productionMult;
-  (Object.keys(out) as (keyof Resources)[]).forEach((r) => { out[r] = (out[r] ?? 0) * eco2 * art * civic; });
+  const legacy = 1 + legacyBonusPct(s) / 100;
+  (Object.keys(out) as (keyof Resources)[]).forEach((r) => { out[r] = (out[r] ?? 0) * eco2 * art * civic * legacy; });
+  const megaStage = s.projects[MEGASTRUCTURE.id] ?? 0;
+  if (megaStage > 0 && out.energy) out.energy *= 1 + megaStage * 0.15;
   return out;
 }
 
@@ -221,6 +224,10 @@ export function newGame(): GameState {
     claimedMissions: [],
     nemesis: { name: 'The Hollow Regent', title: 'Exiled Courtier of the Broken Throne', power: 60, wins: 0, losses: 0, streak: 0, lastResult: null },
     chronicle: [],
+    journal: [],
+    legacy: { shards: 0, ascensions: 0 },
+    projects: {},
+    bossRushStage: 0,
     stats: { buildingsBuilt: 4, buildingsUpgraded: 0, heroesRecruited: 2, battlesWon: 0, battlesFought: 0, researchDone: 0, shipsBuilt: 0, planetsExplored: 0, coloniesFounded: 0, artifactsFound: 0, resourcesCollected: 0, heroLevels: 0, alliancePoints: 0 },
     dailyKey: todayKey(),
     dailyClaimBaseline: { buildingsBuilt: 4, buildingsUpgraded: 0, heroesRecruited: 2, battlesWon: 0, battlesFought: 0, researchDone: 0, shipsBuilt: 0, planetsExplored: 0, coloniesFounded: 0, artifactsFound: 0, resourcesCollected: 0, heroLevels: 0, alliancePoints: 0 },
@@ -565,14 +572,13 @@ export function planetExploreRewards(s: GameState, planetId: string): Cost[] {
 
 export const TRADE_RATES: Record<string, number> = { energy: 0.5, credits: 1, titanium: 2, crystals: 4, rareMatter: 12, darkEnergy: 20, fragments: 8 };
 /** Sell `amount` of a resource for credits at fixed published rates. Deterministic & honest. */
-export function tradeSell(s: GameState, resource: keyof Resources, amount: number): number {
+export function tradeSell(s: GameState, resource: keyof Resources, amount: number, now = Date.now()): number {
   if (resource === 'credits') return 0;
   const have = Math.floor(s.resources[resource]);
   const n = Math.min(have, Math.floor(amount));
   if (n <= 0) return 0;
-  const rate = TRADE_RATES[resource] ?? 1;
   s.resources[resource] -= n;
-  const credits = Math.round(n * rate);
+  const credits = Math.round(n * tradeRateFor(s, resource, now));
   gain(s, { credits }, false);
   return credits;
 }
@@ -663,7 +669,7 @@ export function deserialize(raw: string): GameState | null {
   } catch { return null; }
 }
 
-import { BONDS, CAMPAIGN, DAILY_POOL, DYNAMIC_EVENTS, RESOURCE_META } from './data';
+import { BONDS, CAMPAIGN, DAILY_POOL, DYNAMIC_EVENTS, MEGASTRUCTURE, RESOURCE_META } from './data';
 
 /* ---------------- V8: save recovery + Strategic Advisor ---------------- */
 
@@ -883,6 +889,174 @@ export function nemesisReward(s: GameState, win: boolean): Cost[] {
     { resource: 'credits', amount: Math.round(120 + p * 2) },
     { resource: 'fragments', amount: 2 + Math.floor(p / 60) },
     { resource: 'darkEnergy', amount: 1 + Math.floor(p / 120) },
+  ];
+}
+
+/* ---------------- V10: Exploration / Standing / Forge ---------------- */
+
+/** Exploration fog: a planet is discovered once explored or colonized. */
+export function isDiscovered(s: GameState, planetId: string): boolean {
+  return s.exploredPlanets.includes(planetId) || s.colonies.includes(planetId);
+}
+
+export function pushJournal(s: GameState, e: Omit<JournalEntry, 'date'>): void {
+  s.journal = [{ ...e, date: new Date().toISOString().slice(0, 10) }, ...s.journal].slice(0, 40);
+}
+
+/** Seeded discovery roll for an exploration probe (deterministic per rng). */
+export function exploreOutcome(planetId: string, rng: () => number): { kind: string; text: string; rewards: Cost[] } {
+  void planetId;
+  const r = rng();
+  if (r < 0.18) return { kind: 'Ancient Ruins', text: 'Pre-collapse ruins beneath the regolith — sealed vaults of raw fragments.', rewards: [{ resource: 'fragments', amount: 3 + Math.floor(rng() * 4) }] };
+  if (r < 0.33) return { kind: 'Dimensional Anomaly', text: 'A stable micro-rift hums above the pole. Your collectors drink deep.', rewards: [{ resource: 'darkEnergy', amount: 4 + Math.floor(rng() * 5) }] };
+  if (r < 0.45) return { kind: 'Cache', text: 'A derelict hauler from a forgotten trade lane, holds still sealed.', rewards: [{ resource: 'credits', amount: 150 + Math.floor(rng() * 200) }, { resource: 'rareMatter', amount: 6 + Math.floor(rng() * 8) }] };
+  const roll = rng();
+  if (roll < 0.5) return { kind: 'Crystal Outcrop', text: 'Untouched crystal trees sparkle across the survey grid.', rewards: [{ resource: 'crystals', amount: 10 + Math.floor(rng() * 15) }] };
+  return { kind: 'Survey', text: 'Orbital survey complete; the charts are marked and filed.', rewards: [{ resource: 'energy', amount: 20 }] };
+}
+
+/** Realm Standing (diplomacy-lite): campaign progress + presence per realm. */
+export function realmStanding(s: GameState, realmId: string): { score: number; tier: string; tradeBonusPct: number } {
+  const prog = s.realmProgress[realmId] ?? 0;
+  const colonies = s.colonies.filter((id) => planetDef(id).realmId === realmId).length;
+  const explored = s.exploredPlanets.filter((id) => planetDef(id).realmId === realmId).length;
+  const score = prog * 10 + colonies * 15 + explored * 5 + (prog >= 6 ? 25 : 0);
+  if (score >= 100) return { score, tier: 'Allied', tradeBonusPct: 10 };
+  if (score >= 60) return { score, tier: 'Trusted', tradeBonusPct: 6 };
+  if (score >= 30) return { score, tier: 'Friendly', tradeBonusPct: 3 };
+  if (score >= 1) return { score, tier: 'Known', tradeBonusPct: 1 };
+  return { score, tier: 'Stranger', tradeBonusPct: 0 };
+}
+
+export function standingTradeBonus(s: GameState): number {
+  return Math.min(10, REALMS.reduce((a, r) => a + realmStanding(s, r.id).tradeBonusPct, 0));
+}
+
+/* ---------------- V11: Dynamic Market / Legacy / Megastructure ---------------- */
+
+/** Deterministic daily market drift per resource (0.8x-1.2x). */
+export function marketMultiplier(resource: string, now = Date.now()): number {
+  const day = Math.floor(now / 86400000);
+  let seed = day * 31 + 7;
+  for (let i = 0; i < resource.length; i++) seed = (seed * 33 + resource.charCodeAt(i)) >>> 0;
+  return 0.8 + mulberry32(seed)() * 0.4;
+}
+
+/** Credits per unit when selling: base rate x market drift x standing bonus. */
+export function tradeRateFor(s: GameState, resource: keyof Resources, now = Date.now()): number {
+  const base = TRADE_RATES[resource] ?? 1;
+  return base * marketMultiplier(resource, now) * (1 + standingTradeBonus(s) / 100);
+}
+
+export const FORGE_COST: Cost[] = [{ resource: 'fragments', amount: 12 }, { resource: 'rareMatter', amount: 25 }];
+
+export function forgeArtifact(s: GameState, rng: () => number): { ok: boolean; text: string } {
+  const unowned = ARTIFACTS.filter((a) => !s.artifacts.some((o) => o.artifactId === a.id));
+  const lowest = [...s.artifacts].sort((a, b) => a.level - b.level)[0];
+  if (!unowned.length && (!lowest || lowest.level >= 5)) return { ok: false, text: 'Every artifact is mastered (Lv5) — the forge has nothing left to teach.' };
+  if (!canAfford(s, FORGE_COST)) return { ok: false, text: `Forge needs ${FORGE_COST.map((c) => `${c.amount} ${RESOURCE_META[c.resource].name}`).join(' + ')}.` };
+  spend(s, FORGE_COST);
+  if (unowned.length && (rng() < 0.55 || !lowest)) {
+    const pick = unowned[Math.floor(rng() * unowned.length) % unowned.length];
+    s.artifacts.push({ artifactId: pick.id, level: 1, equippedTo: null });
+    s.stats.artifactsFound++;
+    return { ok: true, text: `Forged ${pick.icon} ${pick.name} (${pick.rarity}) from raw fragments.` };
+  }
+  lowest.level++;
+  return { ok: true, text: `${artifactDef(lowest.artifactId).icon} ${artifactDef(lowest.artifactId).name} reforged to Lv${lowest.level}.` };
+}
+
+export function legacyBonusPct(s: GameState): number {
+  return Math.min(30, s.legacy.ascensions * 10 + Math.floor(s.legacy.shards / 5));
+}
+
+/**
+ * Prestige (BLUEPRINT #8): a deliberate new era. Resets city/resources/tech/
+ * fleets/colonies (fresh starter empire, fresh terrain), keeps heroes,
+ * artifacts, achievements-progress stats for battles, nemesis, Chronicle,
+ * Journal and commander level. Grants Ascension Shards.
+ */
+export function ascend(s: GameState): { ok: boolean; shards: number; text: string } {
+  if (s.commanderLevel < 5) return { ok: false, shards: 0, text: 'Ascension requires Commander Level 5 — your civilization is not ready to be reborn.' };
+  const totalProgress = Object.values(s.realmProgress).reduce((a, n) => a + n, 0);
+  const gained = 2 + Math.floor(s.commanderLevel / 4) + s.colonies.length + Math.floor(totalProgress / 3);
+  const fresh = newGame();
+  const keepChronicle = s.chronicle;
+  const keepJournal = s.journal;
+  const keepBattles = { won: s.stats.battlesWon, fought: s.stats.battlesFought };
+  s.buildings = fresh.buildings;
+  s.terrain = fresh.terrain;
+  s.resources = { ...fresh.resources, credits: fresh.resources.credits + s.legacy.shards * 50 + gained * 100 };
+  s.tech = {}; s.ships = {}; s.researchQueue = null; s.shipyardQueue = null;
+  s.colonies = []; s.exploredPlanets = [];
+  s.realmProgress = { verdance: 0 }; s.unlockedRealms = ['verdance'];
+  s.stats = { ...fresh.stats, battlesWon: keepBattles.won, battlesFought: keepBattles.fought, heroesRecruited: s.heroes.length };
+  s.claimedMissions = s.claimedMissions.filter((id) => id.startsWith('legcamp-'));
+  s.chronicle = keepChronicle; s.journal = keepJournal;
+  s.legacy.shards += gained; s.legacy.ascensions++;
+  s.capacityBonus = { ...fresh.capacityBonus };
+  pushChronicle(s, `Ascension ${s.legacy.ascensions}: the civilization is reborn (+${gained} shards, +${legacyBonusPct(s)}% legacy production).`);
+  return { ok: true, shards: gained, text: `Ascended! +${gained} Ascension Shards. Era ${s.legacy.ascensions + 1} begins — heroes, artifacts and memory endure.` };
+}
+
+/** Build the next Dyson Anchor stage. Returns status text (or why not). */
+export function buildMegastructureStage(s: GameState): { ok: boolean; text: string } {
+  const stage = s.projects[MEGASTRUCTURE.id] ?? 0;
+  if (stage >= MEGASTRUCTURE.stages.length) return { ok: false, text: 'The Dyson Anchor is complete.' };
+  const cost = MEGASTRUCTURE.stages[stage];
+  if (!canAfford(s, cost)) return { ok: false, text: `Stage ${stage + 1} needs ${cost.map((c) => `${c.amount} ${RESOURCE_META[c.resource].name}`).join(', ')}.` };
+  spend(s, cost);
+  s.projects[MEGASTRUCTURE.id] = stage + 1;
+  if (stage + 1 >= MEGASTRUCTURE.stages.length) pushChronicle(s, 'Megastructure complete: the Dyson Anchor closes around the home star.');
+  return { ok: true, text: `${MEGASTRUCTURE.name} stage ${stage + 1} complete (+15% energy production per stage).` };
+}
+
+/* ---------------- V12-lite: NPC galactic powers (local simulation) ---------------- */
+
+export interface NpcCiv { name: string; power: number; territory: number; stance: string }
+
+/** Deterministic per-day NPC civilization drift — a local simulation, labeled as such in UI. Never presented as real players. */
+export function npcCivilizations(now = Date.now()): NpcCiv[] {
+  const day = Math.floor(now / 86400000);
+  const defs = [
+    { name: 'Sylvaris Concordat', base: 420, stance: 'Expansionist' },
+    { name: 'Cindermaw Dominion', base: 510, stance: 'Militarist' },
+    { name: 'Pelagian Tidecourt', base: 380, stance: 'Diplomatic' },
+    { name: 'Orrery Machine Synod', base: 460, stance: 'Technocratic' },
+    { name: 'Sunder Riftmarches', base: 340, stance: 'Unpredictable' },
+  ];
+  return defs.map((d, i) => {
+    const rng = mulberry32(day * 7919 + i * 131 + 17);
+    const drift = 1 + (rng() - 0.42) * 0.1; // slow seeded walk, re-derived daily
+    return { name: d.name, power: Math.round(d.base * drift), territory: 3 + Math.floor(rng() * 6), stance: d.stance };
+  });
+}
+
+/* ---------------- V13-lite: Boss Rush ---------------- */
+
+export function bossRushTeam(s: GameState, stage: number, rng: () => number): CombatUnit[] {
+  const realm = REALMS[stage % REALMS.length];
+  const e = realm.boss;
+  const scale = 1 + stage * 0.18;
+  const power = e.power * scale;
+  const mkUnit = (name: string, emoji: string, mult: number, spd: number, skillName: string): CombatUnit => {
+    const hp = Math.round(power * mult * 3.4);
+    return { name, emoji, color: realm.accent, hp, maxHp: hp, atk: Math.round(power * mult * 0.17), def: Math.round(power * mult * 0.07), spd, skillName, side: 'enemy' };
+  };
+  return [
+    mkUnit(e.name, e.emoji, 1, 12, 'Boss Assault'),
+    mkUnit(realm.enemies[0].name, realm.enemies[0].emoji, 0.8, 10 + Math.floor(rng() * 4), 'Realm Assault'),
+    mkUnit(realm.enemies[1].name, realm.enemies[1].emoji, 0.7, 11 + Math.floor(rng() * 4), 'Realm Assault'),
+  ];
+  void s;
+}
+
+export function bossRushReward(stage: number, win: boolean): Cost[] {
+  if (!win) return [{ resource: 'fragments', amount: 1 }];
+  return [
+    { resource: 'credits', amount: 200 + stage * 120 },
+    { resource: 'fragments', amount: 4 + stage * 2 },
+    { resource: 'darkEnergy', amount: 2 + Math.floor(stage / 2) },
   ];
 }
 

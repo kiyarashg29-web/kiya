@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   canAfford, computeCapacity, costAtLevel, deserialize, enemyTeamForRealm, ensureStarterCity, fleetPower,
-  advise, bondSummary, civicPulse, districtBonusMap, districtsOf, generateTerrain, heroStats, mulberry32, nemesisReward, nemesisTeam, newGame, productionPerSecond, recordNemesisBattle, recoverSaveState, rollHero, rollLegend,
+  advise, ascend, bondSummary, bossRushReward, bossRushTeam, buildMegastructureStage, civicPulse, districtBonusMap, districtsOf, exploreOutcome, forgeArtifact, isDiscovered, legacyBonusPct, marketMultiplier, npcCivilizations, pushJournal, realmStanding, generateTerrain, heroStats, mulberry32, nemesisReward, nemesisTeam, newGame, productionPerSecond, recordNemesisBattle, recoverSaveState, rollHero, rollLegend,
   serialize, simulateBattle, spend, teamUnits, tick, tradeSell, upgradeCost,
 } from './engine';
 import { CAMPAIGN, HEROES, buildingDef, heroDef } from './data';
@@ -385,7 +385,7 @@ describe('V9 Living Civilization — districts, civic pulse, bonds, nemesis', ()
   });
   it('districts: clustered production beats scattered production', () => {
     const base = (bs: ReturnType<typeof building>[]) => { const s = newGame(); s.buildings = bs; s.tech = {}; s.ships = {}; s.colonies = []; return productionPerSecond(s); };
-    const sum = (o: Partial<Record<string, number>>) => Object.values(o).reduce((a, v) => a + (v ?? 0), 0);
+    const sum = (o: Partial<Record<string, number>>) => Object.values(o).reduce<number>((acc, v) => acc + (v ?? 0), 0);
     const clustered = base([building('d1', 'extractor', 5, 5), building('d2', 'extractor', 6, 5), building('d3', 'refinery', 6, 6)]);
     const scattered = base([building('d1', 'extractor', 0, 0), building('d2', 'extractor', 8, 8), building('d3', 'refinery', 15, 15)]);
     expect(sum(clustered)).toBeGreaterThan(sum(scattered) * 1.1);
@@ -451,5 +451,131 @@ describe('V9 Living Civilization — districts, civic pulse, bonds, nemesis', ()
     const healed = deserialize(JSON.stringify(old));
     expect(healed?.nemesis.power).toBe(60);
     expect(healed?.chronicle).toEqual([]);
+  });
+});
+
+describe('V10 Exploration — fog, outcomes, journal, standing, forge', () => {
+  it('fog: planets are undiscovered until explored or colonized', () => {
+    const s = newGame();
+    expect(isDiscovered(s, 'verd-1')).toBe(false);
+    s.exploredPlanets.push('verd-1');
+    expect(isDiscovered(s, 'verd-1')).toBe(true);
+    s.colonies.push('verd-2');
+    expect(isDiscovered(s, 'verd-2')).toBe(true);
+  });
+  it('exploreOutcome is seeded-deterministic and always yields a known kind', () => {
+    const kinds = new Set<string>();
+    for (let seed = 1; seed < 60; seed++) {
+      const o1 = exploreOutcome('verd-1', mulberry32(seed));
+      const o2 = exploreOutcome('verd-1', mulberry32(seed));
+      expect(o1).toEqual(o2);
+      kinds.add(o1.kind);
+      if (o1.kind === 'Survey') expect(o1.rewards.length).toBeGreaterThan(0);
+      if (o1.kind === 'Ancient Ruins') expect(o1.rewards[0].resource).toBe('fragments');
+    }
+    expect(kinds.size).toBeGreaterThanOrEqual(3);
+  });
+  it('journal caps at 40 and is newest-first', () => {
+    const s = newGame();
+    for (let i = 0; i < 50; i++) pushJournal(s, { planetId: 'verd-1', kind: `K${i}`, text: `t${i}` });
+    expect(s.journal).toHaveLength(40);
+    expect(s.journal[0].kind).toBe('K49');
+  });
+  it('realm standing rises with progress/colonies and pays trade bonus', () => {
+    const s = newGame();
+    expect(realmStanding(s, 'verdance').tier).toBe('Stranger');
+    s.realmProgress.verdance = 6;
+    s.colonies.push('verd-1', 'verd-2');
+    const st = realmStanding(s, 'verdance');
+    expect(st.score).toBeGreaterThanOrEqual(100);
+    expect(st.tradeBonusPct).toBe(10);
+  });
+  it('forge: crafts a new artifact when affordable; refuses when broke or maxed', () => {
+    const s = newGame();
+    s.resources.fragments = 100; s.resources.rareMatter = 200;
+    const before = s.artifacts.length;
+    const r = forgeArtifact(s, mulberry32(42));
+    expect(r.ok).toBe(true);
+    expect(s.artifacts.length).toBe(before + 1);
+    expect(s.resources.fragments).toBeLessThan(100);
+    const broke = newGame();
+    broke.resources.fragments = 0; broke.resources.rareMatter = 0;
+    expect(forgeArtifact(broke, mulberry32(1)).ok).toBe(false);
+    expect(broke.artifacts).toHaveLength(0);
+  });
+});
+
+describe('V11 Legacy — market drift, prestige, megastructure', () => {
+  it('market multiplier is deterministic per day/resource and inside [0.8, 1.2]', () => {
+    const t0 = Date.UTC(2026, 11, 29, 12);
+    for (const r of ['credits', 'titanium', 'darkEnergy'] as const) {
+      const m1 = marketMultiplier(r, t0);
+      expect(m1).toBe(marketMultiplier(r, t0));
+      expect(m1).toBeGreaterThanOrEqual(0.8);
+      expect(m1).toBeLessThanOrEqual(1.2);
+    }
+  });
+  it('ascend: gated by level, preserves heroes/nemesis/chronicle, grants shards, resets city', () => {
+    const low = newGame();
+    expect(low.commanderLevel).toBeLessThan(5);
+    expect(ascend(low).ok).toBe(false);
+    const s = newGame();
+    s.commanderLevel = 9;
+    s.colonies.push('verd-1');
+    s.realmProgress.verdance = 6;
+    const heroCount = s.heroes.length;
+    const r = ascend(s);
+    expect(r.ok).toBe(true);
+    expect(r.shards).toBeGreaterThan(0);
+    expect(s.legacy.ascensions).toBe(1);
+    expect(s.heroes).toHaveLength(heroCount);
+    expect(s.colonies).toHaveLength(0);
+    expect(s.tech).toEqual({});
+    expect(s.buildings.length).toBeGreaterThanOrEqual(4);
+    expect(s.commanderLevel).toBe(9);
+    expect(s.nemesis).toBeTruthy();
+    expect(s.chronicle[0]).toContain('Ascension');
+    expect(legacyBonusPct(s)).toBeGreaterThan(0);
+    // round-trips
+    const got = deserialize(serialize(s));
+    expect(got?.legacy.ascensions).toBe(1);
+    // pre-V11 saves backfill
+    const old = JSON.parse(serialize(newGame())) as Record<string, unknown>;
+    delete old.legacy; delete old.projects; delete old.bossRushStage; delete old.journal;
+    const healed = deserialize(JSON.stringify(old));
+    expect(healed?.legacy.shards).toBe(0);
+    expect(healed?.bossRushStage).toBe(0);
+  });
+  it('megastructure: stages require costs, advance, and boost energy production', () => {
+    const s = newGame();
+    s.resources.rareMatter = 1000; s.resources.darkEnergy = 500; s.resources.fragments = 500; s.resources.crystals = 1000;
+    const before = productionPerSecond(s).energy ?? 0;
+    expect(buildMegastructureStage(s).ok).toBe(true);
+    expect(s.projects['dyson-anchor']).toBe(1);
+    const after = productionPerSecond(s).energy ?? 0;
+    expect(after).toBeGreaterThan(before * 1.1);
+  });
+});
+
+describe('V12-lite NPC powers + V13-lite Boss Rush', () => {
+  it('npc civilizations are deterministic per day and evolve across days', () => {
+    const a = npcCivilizations(Date.UTC(2026, 11, 29));
+    const b = npcCivilizations(Date.UTC(2026, 11, 29));
+    expect(a).toEqual(b);
+    expect(a).toHaveLength(5);
+    const c = npcCivilizations(Date.UTC(2027, 0, 15));
+    expect(c.some((x, i) => x.power !== a[i].power)).toBe(true);
+  });
+  it('boss rush team scales with stage and rewards grow with clears', () => {
+    const s = newGame();
+    const t0 = bossRushTeam(s, 0, mulberry32(3));
+    const t5 = bossRushTeam(s, 5, mulberry32(3));
+    expect(t0).toHaveLength(3);
+    expect(t5[0].hp).toBeGreaterThan(t0[0].hp * 1.5);
+    const r5 = bossRushReward(5, true);
+    const r0 = bossRushReward(0, true);
+    const frag = (cs: typeof r0) => cs.find((c) => c.resource === 'fragments')?.amount ?? 0;
+    expect(frag(r5)).toBeGreaterThan(frag(r0));
+    expect(bossRushReward(0, false)).toHaveLength(1);
   });
 });

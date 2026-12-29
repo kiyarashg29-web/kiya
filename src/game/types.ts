@@ -231,6 +231,10 @@ export interface GameState {
   eventClaimedKey: string;
   nemesis: NemesisState;
   chronicle: string[]; // World Memory: newest-first key events (capped)
+  journal: JournalEntry[]; // exploration discoveries, newest-first (capped)
+  legacy: { shards: number; ascensions: number };
+  projects: Record<string, number>; // megastructure id -> completed stages
+  bossRushStage: number;
   alliance: { name: string; level: number; points: number } | null;
   lastSeenAt: number;
   createdAt: number;
@@ -239,6 +243,8 @@ export interface GameState {
 }
 
 export const GRID = 16;
+export interface JournalEntry { planetId: string; date: string; kind: string; text: string }
+
 export interface NemesisState {
   name: string; title: string; power: number;
   wins: number; losses: number; streak: number;

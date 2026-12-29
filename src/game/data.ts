@@ -1,5 +1,5 @@
 import type {
-  ArtifactDef, BuildingDef, HeroDef, MissionDef, PlanetDef, RealmDef, ShipDef, StatKey, Stats, TechDef, HeroBond } from './types';
+  ArtifactDef, BuildingDef, HeroDef, MissionDef, PlanetDef, RealmDef, ShipDef, StatKey, Stats, TechDef, HeroBond, Cost } from './types';
 
 export const RESOURCE_META: Record<string, { name: string; icon: string; color: string }> = {
   energy: { name: 'Energy', icon: '⚡', color: '#facc15' },
@@ -314,3 +314,15 @@ export const BONDS: HeroBond[] = [
   { a: 'lotus-empath', b: 'elderbark', kind: 'bond', name: 'Void Garden', text: 'Where feelings go to be composted into forests.', atkPct: 0, hpPct: 8 },
   { a: 'magnetar', b: 'rogueclaw', kind: 'rival', name: 'Iron and Claw', text: 'The old war never ended; it just got quieter.', atkPct: -4, hpPct: 6 },
 ];
+
+/* Megastructure (V11): Dyson Anchor — 3-stage long-term project. */
+export const MEGASTRUCTURE = {
+  id: 'dyson-anchor',
+  name: 'Dyson Anchor',
+  desc: 'A partial stellar harness around your home star. Each completed stage feeds the energy grid (+15% energy production per stage).',
+  stages: [
+    [{ resource: 'rareMatter', amount: 120 }, { resource: 'darkEnergy', amount: 30 }],
+    [{ resource: 'rareMatter', amount: 300 }, { resource: 'fragments', amount: 40 }, { resource: 'darkEnergy', amount: 80 }],
+    [{ resource: 'crystals', amount: 500 }, { resource: 'fragments', amount: 120 }, { resource: 'rareMatter', amount: 600 }],
+  ] as Cost[][],
+};

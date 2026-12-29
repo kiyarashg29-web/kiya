@@ -1,7 +1,8 @@
 import { Component, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import MapCanvas from './components/MapCanvas';
+import { ascend, bossRushReward, bossRushTeam, buildMegastructureStage, exploreOutcome, forgeArtifact, pushChronicle, pushJournal } from './game/engine';
 import { nemesisReward, nemesisTeam, recordNemesisBattle } from './game/engine';
-import { AdvisorPanel, CivicPanel, DistrictsPanel } from './components/views';
+import { AdvisorPanel, CivicPanel, DistrictsPanel, LegacyPanel, MegastructurePanel } from './components/views';
 import { recoverSaveState } from './game/engine';
 import HeroPortrait from './components/HeroPortrait';
 import {
@@ -499,10 +500,14 @@ export default function App() {
         if (!spend(d, [{ resource: 'energy', amount: 50 }])) return false;
         const rewards = planetExploreRewards(d, planetId);
         applyRewards(d, rewards);
+        const outcome = exploreOutcome(planetId, mulberry32((Date.now() % 100000) | 0));
+        applyRewards(d, outcome.rewards);
+        pushJournal(d, { planetId, kind: outcome.kind, text: outcome.text });
+        if (outcome.kind !== 'Survey') pushChronicle(d, `Discovery on ${p.name}: ${outcome.kind}.`);
         d.stats.planetsExplored += 1;
         if (!d.exploredPlanets.includes(planetId)) d.exploredPlanets.push(planetId);
         grantCommanderXp(d, 15);
-        note = `🧭 Exploring ${p.name}: ${rewards.map((c) => `${RESOURCE_META[c.resource].icon}${c.amount}`).join(' ')}`;
+        note = `🧭 Exploring ${p.name}: ${rewards.map((c) => `${RESOURCE_META[c.resource].icon}${c.amount}`).join(' ')} · ${outcome.kind}${outcome.rewards.length ? ': ' + outcome.rewards.map((c) => `${RESOURCE_META[c.resource].icon}${c.amount}`).join(' ') : ''}`;
         const firstTime = d.stats.planetsExplored <= 99;
         void firstTime;
         note += maybeArtifactNote(d, 0.12);
@@ -553,6 +558,42 @@ export default function App() {
         return true;
       });
       setBattle({ title: `👑 Nemesis — ${stateRef.current.nemesis.name}`, result, rewardText: `${result.win ? 'Victory' : 'Defeat'} · “${line}”`, accent: '#a855f7' });
+      sfx.portal();
+    },
+    forgeArtifact: () => {
+      let txt = '';
+      const ok = mutate((s) => { const r = forgeArtifact(s, mulberry32((Date.now() % 100000) | 0)); txt = r.text; return r.ok; });
+      pushToast(txt, ok === false ? 'error' : 'good');
+      if (ok !== false) sfx.summon();
+    },
+    ascend: () => {
+      if (!window.confirm('Ascend into a new era?\n\nResets: buildings, resources, tech, ships, colonies, realm progress.\nKeeps: heroes, artifacts, commander level, nemesis, Chronicle & Journal.\nYou gain Ascension Shards for permanent production bonuses.')) return;
+      let txt = '';
+      const ok = mutate((s) => { const r = ascend(s); txt = r.text; return r.ok; });
+      pushToast(txt, ok === false ? 'error' : 'good');
+      if (ok !== false) sfx.portal();
+    },
+    buildMegastructure: () => {
+      let txt = '';
+      const ok = mutate((s) => { const r = buildMegastructureStage(s); txt = r.text; return r.ok; });
+      pushToast(txt, ok === false ? 'error' : 'good');
+      if (ok !== false) sfx.build();
+    },
+    fightBossRush: () => {
+      const units = teamUnits(stateRef.current);
+      if (!units.length) { pushToast('⚠️ Assemble a team first (Heroes tab).', 'error'); return; }
+      const stage = stateRef.current.bossRushStage;
+      const seed = (Date.now() % 100000) | 0;
+      const foes = bossRushTeam(stateRef.current, stage, mulberry32(seed));
+      const result = simulateBattle(units, foes, seed);
+      mutate((s) => {
+        const reward = bossRushReward(s.bossRushStage, result.win);
+        for (const c of reward) s.resources[c.resource] += c.amount;
+        s.stats.battlesFought++;
+        if (result.win) { s.stats.battlesWon++; s.bossRushStage++; pushChronicle(s, `Boss Rush stage ${s.bossRushStage} cleared.`); }
+        return true;
+      });
+      setBattle({ title: `👹 Boss Rush — Stage ${stage + 1}`, result, rewardText: result.win ? `Cleared! Stage ${stage + 2} unlocked.` : 'Defeated — the stage is retained, retry when ready.', accent: '#ef4444' });
       sfx.portal();
     },
     claimMission: (id) => {
@@ -697,6 +738,8 @@ export default function App() {
               <AdvisorPanel s={state} />
               <CivicPanel s={state} />
               <DistrictsPanel s={state} />
+              <LegacyPanel s={state} act={actions} />
+              <MegastructurePanel s={state} act={actions} />
               <div className="empire-layout">
                 <div className="map-cell panel-flat">
                   <MapErrorBoundary><MapCanvas state={state} selectedUid={selectedUid} placingTypeId={placingTypeId} animations={state.settings.animations} quality={state.settings.graphics} onTile={handleTile} /></MapErrorBoundary>

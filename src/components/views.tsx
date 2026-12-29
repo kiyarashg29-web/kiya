@@ -1,10 +1,10 @@
 import { useState } from 'react';
 import {
-  ACHIEVEMENTS, ALL_HEROES, ARTIFACTS, BUILDINGS, CAMPAIGN, DAILY_POOL, DYNAMIC_EVENTS, HEROES, LEGEND_CAMPAIGN, LEGEND_HEROES, PLANETS, REALMS, RESOURCE_META,
+  ACHIEVEMENTS, ALL_HEROES, ARTIFACTS, BUILDINGS, CAMPAIGN, DAILY_POOL, DYNAMIC_EVENTS, HEROES, LEGEND_CAMPAIGN, LEGEND_HEROES, MEGASTRUCTURE, PLANETS, REALMS, RESOURCE_META,
   SHIPS, SIMULATED_RIVALS, TECHS, artifactDef, buildingDef, heroDef, planetDef, realmDef, shipDef, techDef,
 } from '../game/data';
 import {
-  LEGEND_SUMMON_COST, SUMMON_COST, SUMMON10_COST, advise, bondSummary, canAfford, civicPulse, districtsOf, defensePower, empirePower, evolutionCost, explorationMultiplier,
+  LEGEND_SUMMON_COST, SUMMON_COST, SUMMON10_COST, advise, bondSummary, canAfford, civicPulse, districtsOf, FORGE_COST, isDiscovered, npcCivilizations, realmStanding, defensePower, empirePower, evolutionCost, explorationMultiplier,
   fleetPower, heroPower, heroStats, planetExploreRewards, productionPerSecond, synergyBonus, xpForLevel,
 } from '../game/engine';
 import { sfx } from '../game/audio';
@@ -31,6 +31,10 @@ export interface GameActions {
   hasReplay: boolean;
   replayLastBattle: () => void;
   fightNemesis: () => void;
+  forgeArtifact: () => void;
+  ascend: () => void;
+  buildMegastructure: () => void;
+  fightBossRush: () => void;
   claimEvent: () => void;
   createAlliance: (name: string) => void;
   donateAlliance: (amount: number) => void;
@@ -312,7 +316,7 @@ export function GalaxyView({ s, act }: { s: GameState; act: GameActions }) {
         <div className="realm-banner-text">
           <h3>{realm.icon} {realm.name} — <span className="muted">{realm.tagline}</span></h3>
           <p>{realm.desc}</p>
-          <small>Specialty resource yield at planets: {RESOURCE_META[realm.specialty].icon} {RESOURCE_META[realm.specialty].name} · Campaign progress {Math.min(progress, 5)}/5 nodes {progress >= 6 ? '· BOSS ✓' : ''}</small>
+          <small>Specialty resource yield at planets: {RESOURCE_META[realm.specialty].icon} {RESOURCE_META[realm.specialty].name} · Campaign progress {Math.min(progress, 5)}/5 nodes {progress >= 6 ? '· BOSS ✓' : ''} · Realm Standing: <b>{realmStanding(s, realmId).tier}</b> ({realmStanding(s, realmId).score} pts, +{realmStanding(s, realmId).tradeBonusPct}% trade)</small>
         </div>
         {unlocked ? (
           <div className="realm-actions">
@@ -347,6 +351,14 @@ export function GalaxyView({ s, act }: { s: GameState; act: GameActions }) {
 
       {unlocked && (
         <>
+          <section className="panel journal-panel">
+            <h3>📓 Discovery Journal</h3>
+            {s.journal.length === 0 ? (
+              <p className="muted">No discoveries logged yet — explore uncharted worlds (50⚡) to chart them and record what you find.</p>
+            ) : (
+              <ul className="journal-list">{s.journal.slice(0, 8).map((j, i) => (<li key={i}><b>{j.date}</b> · {j.kind} — {j.text}</li>))}</ul>
+            )}
+          </section>
           <h3 className="section-title">Realm enemies</h3>
           <div className="chip-row">
             {realm.enemies.map((e) => <span key={e.name} className="enemy-chip">{e.emoji} {e.name} <b>pwr ~{e.power}</b></span>)}
@@ -357,17 +369,18 @@ export function GalaxyView({ s, act }: { s: GameState; act: GameActions }) {
             {PLANETS.filter((p) => p.realmId === realmId).map((p, pIdx) => {
               const colonized = s.colonies.includes(p.id);
               const explored = s.exploredPlanets.includes(p.id);
+              const disc = isDiscovered(s, p.id);
               const fleetReady = fleetPower(s) >= p.difficulty * 25;
               return (
-                <article key={p.id} id={`planet-${p.id}`} className={`card planet-card ${selPlanet === p.id ? 'planet-selected' : ''}`}>
-                  <div className="planet-art" style={{ backgroundImage: `url(${import.meta.env.BASE_URL}art/${p.realmId}.jpg)`, backgroundPosition: `${pIdx * 38}% 42%` }}><span>{p.kind}</span></div>
-                  <h4>{explored || colonized ? '🪐' : '❓'} {p.name}</h4>
-                  <small className="muted">{p.kind} · Difficulty {p.difficulty}/10 · {p.population}</small>
-                  <p>{p.desc}</p>
+                <article key={p.id} id={`planet-${p.id}`} className={`card planet-card ${selPlanet === p.id ? 'planet-selected' : ''} ${disc ? '' : 'planet-fog'}`}>
+                  <div className="planet-art" style={{ backgroundImage: `url(${import.meta.env.BASE_URL}art/${p.realmId}.jpg)`, backgroundPosition: `${pIdx * 38}% 42%` }}><span>{disc ? p.kind : '❓ Unknown Signal'}</span></div>
+                  <h4>{disc ? `🪐 ${p.name}` : '❓ Uncharted Signal'}</h4>
+                  <small className="muted">{disc ? `${p.kind} · Difficulty ${p.difficulty}/10 · ${p.population}` : 'Identity unknown — send an exploration probe (50⚡) to reveal this world.'}</small>
+                  {disc ? <p>{p.desc}</p> : <p className="muted">A faint signature on the scopes. Something is there — ruins, anomalies, or riches. Only a probe will tell.</p>}
                   <div className="reward-line">Specialty: {RESOURCE_META[p.specialty].icon} {RESOURCE_META[p.specialty].name} · Explore yields <CostLine s={s} costs={planetExploreRewards(s, p.id)} /></div>
                   <div className="btn-row">
                     <button className="btn" onClick={() => act.explorePlanet(p.id)}>🧭 Explore (50⚡)</button>
-                    <button className="btn btn-primary" disabled={colonized || !fleetReady} onClick={() => act.colonizePlanet(p.id)} title={!fleetReady ? `Needs fleet power ≥ ${p.difficulty * 25}` : ''}>
+                    <button className="btn btn-primary" disabled={colonized || !fleetReady || !disc} onClick={() => act.colonizePlanet(p.id)} title={!disc ? 'Explore this world first to chart it' : !fleetReady ? `Needs fleet power ≥ ${p.difficulty * 25}` : ''}>
                       {colonized ? '✓ Colony founded' : '🚩 Colonize'} {!colonized && <><br /><CostLine s={s} costs={p.colonizeCost} />{!fleetReady && <small> (needs fleet {p.difficulty * 25}+)</small>}</>}
                     </button>
                   </div>
@@ -507,6 +520,16 @@ export function MissionsView({ s, act }: { s: GameState; act: GameActions }) {
         {s.chronicle.length > 0 && (<div className="chronicle"><b>📜 World Chronicle</b><ul>{s.chronicle.slice(0, 3).map((c, i) => <li key={i}>{c}</li>)}</ul></div>)}
       </section>
 
+      <section className="panel bossrush-panel">
+        <div className="nemesis-head">
+          <div>
+            <h3>👹 Boss Rush — Stage {s.bossRushStage + 1}</h3>
+            <p className="muted">The six realm bosses, in sequence, scaling +18% per stage. Lose and the stage is retained for retry; every clear pays growing fragments and dark energy.</p>
+          </div>
+          <button className="btn btn-danger" onClick={() => act.fightBossRush()}>⚔️ Enter Boss Rush</button>
+        </div>
+      </section>
+
       <h3 className="section-title">☀️ Daily missions (reset at midnight UTC)</h3>
       <div className="cards-grid">
         {rotated.map((md) => {
@@ -599,6 +622,12 @@ export function InventoryView({ s, act }: { s: GameState; act: GameActions }) {
   const pps = productionPerSecond(s);
   return (
     <div className="view">
+      <section className="panel forge-panel">
+        <h3>🔨 Artifact Forge</h3>
+        <p className="muted">Burn fragments to forge a new artifact ({FORGE_COST.map((c) => `${c.amount} ${RESOURCE_META[c.resource].name}`).join(' + ')} per working). If your collection is complete, the forge instead reforges your weakest artifact (+1 level, max 5).</p>
+        <div className="btn-row"><button className="btn btn-gold" disabled={!canAfford(s, FORGE_COST)} onClick={() => act.forgeArtifact()}>🔨 Forge artifact</button>
+        <span className="muted">Owned: {s.artifacts.length} artifacts</span></div>
+      </section>
       <div className="view-head"><div><h2>🎒 Inventory &amp; Artifacts</h2><p>Relics found in realms and bosses. Equip them to heroes; power scales their bonuses.</p></div></div>
 
       <section className="panel">
@@ -665,6 +694,15 @@ export function AllianceView({ s, act }: { s: GameState; act: GameActions }) {
   return (
     <div className="view">
       <div className="view-head"><div><h2>🤝 Alliance</h2><p>Chapter/embassy organization for this device. Donations and victories earn alliance points.</p></div></div>
+      <section className="panel">
+        <h3>🌌 Galactic Powers <small className="muted">(local NPC simulation — not real players)</small></h3>
+        <div className="cards-grid">
+          {npcCivilizations().map((c) => (
+            <article key={c.name} className="card compact-card"><h4>{c.name}</h4><small className="muted">{c.stance} · Territory {c.territory} systems</small><p>Power <b>{c.power}</b></p></article>
+          ))}
+        </div>
+        <small className="muted">Seeded daily drift on your device only — these civilizations expand and bargain by their own rules, entirely offline.</small>
+      </section>
       <div className="notice warn">🌐 <b>Local alliance (this device only).</b> In this single-player build your alliance roster is stored locally and members shown below are <b>simulated envoys</b> for flavor — they are not real shared players. True shared multiplayer requires the Cloudflare Worker backend described in <code>server/worker.ts</code>; the game never pretends local data is global.</div>
       {!al ? (
         <section className="panel">
@@ -759,6 +797,41 @@ export function DistrictsPanel({ s }: { s: GameState }) {
 
 /** Rule-based Strategic Advisor panel — recommendations come from `advise()`
  *  in the engine (pure function of live state; see BLUEPRINT #2). */
+export function LegacyPanel({ s, act }: { s: GameState; act: GameActions }) {
+  const pct = Math.min(30, s.legacy.ascensions * 10 + Math.floor(s.legacy.shards / 5));
+  return (
+    <div className="panel legacy-panel">
+      <b>🌌 Civilization Legacy</b>
+      <div className="civic-grid">
+        <span>Era <b>{s.legacy.ascensions + 1}</b></span>
+        <span>Ascension Shards <b>{s.legacy.shards} ◆</b></span>
+        <span>Legacy production <b>+{pct}%</b></span>
+      </div>
+      <p className="muted" style={{ margin: '6px 0 8px' }}>Prestige resets buildings, resources, tech, ships and colonies — heroes, artifacts, commander level, nemesis, journal and Chronicle endure. Requires Commander Lv5.</p>
+      <button className="btn btn-gold" disabled={s.commanderLevel < 5} onClick={() => act.ascend()}>🌅 Ascend (new era)</button>
+      {s.commanderLevel < 5 && <small className="muted"> · reach Commander Lv5 to ascend</small>}
+    </div>
+  );
+}
+
+export function MegastructurePanel({ s, act }: { s: GameState; act: GameActions }) {
+  const stage = s.projects[MEGASTRUCTURE.id] ?? 0;
+  const done = stage >= MEGASTRUCTURE.stages.length;
+  const next = done ? null : MEGASTRUCTURE.stages[stage];
+  return (
+    <div className="panel mega-panel">
+      <b>☀️ {MEGASTRUCTURE.name}</b> <span className="muted">Stage {stage}/{MEGASTRUCTURE.stages.length} · +{stage * 15}% energy</span>
+      <div className="level-pips" style={{ margin: '6px 0' }}>{MEGASTRUCTURE.stages.map((_, i) => <span key={i} className={i < stage ? 'on' : ''} />)}</div>
+      <p className="muted" style={{ margin: '0 0 8px' }}>{MEGASTRUCTURE.desc}</p>
+      {done ? <span className="good">✓ Complete — the Anchor burns bright.</span> : (
+        <button className="btn btn-primary" disabled={!canAfford(s, next!)} onClick={() => act.buildMegastructure()}>
+          Build stage {stage + 1} · <CostLine s={s} costs={next!} />
+        </button>
+      )}
+    </div>
+  );
+}
+
 export function AdvisorPanel({ s }: { s: GameState }) {
   const items = advise(s);
   return (
