@@ -50,3 +50,10 @@ Updated: 2026-12-29 · Build: ✅ · Tests: **72/72 ✓** · Branch: `arena/38b6
 - Admirals (6, specs, recruit/XP/levels), readiness+upkeep+maintenance logistics, detachments (3) with formations/commanders, seeded missions (escort/intercept/expedition), combined-arms synergy, conditional formations (pincer/screen), allied aux power from defensive pacts, battle history (30). Defense drills & invasions now spend readiness and award commander XP.
 - Tests: **81/81** (+7). Build green. Backup: `backups/multiverse-war-pre-v13cmd-v13.zip`.
 - Next exact actions: (1) V14 backend audit — worker/schema/bot review, rate limiting, reward-claim idempotency, deploy/rollback docs (no credentials = code + guide, never claimed live); (2) V15 Ancient Entity Saga campaign; (3) V16 planetary development tiers for procedural colonies.
+
+
+## Build v15 — V14 backend code-complete (2026-12-29)
+- Worker routes: validate/save/claim/link/profile/leaderboard/health; rate limits; idempotent claims; hashed link codes; audit log. Migrations 0001/0002 + fresh schema. Client `cloud.ts` sync (env-gated, Telegram-only). Bot audited sound (/start, PLAY GAME web_app).
+- Tests: **95/95** (81 client + 14 server with real HMAC + fake D1). Worker typecheck OK, bot syntax OK.
+- BLOCKED (external): live deploy + real-device Telegram QA need owner Cloudflare/Telegram credentials — exact steps in BACKEND.md. Known limits documented there (power recompute before ranked seasons; isolate-local rate limits; linking doesn't merge saves).
+- Next exact actions: (1) V15 Ancient Entity Saga campaign (connected to Nemesis/heroes/artifacts/fleets/civs/conquest/chronicle); (2) V16 planetary development tiers; (3) V17+ backlog picks (elections/revolutions/hero loyalty… only meaningful ones).

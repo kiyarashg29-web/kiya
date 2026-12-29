@@ -1,5 +1,11 @@
 # MULTIVERSE WAR — Changelog
 
+## v15 — Backend hardening (roadmap V14 code-complete, NOT deployed) — 2026-12-29
+- Worker: rate limiting (per-IP + per-user, 429/Retry-After), 512 KB save cap, idempotent `/claim` rewards (DB-unique keys), account linking (`/link/code` hashed single-use codes + `/link/redeem`, `/profile`), audit log, alias leaderboard. Shared pure validators in `server/validate.ts`.
+- Schema: `reward_claims`, `link_codes`, `audit_log`, `players.linked_id`; migrations `server/migrations/0001+0002`; wrangler example updated (DO evaluated, deliberately not enabled — documented).
+- Client: optional cloud sync (`src/game/cloud.ts`) active only with `VITE_API_BASE_URL` + Telegram initData; standalone stays local.
+- Tests: 14 new server tests (real HMAC sign/verify/tamper/expiry, fake-D1 route tests incl. claim idempotency + link flow + rate limit). Total 95/95. **Deployment requires owner credentials — nothing claimed live.**
+
 ## v14 — Advanced Fleet Command (roadmap V13 FULL core) — 2026-12-29
 - Six recruitable admirals with specs (assault/guardian/logistics/exploration/interception/veteran), XP→level progression (max 10), exclusive assignments to main fleet or detachments; bonuses feed fleetPower/defensePower/upkeep/deep-scan costs.
 - Fleet logistics: readiness 0–100 (drains on operations, regens 2%/h, logistics-doubled), fleet power scales ×0.55–1.0 with readiness, upkeep −credits/s by ship count (discounted by logistics), paid maintenance action.

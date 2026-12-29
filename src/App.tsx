@@ -1,5 +1,6 @@
 import { Component, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import MapCanvas from './components/MapCanvas';
+import { pushCloudSave } from './game/cloud';
 import { assignCommander, assignGroupCommander, awardCommanderXp, createFleetGroup, deleteFleetGroup, detachShip, maintainFleet, recordBattle, recruitCommander, returnShip, runFleetMission, setGroupFormation, spendReadiness } from './game/engine';
 import BattleCanvas from './components/BattleCanvas';
 import { claimConquestTier, deepScanPlanet, declareWarOn, embargoCiv, fleetBattle, giftCiv, resolveInvasion, signPact, signTradePact, upgradeShip } from './game/engine';
@@ -148,6 +149,7 @@ export default function App() {
       const cur = localStorage.getItem(SAVE_KEY);
       if (cur && cur !== next) { try { localStorage.setItem(SAVE_BACKUP_KEY, cur); } catch { /* ignore */ } }
       localStorage.setItem(SAVE_KEY, next);
+      void pushCloudSave(stateRef.current); // V14: optional Worker sync (no-op unless deployed + in Telegram)
     } catch { /* storage full/blocked */ }
   }, []);
 

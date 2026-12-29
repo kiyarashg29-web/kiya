@@ -1,11 +1,21 @@
 # Copy to server/wrangler.toml, then:  cd server && wrangler secret put TELEGRAM_BOT_TOKEN
-# NEVER commit a real token. See HANDOVER.md for the full backend checklist.
+# NEVER commit a real token or your real database_id-adjacent secrets. See BACKEND.md.
 name = "multiverse-war"
 main = "worker.ts"
 compatibility_date = "2024-11-01"
 
-# Optional D1 binding for shared saves/leaderboard (create with: wrangler d1 create multiverse-war)
-# [[d1_databases]]
-# binding = "DB"
-# database_name = "multiverse-war"
-# database_id = "<your-database-id>"
+# D1 binding for shared saves/leaderboard/claims/linking.
+# Create with: wrangler d1 create multiverse-war
+# Then either apply db/schema.sql directly (fresh DB) or use migrations:
+#   wrangler d1 migrations create multiverse-war <name>   (authoring new ones)
+#   wrangler d1 migrations apply multiverse-war --remote (apply 0001/0002)
+[[d1_databases]]
+binding = "DB"
+database_name = "multiverse-war"
+database_id = "<your-database-id>"
+migrations_dir = "migrations"
+
+# Durable Objects: evaluated for V14 and NOT enabled — the current surface
+# (saves, claims, linking, leaderboard) is simple keyed CRUD over D1, and
+# rate-limit buckets are isolate-local best-effort (see BACKEND.md "Known
+# limits"). Revisit DOs only if realtime presence/turn-based co-op ships.

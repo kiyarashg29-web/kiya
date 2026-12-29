@@ -30,6 +30,8 @@ Versioned plan (brief Part 36). ✅ done · 🚧 in progress · ⏳ planned. Pri
 ## V13 — Expansion (P3/P5) — 🚧 fleet core + fleet core + presentation + Advanced Fleet Command shipped (build v14): admirals with XP/levels/specs, readiness & logistics/upkeep, detachments & missions (escort/intercept/expedition), synergies, allied aux power, battle history — co-op is NPC-ally architecture only, no real multiplayer
 - [ ] Advanced fleets (modules/formations) · new battle modes (Boss Rush, Defense) · procedural planets · per-hero AI portrait batches
 
+## V14 — Backend & Telegram Platform — 🟡 code complete + tested, deploy owner-gated (build v15)
+
 ## V14 — Connected World (P4, backend)
 - [ ] Owner deploys Worker + D1 (see BACKEND.md) → async PvP snapshots, real leaderboards, shared events. **No fake multiplayer before this ships.**
 
