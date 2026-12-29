@@ -176,3 +176,74 @@ describe('v27 stability: heroDef never throws on foreign ids', () => {
     expect(heroDef('rowan').name).toBe('Rowan Ashe'); // valid content unchanged
   });
 });
+
+describe('v27 economy correctness', () => {
+  it('gain() counts only resources actually received under the capacity cap', async () => {
+    const { computeCapacity, gain } = await import('./engine');
+    const s = newGame();
+    const cap = computeCapacity(s);
+    s.resources.energy = cap.energy; // full
+    const before = s.stats.resourcesCollected;
+    gain(s, { energy: 500 });
+    expect(s.resources.energy).toBe(cap.energy);
+    expect(s.stats.resourcesCollected).toBe(before); // nothing received, nothing counted
+    s.resources.energy = cap.energy - 10;
+    gain(s, { energy: 50 });
+    expect(s.resources.energy).toBe(cap.energy);
+    expect(s.stats.resourcesCollected).toBe(before + 10); // only the 10 that fit
+  });
+
+  it('productionBreakdown nets exactly to productionPerSecond across seeded states', async () => {
+    const { productionBreakdown, productionPerSecond } = await import('./engine');
+    const states: GameState[] = [];
+    const fresh = newGame(); states.push(fresh);
+    const developed = newGame();
+    developed.tech = { 'energy-1': 3, 'eco-1': 4, 'eco-2': 2, 'dim-2': 2 };
+    (developed as never as { galCivs: { tradePact: boolean; economy: number }[] }).galCivs.forEach((c) => { c.tradePact = true; });
+    developed.ships = { hauler: 12, cruiser: 5 };
+    developed.buildings.push({ uid: 't1', typeId: 'trade', x: 1, y: 1, level: 4, status: 'active', endsAt: 0 });
+    states.push(developed);
+    for (const st of states) {
+      const bd = productionBreakdown(st);
+      const pps = productionPerSecond(st);
+      (Object.keys(bd.net) as (keyof typeof bd.net)[]).forEach((r) => {
+        expect(bd.net[r]).toBeCloseTo(pps[r] ?? 0, 9);
+      });
+      expect(bd.upkeepPerSecond).toBeGreaterThanOrEqual(0);
+      expect(bd.multiplier).toBeGreaterThan(0);
+    }
+  });
+
+  it('seeded economy scenarios: fresh empire is sane, storage upgrades raise caps, ticks stay finite and capped', async () => {
+    const { computeCapacity, fleetUpkeepPerSecond, productionPerSecond, tick } = await import('./engine');
+    const s = newGame();
+    const pps = productionPerSecond(s);
+    expect(pps.energy).toBeGreaterThan(0); // starting reactor produces
+    expect(pps.credits).toBeGreaterThan(0);
+    const capBefore = computeCapacity(s).credits;
+    s.buildings.push({ uid: 'v2', typeId: 'vault', x: 3, y: 3, level: 2, status: 'active', endsAt: 0 });
+    expect(computeCapacity(s).credits).toBeGreaterThan(capBefore);
+    // 8h offline tick: never exceeds capacity, never NaN
+    const t0 = s.lastSeenAt;
+    tick(s, t0 + 8 * 3600 * 1000, 8 * 3600);
+    const cap = computeCapacity(s);
+    (Object.keys(cap) as (keyof typeof cap)[]).forEach((r) => {
+      expect(Number.isFinite(s.resources[r])).toBe(true);
+      expect(s.resources[r]).toBeLessThanOrEqual(cap[r] + 1e-9);
+    });
+    // Long-elapsed tick beyond the cap still respects the 8h rule
+    const energyBefore = s.resources.energy;
+    tick(s, t0 + 30 * 24 * 3600 * 1000, 8 * 3600);
+    expect(s.resources.energy).toBeLessThanOrEqual(cap.energy + 1e-9);
+    expect(s.resources.energy).toBeGreaterThanOrEqual(0);
+    expect(energyBefore).toBeGreaterThanOrEqual(0);
+    // Fleet upkeep can drive credit production negative (floored at 0 in tick)
+    const s2 = newGame();
+    s2.ships = { battleship: 400 };
+    expect(fleetUpkeepPerSecond(s2)).toBeGreaterThan(productionPerSecond(s2).credits ?? 0);
+    const t1 = s2.lastSeenAt;
+    tick(s2, t1 + 3600 * 1000, 3600);
+    expect(s2.resources.credits).toBeGreaterThanOrEqual(0);
+    expect(Number.isFinite(s2.resources.credits)).toBe(true);
+  });
+});

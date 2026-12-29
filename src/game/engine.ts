@@ -65,8 +65,11 @@ export function gain(s: GameState, gains: Partial<Resources>, respectCapacity = 
   const cap = computeCapacity(s);
   (Object.entries(gains) as [keyof Resources, number][]).forEach(([r, v]) => {
     if (v <= 0) return;
-    s.resources[r] = respectCapacity ? Math.min(cap[r], s.resources[r] + v) : s.resources[r] + v;
-    s.stats.resourcesCollected += Math.round(v);
+    const before = s.resources[r];
+    s.resources[r] = respectCapacity ? Math.min(cap[r], before + v) : before + v;
+    // v27 economy correctness: mission statistics count resources RECEIVED,
+    // not requested — overflow lost to a full store is not progress.
+    s.stats.resourcesCollected += Math.round(s.resources[r] - before);
   });
 }
 
@@ -84,39 +87,89 @@ export function artifactBonuses(s: GameState) {
   return { combat, resource: resource + anc };
 }
 
-/** Production per second, fully derived from live state (buildings + tech + colonies + artifacts + ships). */
-export function productionPerSecond(s: GameState): Partial<Resources> {
-  const out: Partial<Resources> = {};
-  const add = (r: keyof Resources, v: number) => { out[r] = (out[r] ?? 0) + v; };
+/** Pre-multiplier production sources, shared by productionPerSecond and the UI breakdown. */
+interface ProductionBuckets {
+  buildings: Partial<Resources>;
+  tech: Partial<Resources>;
+  colonies: Partial<Resources>;
+  tradePactCredits: number;
+  haulerCredits: number;
+}
+
+function productionBuckets(s: GameState): ProductionBuckets {
+  const buckets: ProductionBuckets = { buildings: {}, tech: {}, colonies: {}, tradePactCredits: 0, haulerCredits: 0 };
+  const addTo = (target: Partial<Resources>, r: keyof Resources, v: number) => { target[r] = (target[r] ?? 0) + v; };
   const dMult = districtBonusMap(s);
   for (const b of s.buildings) {
     if (b.status !== 'active') continue;
     const def = buildingDef(b.typeId);
-    if (def.production) (Object.entries(def.production) as [keyof Resources, number][]).forEach(([r, v]) => add(r, v * b.level * (dMult.get(b.uid) ?? 1)));
+    if (def.production) (Object.entries(def.production) as [keyof Resources, number][]).forEach(([r, v]) => addTo(buckets.buildings, r, v * b.level * (dMult.get(b.uid) ?? 1)));
   }
-  // Tech effects
-  add('energy', (s.tech['energy-1'] ?? 0) * 0.25 + (s.tech['energy-2'] ?? 0) * 0.8);
-  add('credits', (s.tech['eco-1'] ?? 0) * 0.6);
-  add('darkEnergy', (s.tech['dim-2'] ?? 0) * 0.12);
-  // Colonies (V16): development tiers, specialization, happiness, trade routes.
-  const cp = colonyProduction(s);
-  (Object.entries(cp) as [keyof Resources, number][]).forEach(([r, v]) => add(r, v));
+  addTo(buckets.tech, 'energy', (s.tech['energy-1'] ?? 0) * 0.25 + (s.tech['energy-2'] ?? 0) * 0.8);
+  addTo(buckets.tech, 'credits', (s.tech['eco-1'] ?? 0) * 0.6);
+  addTo(buckets.tech, 'darkEnergy', (s.tech['dim-2'] ?? 0) * 0.12);
+  buckets.colonies = colonyProduction(s);
   // V12: trade pacts with NPC civilizations trickle credits
   const councilMult = s.councilChair === 'player' ? 1.5 : 1;
-  for (const c of s.galCivs) if (c.tradePact) add('credits', c.economy * 0.004 * councilMult);
-  // Embassy / alliance flavor is in buildings; haulers trickle credits.
-  add('credits', (s.ships['hauler'] ?? 0) * 0.08);
-  // Global multipliers
+  for (const c of s.galCivs) if (c.tradePact) buckets.tradePactCredits += c.economy * 0.004 * councilMult;
+  buckets.haulerCredits = (s.ships['hauler'] ?? 0) * 0.08;
+  return buckets;
+}
+
+/** Global production multiplier (eco tech × artifacts × civic morale × legacy). */
+export function productionMultiplier(s: GameState): number {
   const eco2 = 1 + (s.tech['eco-2'] ?? 0) * 0.20;
   const art = 1 + artifactBonuses(s).resource / 100;
   const civic = civicPulse(s).productionMult;
   const legacy = 1 + legacyBonusPct(s) / 100;
-  (Object.keys(out) as (keyof Resources)[]).forEach((r) => { out[r] = (out[r] ?? 0) * eco2 * art * civic * legacy; });
+  return eco2 * art * civic * legacy;
+}
+
+/** Production per second, fully derived from live state (buildings + tech + colonies + artifacts + ships). */
+export function productionPerSecond(s: GameState): Partial<Resources> {
+  const b = productionBuckets(s);
+  const out: Partial<Resources> = {};
+  const add = (r: keyof Resources, v: number) => { out[r] = (out[r] ?? 0) + v; };
+  (Object.entries(b.buildings) as [keyof Resources, number][]).forEach(([r, v]) => add(r, v));
+  (Object.entries(b.tech) as [keyof Resources, number][]).forEach(([r, v]) => add(r, v));
+  (Object.entries(b.colonies) as [keyof Resources, number][]).forEach(([r, v]) => add(r, v));
+  add('credits', b.tradePactCredits + b.haulerCredits);
+  const mult = productionMultiplier(s);
+  (Object.keys(out) as (keyof Resources)[]).forEach((r) => { out[r] = (out[r] ?? 0) * mult; });
   out.credits = (out.credits ?? 0) * (1 + 0.10 * councilBonusScale(s, 'exploration'));
   out.credits = (out.credits ?? 0) - fleetUpkeepPerSecond(s);
   const megaStage = s.projects[MEGASTRUCTURE.id] ?? 0;
   if (megaStage > 0 && out.energy) out.energy *= 1 + megaStage * 0.15;
   return out;
+}
+
+export interface ResourceBreakdown {
+  buildings: Partial<Resources>;
+  tech: Partial<Resources>;
+  colonies: Partial<Resources>;
+  tradePactCredits: number;
+  haulerCredits: number;
+  /** Fleet upkeep subtracted from credits/s (already inside `net`). */
+  upkeepPerSecond: number;
+  /** Global multiplier applied to the summed sources (before council/megastructure tweaks). */
+  multiplier: number;
+  /** Exactly productionPerSecond(), decomposed for display. */
+  net: Partial<Resources>;
+}
+
+/** v27: explainable production accounting — every term of productionPerSecond, exposed for the UI. */
+export function productionBreakdown(s: GameState): ResourceBreakdown {
+  const b = productionBuckets(s);
+  return {
+    buildings: b.buildings,
+    tech: b.tech,
+    colonies: b.colonies,
+    tradePactCredits: b.tradePactCredits,
+    haulerCredits: b.haulerCredits,
+    upkeepPerSecond: fleetUpkeepPerSecond(s),
+    multiplier: productionMultiplier(s),
+    net: productionPerSecond(s),
+  };
 }
 
 /* -------------------------------- Power ---------------------------------- */

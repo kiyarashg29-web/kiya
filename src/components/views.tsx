@@ -5,7 +5,7 @@ import {
 } from '../game/data';
 import {
   LEGEND_SUMMON_COST, SUMMON_COST, SUMMON10_COST, advise, bondSummary, canAfford, civicPulse, districtsOf, FORMATIONS, FORGE_COST, galacticNews, isDiscovered, shipUpgradeCost, npcCivilizations, realmStanding, defensePower, empirePower, evolutionCost, explorationMultiplier,
-  alliedSupportPower, commanderLevelOf, sagaObjectiveStatus, fusionStatus, heroRankOf, isFavorite, nextLevelPreview, dnaOf, personalityOf, variantStatus, masteryRankOf, masteryTitle, MASTERY_THRESHOLDS, awakeningOptionsFor, awakeningStatus, equipmentUpgradeCost, talentRespecCost, FORGE_TIERS, bondRelation, bestBondsFor, heroNemesisFor, legacyScore, councilFit, questChapterFor, hallOfFame, CLASS_RING, classAdvantage, kitUnlocksFor, DEV_TIERS, DEV_UPGRADE_COSTS, PLANET_SURVEY_COST, devTierName, planetDefenseCost, planetDevOf, fleetPower, fleetUpkeepPerSecond, groupPower, CONQUEST_TIERS, conquestStatus, heroPower, heroStats, maintainFleetCost, planetExploreRewards, productionPerSecond, synergyBonus, xpForLevel,
+  alliedSupportPower, commanderLevelOf, sagaObjectiveStatus, fusionStatus, heroRankOf, isFavorite, nextLevelPreview, dnaOf, personalityOf, variantStatus, masteryRankOf, masteryTitle, MASTERY_THRESHOLDS, awakeningOptionsFor, awakeningStatus, equipmentUpgradeCost, talentRespecCost, FORGE_TIERS, bondRelation, bestBondsFor, heroNemesisFor, legacyScore, councilFit, questChapterFor, hallOfFame, CLASS_RING, classAdvantage, kitUnlocksFor, DEV_TIERS, DEV_UPGRADE_COSTS, PLANET_SURVEY_COST, devTierName, planetDefenseCost, planetDevOf, fleetPower, fleetUpkeepPerSecond, groupPower, CONQUEST_TIERS, conquestStatus, heroPower, heroStats, maintainFleetCost, planetExploreRewards, productionPerSecond, productionBreakdown, computeCapacity, synergyBonus, xpForLevel,
 } from '../game/engine';
 import { sfx } from '../game/audio';
 import HeroPortrait from './HeroPortrait';
@@ -1458,6 +1458,38 @@ export function CivicPanel({ s }: { s: GameState }) {
         <span>Morale <b>{c.morale}/100</b></span>
         <span>Morale effect <b>{prod}</b></span>
       </div>
+    </div>
+  );
+}
+
+/** v27 economy transparency: where every resource/s actually comes from (and
+ *  what fleet upkeep takes back), plus overflow warnings when storage wastes
+ *  production. Pure display over engine.productionBreakdown(). */
+export function ProductionPanel({ s }: { s: GameState }) {
+  const bd = productionBreakdown(s);
+  const cap = computeCapacity(s);
+  const rows = (Object.keys(RESOURCE_META) as ResourceId[]).map((r) => {
+    const net = bd.net[r] ?? 0;
+    const full = cap[r] > 0 && s.resources[r] >= cap[r];
+    const nearFull = !full && cap[r] > 0 && s.resources[r] >= cap[r] * 0.9;
+    return { r, net, full, nearFull };
+  }).filter((x) => x.net !== 0 || x.full || x.nearFull);
+  const fmt = (n: number) => `${n >= 0 ? '+' : ''}${n.toFixed(2)}`;
+  return (
+    <div className="panel production-panel">
+      <b>📊 Production breakdown</b>
+      <div className="civic-grid">
+        {rows.map(({ r, net, full, nearFull }) => (
+          <span key={r} className={full ? 'prod-full' : nearFull ? 'prod-near' : ''}>
+            {RESOURCE_META[r].icon} {RESOURCE_META[r].name} <b>{fmt(net)}/s</b>
+            {full && <small> — storage FULL: production is being lost. Spend, trade, or build Vaults/Core storage.</small>}
+            {!full && nearFull && <small> — storage {Math.floor((s.resources[r] / cap[r]) * 100)}% full.</small>}
+          </span>
+        ))}
+        <span>Global multiplier <b>×{bd.multiplier.toFixed(2)}</b></span>
+        <span>Fleet upkeep <b>−{bd.upkeepPerSecond.toFixed(2)}⬢/s</b></span>
+      </div>
+      <small className="muted">Sources: buildings {(Object.entries(bd.buildings) as [ResourceId, number][]).reduce((acc, [, x]) => acc + x, 0).toFixed(2)}/s · tech {(Object.entries(bd.tech) as [ResourceId, number][]).reduce((acc, [, x]) => acc + x, 0).toFixed(2)}/s · colonies {(Object.entries(bd.colonies) as [ResourceId, number][]).reduce((acc, [, x]) => acc + x, 0).toFixed(2)}/s · trade pacts +{bd.tradePactCredits.toFixed(2)}⬢/s · haulers +{bd.haulerCredits.toFixed(2)}⬢/s — all before the global multiplier.</small>
     </div>
   );
 }

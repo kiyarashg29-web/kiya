@@ -1037,3 +1037,9 @@ input[type="range"] { width: 100%; accent-color: #22d3ee; padding: 4px 0; }
 .save-chip.save-unavailable { color: #ffb3b3; border-color: rgba(248,113,113,.6); background: rgba(80,20,20,.55); }
 .recovery-wrap { min-height: 100vh; display: flex; align-items: center; justify-content: center; padding: 24px; }
 .recovery-panel { max-width: 640px; width: 100%; }
+
+/* v27 economy visibility */
+.resource-chip.res-near { border-color: rgba(250,204,21,.7); }
+.resource-chip.res-full { border-color: rgba(248,113,113,.85); background: rgba(80,20,20,.5); }
+.prod-near { color: #ffd9a0; }
+.prod-full { color: #ffb3b3; }

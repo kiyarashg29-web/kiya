@@ -11,7 +11,7 @@ import BattleCanvas from './components/BattleCanvas';
 import { claimConquestTier, deepScanPlanet, declareWarOn, embargoCiv, fleetBattle, giftCiv, resolveInvasion, signPact, signTradePact, upgradeShip } from './game/engine';
 import { ascend, bossRushReward, bossRushTeam, buildMegastructureStage, exploreOutcome, forgeArtifact, pushChronicle, pushJournal } from './game/engine';
 import { nemesisReward, nemesisTeam, recordNemesisBattle } from './game/engine';
-import { AdvisorPanel, CivicPanel, DistrictsPanel, LegacyPanel, MegastructurePanel } from './components/views';
+import { AdvisorPanel, CivicPanel, DistrictsPanel, LegacyPanel, MegastructurePanel, ProductionPanel } from './components/views';
 import HeroPortrait from './components/HeroPortrait';
 import {
   AllianceView, FleetView, GalaxyView, HeroesView, InventoryView, MissionsView, RankingView,
@@ -1169,7 +1169,7 @@ export default function App() {
         </div>
         <div className="resource-bar">
           {resOrder.map((r) => (
-            <div key={r} className="resource-chip" title={`${RESOURCE_META[r].name}: ${Math.floor(state.resources[r]).toLocaleString()} / ${capacity[r].toLocaleString()} · +${(pps[r] ?? 0).toFixed(2)}/s`}>
+            <div key={r} className={`resource-chip${capacity[r] > 0 && state.resources[r] >= capacity[r] ? ' res-full' : capacity[r] > 0 && state.resources[r] >= capacity[r] * 0.9 ? ' res-near' : ''}`} title={`${RESOURCE_META[r].name}: ${Math.floor(state.resources[r]).toLocaleString()} / ${capacity[r].toLocaleString()} · +${(pps[r] ?? 0).toFixed(2)}/s${capacity[r] > 0 && state.resources[r] >= capacity[r] ? ' · STORAGE FULL — production lost until you spend/trade/expand storage' : ''}`}>
               <span className="res-icon" style={{ color: RESOURCE_META[r].color }}>{RESOURCE_META[r].icon}</span>
               <span className="res-val">{Math.floor(state.resources[r]).toLocaleString()}</span>
               <span className="res-cap">/{capacity[r].toLocaleString()}</span>
@@ -1200,6 +1200,7 @@ export default function App() {
             <div className="view empire-view">
               <AdvisorPanel s={state} />
               <CivicPanel s={state} />
+              <ProductionPanel s={state} />
               <DistrictsPanel s={state} />
               <LegacyPanel s={state} act={actions} />
               <MegastructurePanel s={state} act={actions} />
