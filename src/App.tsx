@@ -1,6 +1,6 @@
 import { Component, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import MapCanvas from './components/MapCanvas';
-import { applyHeroBattleLegacy, chooseTalent, equipItem, forgeEquipment, heroNemesisTeam, recordHeroNemesisBattle, respecTalents, rescueVariant, unequipItem, upgradeEquipment, awakenHero } from './game/engine';
+import { applyHeroBattleLegacy, chooseTalent, councilBonusScale, councilDecision, appointCouncil, duelTeamFor, enterTournament, equipItem, forgeEquipment, heroNemesisTeam, questTeamFor, recordDuel, recordHeroNemesisBattle, recordQuestBattle, recordTournamentBattle, respecTalents, rescueVariant, runAcademyTraining, tournamentTeamFor, unequipItem, upgradeEquipment, awakenHero } from './game/engine';
 import { fuseHeroes, toggleFavorite } from './game/engine';
 import { adjustHeroLoyalty } from './game/engine';
 import { buildPlanetDefense, setPlanetSpecialization, setTradeRoute, surveyPlanet, upgradePlanet } from './game/engine';
@@ -275,7 +275,8 @@ export default function App() {
     d.stats.battlesFought += 1;
     if (result.win) {
       d.stats.battlesWon += 1;
-      applyRewards(d, winRewards);
+      const scaledLoot = winRewards.map((c) => ({ ...c, amount: Math.round(c.amount * (1 + 0.08 * councilBonusScale(d, 'strategist'))) }));
+      applyRewards(d, scaledLoot);
       (result.playerSurvivors.length ? d.team : d.team).forEach((uid) => {
         const h = d.heroes.find((x) => x.uid === uid);
         if (h) grantHeroXp(d, h, Math.round(winXp / Math.max(1, d.team.length)));
@@ -315,7 +316,7 @@ export default function App() {
       summary = finishBattle(d, result, boss ? `👑 Boss: ${realm.boss.name}` : `⚔️ ${realm.name} node ${node + 1}`, winRewards, boss ? 160 : 80, boss);
       if (result.win) {
         d.realmProgress[realmId] = boss ? 6 : Math.min(5, node + 1);
-        summary += maybeArtifactNote(d, boss ? 0.35 : 0.08);
+        summary += maybeArtifactNote(d, boss ? 0.35 + 0.10 * councilBonusScale(d, 'intel') : 0.08 + 0.10 * councilBonusScale(d, 'intel'));
         if (boss) summary += ` ${realm.name} conquered!`;
         const un = ['verdance', 'rimefall', 'cindermaw', 'sunder', 'pelagia', 'orrery'];
         void un;
@@ -487,7 +488,7 @@ export default function App() {
         if (d.researchQueue || lvl >= def.maxLevel) return false;
         if (def.requires && (d.tech[def.requires] ?? 0) < 1) return false;
         if (!spend(d, costs)) return false;
-        d.researchQueue = { techId, endsAt: Date.now() + def.seconds * (1 + lvl * 0.5) * 1000 };
+        d.researchQueue = { techId, endsAt: Date.now() + def.seconds * (1 + lvl * 0.5) * (1 - 0.2 * councilBonusScale(d, 'science')) * 1000 };
         d.lastSeenAt = Date.now(); return true;
       });
       if (r === false) return fail('Cannot start research (queue busy, prerequisite missing, or insufficient resources).');
@@ -601,6 +602,84 @@ export default function App() {
       const nemName = foes[0]?.name ?? 'Nemesis';
       setBattle({ title: `⚔️ Personal Nemesis — ${nemName}`, result, rewardText: `${result.win ? 'Victory' : 'Defeat'} · “${line}”`, accent: '#a855f7' });
       sfx.portal();
+    },
+    trainAcademy: (uid, activityId) => {
+      let txt = '';
+      const ok = mutate((s) => { const r = runAcademyTraining(s, uid, activityId); txt = r.text; return r.ok; });
+      pushToast(txt, ok === false ? 'error' : 'good');
+      if (ok !== false) sfx.click();
+    },
+    appointCouncil: (roleId, uid) => {
+      let txt = '';
+      const ok = mutate((s) => { const r = appointCouncil(s, roleId, uid); txt = r.text; return r.ok; });
+      pushToast(txt, ok === false ? 'error' : 'good');
+      if (ok !== false) sfx.click();
+    },
+    councilDecision: (roleId, choiceIdx) => {
+      let txt = '';
+      const ok = mutate((s) => { const r = councilDecision(s, roleId, choiceIdx, mulberry32((Date.now() % 100000) | 0)); txt = r.text; return r.ok; });
+      pushToast(txt, ok === false ? 'error' : 'info');
+      if (ok !== false) sfx.click();
+    },
+    fightQuest: (uid, choice) => {
+      const st = stateRef.current;
+      if (!st.team.includes(uid)) { pushToast('⚠️ Personal quests are fought with your team — add this hero to the team first.', 'error'); return; }
+      const seed = (Date.now() % 100000) | 0;
+      const units = teamUnits(st);
+      const foes = questTeamFor(st, uid, mulberry32(seed));
+      if (!foes.length) { pushToast('Quest already complete for this hero.', 'info'); return; }
+      const result = simulateBattle(units, foes, seed);
+      let line = '';
+      mutate((s) => {
+        line = recordQuestBattle(s, uid, result.win, choice === 'insight' ? 'insight' : 'might');
+        const legacyNote = applyHeroBattleLegacy(s, result.win, mulberry32(seed));
+        if (legacyNote) line = `${line} ${legacyNote}`;
+        s.stats.battlesFought++; if (result.win) s.stats.battlesWon++;
+        return true;
+      });
+      setBattle({ title: `📖 Personal Quest — ${foes[0]?.name ?? ''}`, result, rewardText: `${result.win ? 'Victory' : 'Defeat'} · “${line}”`, accent: '#f59e0b' });
+      sfx.portal();
+    },
+    duel: (uid) => {
+      const st = stateRef.current;
+      const seed = (Date.now() % 100000) | 0;
+      const units = teamUnits(st).filter((u) => u.heroUid === uid);
+      if (!units.length) { pushToast('⚠️ Add this hero to your team to duel (1v1 vs their Mirror).', 'error'); return; }
+      const foes = duelTeamFor(st, uid, mulberry32(seed));
+      const result = simulateBattle(units, foes, seed);
+      let line = '';
+      mutate((s) => {
+        line = recordDuel(s, uid, result.win);
+        applyHeroBattleLegacy(s, result.win, mulberry32(seed));
+        return true;
+      });
+      setBattle({ title: `🤺 Duel — Mirror Match`, result, rewardText: line, accent: '#38bdf8' });
+      if (result.win) sfx.victory(); else sfx.portal();
+    },
+    enterTournament: (uid) => {
+      let txt = '';
+      const ok = mutate((s) => { const r = enterTournament(s, uid); txt = r.text; return r.ok; });
+      pushToast(txt, ok === false ? 'error' : 'good');
+      if (ok !== false) sfx.summon();
+    },
+    fightTournament: () => {
+      const st = stateRef.current;
+      const seed = (Date.now() % 100000) | 0;
+      const units = teamUnits(st);
+      if (!units.length) { pushToast('⚠️ Assemble a team first (Heroes tab).', 'error'); return; }
+      const foes = tournamentTeamFor(st, mulberry32(seed));
+      if (!foes.length) { pushToast('No tournament running — enter a hero first.', 'error'); return; }
+      const result = simulateBattle(units, foes, seed);
+      let line = '';
+      mutate((s) => {
+        line = recordTournamentBattle(s, result.win);
+        const legacyNote = applyHeroBattleLegacy(s, result.win, mulberry32(seed));
+        if (legacyNote) line = `${line} ${legacyNote}`;
+        s.stats.battlesFought++; if (result.win) s.stats.battlesWon++;
+        return true;
+      });
+      setBattle({ title: `🏆 Tournament — Round ${st.tourneyStage}`, result, rewardText: `${result.win ? 'Victory' : 'Defeat'} · “${line}”`, accent: '#f59e0b' });
+      if (result.win) sfx.victory(); else sfx.portal();
     },
     forgeArtifact: () => {
       let txt = '';

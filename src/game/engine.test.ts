@@ -1,10 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import {
   canAfford, computeCapacity, costAtLevel, deserialize, enemyTeamForRealm, ensureStarterCity, fleetPower,
-  advanceGalacticDay, advise, ascend, applyHeroBattleLegacy, awakeningOptionsFor, awakeningStatus, awakenHero, bestBondsFor, bondKey, bondRelation, comboNameFor, hallOfFame, heroNemesisFor, heroNemesisTeam, legacyScore, recordHeroNemesisBattle, chooseTalent, classAdvantage, dnaOf, EQUIP_MAX_LEVEL, equipmentModsFor, equipmentUpgradeCost, equipItem, FORGE_TIERS, forgeEquipment, heroStatMods, masteryRankOf, masteryTitle, PERSONALITY_DIMS, personalityOf, respecTalents, rescueVariant, unequipItem, upgradeEquipment, variantStatus, fuseHeroes, fusionStatus, grantHeroXp, heroRankOf, isFavorite, nextLevelPreview, toggleFavorite, xpForLevel, adjustHeroLoyalty, councilChairOf, disasterRoll, heroLoyaltyOf, loyaltyTickHourly, revealSecretCiv, runGalacticElection, buildPlanetDefense, colonyDailyEvent, colonyDefensePower, colonyProduction, colonyTickHourly, planetDevOf, setPlanetSpecialization, setTradeRoute, surveyPlanet, upgradePlanet, beginSagaBoss, makeSagaDecision, sagaBossTeam, sagaBossWon, sagaEndingForScore, sagaHarmonyScore, sagaObjectiveStatus, assignCommander, assignGroupCommander, awardCommanderXp, commanderLevelOf, createFleetGroup, deleteFleetGroup, detachShip, fleetSynergyMult, fleetUpkeepPerSecond, groupPower, logisticsDiscount, maintainFleet, raiderPower, recruitCommander, readinessMult, returnShip, runFleetMission, setGroupFormation, spendReadiness, bondSummary, bossRushReward, bossRushTeam, buildMegastructureStage, civicPulse, civById, claimConquestTier, conquestStatus, declareWarOn, deepScanPlanet, defensePower, embargoCiv, fleetBattle, galacticNews, giftCiv, generateProceduralPlanet, districtBonusMap, districtsOf, exploreOutcome, forgeArtifact, isDiscovered, legacyBonusPct, pushChronicle, resolveInvasion, shipUpgradeCost, signPact, signTradePact, upgradeShip, marketMultiplier, npcCivilizations, pushJournal, realmStanding, generateTerrain, heroStats, mulberry32, nemesisReward, nemesisTeam, newGame, productionPerSecond, recordNemesisBattle, recoverSaveState, rollHero, rollLegend,
+  advanceGalacticDay, advise, ascend, applyHeroBattleLegacy, appointCouncil, councilBonusScale, councilDecision, councilFit, runAcademyTraining, questChapterFor, questTeamFor, recordQuestBattle, duelTeamFor, recordDuel, enterTournament, tournamentTeamFor, recordTournamentBattle, awakeningOptionsFor, awakeningStatus, awakenHero, bestBondsFor, bondKey, bondRelation, comboNameFor, hallOfFame, heroNemesisFor, heroNemesisTeam, legacyScore, recordHeroNemesisBattle, chooseTalent, classAdvantage, dnaOf, EQUIP_MAX_LEVEL, equipmentModsFor, equipmentUpgradeCost, equipItem, FORGE_TIERS, forgeEquipment, heroStatMods, masteryRankOf, masteryTitle, PERSONALITY_DIMS, personalityOf, respecTalents, rescueVariant, unequipItem, upgradeEquipment, variantStatus, fuseHeroes, fusionStatus, grantHeroXp, heroRankOf, isFavorite, nextLevelPreview, toggleFavorite, xpForLevel, adjustHeroLoyalty, councilChairOf, disasterRoll, heroLoyaltyOf, loyaltyTickHourly, revealSecretCiv, runGalacticElection, buildPlanetDefense, colonyDailyEvent, colonyDefensePower, colonyProduction, colonyTickHourly, planetDevOf, setPlanetSpecialization, setTradeRoute, surveyPlanet, upgradePlanet, beginSagaBoss, makeSagaDecision, sagaBossTeam, sagaBossWon, sagaEndingForScore, sagaHarmonyScore, sagaObjectiveStatus, assignCommander, assignGroupCommander, awardCommanderXp, commanderLevelOf, createFleetGroup, deleteFleetGroup, detachShip, fleetSynergyMult, fleetUpkeepPerSecond, groupPower, logisticsDiscount, maintainFleet, raiderPower, recruitCommander, readinessMult, returnShip, runFleetMission, setGroupFormation, spendReadiness, bondSummary, bossRushReward, bossRushTeam, buildMegastructureStage, civicPulse, civById, claimConquestTier, conquestStatus, declareWarOn, deepScanPlanet, defensePower, embargoCiv, fleetBattle, galacticNews, giftCiv, generateProceduralPlanet, districtBonusMap, districtsOf, exploreOutcome, forgeArtifact, isDiscovered, legacyBonusPct, pushChronicle, resolveInvasion, shipUpgradeCost, signPact, signTradePact, upgradeShip, marketMultiplier, npcCivilizations, pushJournal, realmStanding, generateTerrain, heroStats, mulberry32, nemesisReward, nemesisTeam, newGame, productionPerSecond, recordNemesisBattle, recoverSaveState, rollHero, rollLegend,
   serialize, simulateBattle, spend, teamUnits, tick, tradeSell, upgradeCost,
 } from './engine';
-import { ALL_HEROES, CAMPAIGN, EQUIPMENT, FUSIONS, HEROES, VARIANTS, buildingDef, equipmentById, heroDef, talentsForClass } from './data';
+import { ALL_HEROES, ACADEMY, CAMPAIGN, COUNCIL_ROLES, EQUIPMENT, FUSIONS, HEROES, SHIPS, VARIANTS, buildingDef, equipmentById, heroDef, talentsForClass } from './data';
 import { GRID } from './types';
 import type { GameState, OwnedHero } from './types';
 import type { CombatUnit } from './types';
@@ -1600,5 +1600,147 @@ describe('Infinite Multiverse M3 — bonds, combos, nemeses, legacy', () => {
     const fame = hallOfFame(s, 2);
     expect(fame[0].hero.uid).toBe('L1');
     expect(fame[0].score).toBe(50 + 80 + 75 + 20 + 100);
+  });
+});
+
+describe('Infinite Multiverse M4 — academy, quests, council, duels, tournament', () => {
+  const hero = (uid: string, heroId: string, level = 20): OwnedHero => ({ uid, heroId, level, xp: 0, stars: 3, artifactId: null, skillLevel: 2 });
+  it('academy training: real costs, cooldowns, mastery/bond rewards, mentor requirement', () => {
+    const s = newGame();
+    const h = hero('ac1', 'kael', 10);
+    const mentor = hero('ac2', 'nyx', 30);
+    s.heroes = [h, mentor];
+    s.team = ['ac1', 'ac2'];
+    s.resources.credits = 10000; s.resources.crystals = 1000; s.resources.rareMatter = 1000;
+    const now = 1_000_000;
+    const r1 = runAcademyTraining(s, 'ac1', 'combat', now);
+    expect(r1.ok).toBe(true);
+    expect(h.masteryXp).toBe(18);
+    expect(h.lastTrainAt).toBe(now);
+    expect(runAcademyTraining(s, 'ac1', 'combat', now + 1000).ok).toBe(false); // cooldown
+    expect(runAcademyTraining(s, 'ac1', 'combat', now + 121_000).ok).toBe(true);
+    const r3 = runAcademyTraining(s, 'ac1', 'mentor', now + 500_000);
+    expect(r3.ok).toBe(true);
+    expect(s.bondXp[bondKey('ac1', 'ac2')]).toBeGreaterThanOrEqual(12);
+    expect(mentor.masteryXp).toBe(8);
+    // no eligible mentor
+    const s2 = newGame();
+    s2.heroes = [hero('ac9', 'kael', 50)];
+    s2.team = ['ac9'];
+    s2.resources.credits = 10000;
+    expect(runAcademyTraining(s2, 'ac9', 'mentor', now).ok).toBe(false);
+    expect(ACADEMY.map((a) => a.id)).toContain('tactics');
+  });
+  it('personal quests advance chapters, grant choices, and open the awakening gate', () => {
+    const s = newGame();
+    const h = hero('q1', 'kael', 30);
+    s.heroes = [h];
+    s.team = ['q1'];
+    const ch0 = questChapterFor(s, 'q1')!;
+    expect(ch0.index).toBe(0);
+    expect(ch0.title).toContain('First Trial');
+    expect(questTeamFor(s, 'q1', () => 0.5)).toHaveLength(2);
+    expect(recordQuestBattle(s, 'q1', false, 'might')).toContain('Defeat');
+    expect(questChapterFor(s, 'q1')?.index).toBe(0);
+    const xp0 = h.masteryXp ?? 0;
+    recordQuestBattle(s, 'q1', true, 'might');
+    expect(h.masteryXp).toBe(xp0 + 40);
+    expect(questChapterFor(s, 'q1')?.index).toBe(1);
+    const fr0 = s.resources.fragments;
+    recordQuestBattle(s, 'q1', true, 'insight');
+    expect(s.resources.fragments).toBeGreaterThan(fr0);
+    recordQuestBattle(s, 'q1', true, 'might');
+    expect(questChapterFor(s, 'q1')).toBeNull();
+    expect(h.questsDone).toBe(3);
+    // awakening gate: quest complete substitutes for mastery rank 3
+    const opts = awakeningOptionsFor(heroDef('kael'));
+    s.resources.darkEnergy = 5000; s.resources.fragments = 5000; s.resources.rareMatter = 5000; s.resources.crystals = 5000; s.resources.titanium = 50000;
+    expect(awakeningStatus(s, h, opts[0].id).ready).toBe(true);
+  });
+  it('council: fit scores, one-seat rule, decision effects + cooldown, and real bonus hooks', () => {
+    const s = newGame();
+    const strat = hero('co1', 'orun', 20);
+    const sci = hero('co2', 'orun', 20);
+    s.heroes = [strat, hero('co3', 'sister', 20)];
+    s.team = ['co1'];
+    for (const role of COUNCIL_ROLES) {
+      const fit = councilFit(role.id, heroDef('orun'));
+      expect(fit).toBeGreaterThanOrEqual(5);
+      expect(fit).toBeLessThanOrEqual(100);
+    }
+    expect(councilBonusScale(s, 'guardian')).toBe(0);
+    expect(appointCouncil(s, 'strategist', 'co1').ok).toBe(true);
+    expect(councilBonusScale(s, 'strategist')).toBeGreaterThan(0);
+    // one hero, one seat: moving co1 to science vacates strategist
+    expect(appointCouncil(s, 'science', 'co1').ok).toBe(true);
+    expect(s.council.strategist).toBeUndefined();
+    expect(s.council.science).toBe('co1');
+    // decisions + cooldown (60s)
+    const now = 5_000_000;
+    const cry0 = s.resources.crystals;
+    expect(councilDecision(s, 'science', 1, () => 0.5, now).ok).toBe(true);
+    expect(s.resources.crystals).toBeGreaterThan(cry0); // 'Publish findings' grants +150 crystals
+    expect(councilDecision(s, 'science', 1, () => 0.5, now + 1000).ok).toBe(false);
+    expect(councilDecision(s, 'science', 1, () => 0.5, now + 61_000).ok).toBe(true);
+    expect(councilDecision(s, 'intel', 0, () => 0.5, now).ok).toBe(false); // vacant seat
+    // guardian hook: defense power rises with a fit guardian appointed
+    const base = newGame();
+    base.heroes = [hero('g1', 'kael', 20)];
+    base.buildings.push({ uid: 'test-tower', typeId: 'defense', x: 0, y: 0, level: 10, status: 'active', endsAt: 0 });
+    const defBefore = defensePower(base);
+    appointCouncil(base, 'guardian', 'g1');
+    expect(defensePower(base)).toBeGreaterThan(defBefore);
+    // diplomat hook: trade credits rise
+    const mkTrade = () => { const st = newGame(); st.heroes = [hero('d1', 'sister', 20)]; st.resources.titanium = 100; return st; };
+    const tA = mkTrade(); const tB = mkTrade();
+    appointCouncil(tB, 'diplomat', 'd1');
+    const nowT = 777_000_000;
+    const gainA = tradeSell(tA, 'titanium', 50, nowT);
+    const gainB = tradeSell(tB, 'titanium', 50, nowT);
+    expect(gainB).toBeGreaterThan(gainA);
+    // exploration hook: credit production rises
+    const pA = newGame(); pA.heroes = [hero('x1', 'khar', 20)];
+    const pB = newGame(); pB.heroes = [hero('x1', 'khar', 20)];
+    appointCouncil(pB, 'exploration', 'x1');
+    expect((productionPerSecond(pB).credits ?? 0)).toBeGreaterThan(productionPerSecond(pA).credits ?? 0);
+    // strategist hook: fleet power rises
+    const fA = newGame(); fA.heroes = [hero('s1', 'orun', 20)]; fA.ships[SHIPS[0].id] = 3;
+    const fB = newGame(); fB.heroes = [hero('s1', 'orun', 20)]; fB.ships[SHIPS[0].id] = 3;
+    appointCouncil(fB, 'strategist', 's1');
+    expect(fleetPower(fB)).toBeGreaterThan(fleetPower(fA));
+  });
+  it('duels scale a mirror; tournament bracket progresses to champion rewards', () => {
+    const s = newGame();
+    const h = hero('du1', 'kael', 25);
+    s.heroes = [h];
+    s.team = ['du1'];
+    s.resources.credits = 99999;
+    const m1 = duelTeamFor(s, 'du1', () => 0.5)[0];
+    expect(m1.name).toContain('Mirror');
+    const cr0 = s.resources.credits;
+    expect(recordDuel(s, 'du1', true)).toContain('Duel won');
+    expect(s.resources.credits).toBeGreaterThan(cr0);
+    const m2 = duelTeamFor(s, 'du1', () => 0.5)[0];
+    expect(m2.atk).toBeGreaterThan(m1.atk);
+    // tournament gates
+    expect(enterTournament(s, 'du1').ok).toBe(true);
+    expect(enterTournament(s, 'du1').ok).toBe(false); // already running
+    expect(tournamentTeamFor(s, () => 0.5)).toHaveLength(2);
+    expect(recordTournamentBattle(s, false)).toContain('retained');
+    expect(s.tourneyStage).toBe(1);
+    recordTournamentBattle(s, true);
+    expect(s.tourneyStage).toBe(2);
+    recordTournamentBattle(s, true);
+    expect(s.tourneyStage).toBe(3);
+    expect(tournamentTeamFor(s, () => 0.5)).toHaveLength(3);
+    const cr1 = s.resources.credits;
+    const champ = recordTournamentBattle(s, true);
+    expect(champ).toContain('CHAMPION');
+    expect(s.resources.credits).toBeGreaterThan(cr1 + 1000);
+    expect(s.tourneyStage).toBe(0);
+    const low = newGame();
+    low.heroes = [hero('du2', 'kael', 5)];
+    low.resources.credits = 99999;
+    expect(enterTournament(low, 'du2').ok).toBe(false); // level gate
   });
 });

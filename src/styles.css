@@ -1015,3 +1015,7 @@ input[type="range"] { width: 100%; accent-color: #22d3ee; padding: 4px 0; }
 
 /* ---- Infinite Multiverse M3: evolved bonds ---- */
 .bond-evo-box { display: grid; gap: 4px; background: rgba(8,15,36,.55); border: 1px solid rgba(45,212,191,.25); border-radius: 10px; padding: 10px 12px; margin: 4px 0; }
+
+/* ---- Infinite Multiverse M4: academy/council ---- */
+.academy-box { display: grid; gap: 4px; background: rgba(8,15,36,.55); border: 1px solid rgba(245,158,11,.25); border-radius: 10px; padding: 10px 12px; margin: 4px 0; }
+.council-lab { border-color: rgba(245,158,11,.35); }

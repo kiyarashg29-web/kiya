@@ -1,5 +1,5 @@
 import type {
-  ArtifactDef, AwakeningDef, BuildingDef, CommanderDef, EquipmentDef, FusionDef, HeroDef, MissionDef, PlanetDef, RealmDef, SagaBossDef, SagaChapterDef, ShipDef, TalentDef, VariantDef, StatKey, Stats, TechDef, HeroBond, Cost } from './types';
+  AcademyActivity, ArtifactDef, AwakeningDef, BuildingDef, CommanderDef, CouncilRoleDef, EquipmentDef, FusionDef, HeroDef, MissionDef, PlanetDef, RealmDef, SagaBossDef, SagaChapterDef, ShipDef, TalentDef, VariantDef, StatKey, Stats, TechDef, HeroBond, Cost } from './types';
 
 export const RESOURCE_META: Record<string, { name: string; icon: string; color: string }> = {
   energy: { name: 'Energy', icon: '⚡', color: '#facc15' },
@@ -539,6 +539,28 @@ export const EQUIPMENT_SETS: Record<string, { name: string; bonus: Partial<Recor
   eclipse: { name: 'Eclipse', bonus: { atk: 10, spd: 6 } },
   storm: { name: 'Storm', bonus: { atk: 10, spd: 8 } },
 };
+
+// ---- Infinite Multiverse M4: Training Academy, Hero Council, personal quests ----
+export const ACADEMY: AcademyActivity[] = [
+  { id: 'combat', name: 'Combat Training', icon: '⚔️', cost: [{ resource: 'credits', amount: 150 }], cooldownSec: 120, masteryXp: 18, heroXp: 30, desc: 'Sparring and live-fire drills. +18 mastery XP, +30 hero XP.' },
+  { id: 'tactics', name: 'Tactical Simulations', icon: '♟️', cost: [{ resource: 'credits', amount: 300 }, { resource: 'crystals', amount: 40 }], cooldownSec: 240, masteryXp: 26, heroXp: 15, bondTeamXp: 6, desc: 'War-gaming the Rift. +26 mastery XP; whole team +6 bond XP.' },
+  { id: 'ability', name: 'Ability Mastery Drills', icon: '🧪', cost: [{ resource: 'credits', amount: 250 }, { resource: 'rareMatter', amount: 25 }], cooldownSec: 300, masteryXp: 34, heroXp: 10, desc: 'Deep repetition of signature techniques. +34 mastery XP.' },
+  { id: 'team', name: 'Team Exercises', icon: '🤝', cost: [{ resource: 'credits', amount: 200 }], cooldownSec: 240, masteryXp: 10, heroXp: 10, bondTeamXp: 14, desc: 'Formation work. Team +14 bond XP, +10 mastery XP for the trainee.' },
+  { id: 'mentor', name: 'Mentorship Session', icon: '🧑🏫', cost: [{ resource: 'credits', amount: 180 }], cooldownSec: 300, masteryXp: 22, heroXp: 15, needsMentor: true, desc: 'A higher-level teammate coaches the trainee. +22 mastery XP, +12 bond XP with mentor.' },
+];
+export const COUNCIL_ROLES: CouncilRoleDef[] = [
+  { id: 'strategist', name: 'War Strategist', icon: '♟️', desc: 'Plans campaigns and fleet doctrine.', bonusText: '+8% battle loot, +4% fleet power (scaled by fit)' },
+  { id: 'science', name: 'Science Director', icon: '🔬', desc: 'Directs the laboratories.', bonusText: 'Research finishes up to 20% faster (scaled by fit)' },
+  { id: 'intel', name: 'Intelligence Chief', icon: '🕵️', desc: 'Runs covert acquisition.', bonusText: 'Up to +10pts artifact find chance after battles' },
+  { id: 'guardian', name: 'Guardian', icon: '🛡️', desc: 'Owns home-world defense.', bonusText: '+6% defense power (scaled by fit)' },
+  { id: 'diplomat', name: 'Diplomat', icon: '🕊️', desc: 'Negotiates trade terms.', bonusText: 'Up to +15% credits from selling resources' },
+  { id: 'exploration', name: 'Exploration Leader', icon: '🧭', desc: 'Charts new lanes.', bonusText: 'Up to +10% credit production' },
+];
+export const QUEST_CHAPTER_TITLES = [
+  { title: 'The First Trial', text: 'A personal threat surfaces from {name}\'s past. Face it alone.' },
+  { title: 'The Broken Oath', text: 'Allies question {name}\'s path. Prove the oath still holds.' },
+  { title: 'The Name in the Rift', text: 'The thing that made {name} must finally answer for it.' },
+];
 
 export const VARIANTS: VariantDef[] = [
   {

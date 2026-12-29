@@ -90,8 +90,12 @@ export interface OwnedHero {
   lastTrainAt?: number;
   bossKills?: number;
   fusionCount?: number;
+  duelWins?: number;
+  questsDone?: number;
 }
 export interface HeroNemesisTrack { name: string; emoji: string; battles: number; wins: number; losses: number; intensity: number; defeated: boolean; }
+export interface AcademyActivity { id: string; name: string; icon: string; cost: Cost[]; cooldownSec: number; masteryXp: number; heroXp: number; bondTeamXp?: number; needsMentor?: boolean; desc: string; }
+export interface CouncilRoleDef { id: string; name: string; icon: string; desc: string; bonusText: string; }
 export interface OwnedItem { uid: string; itemDefId: string; level: number; equippedTo: string | null; }
 export interface VariantDef { id: string; baseHeroId: string; chance: number; cost: Cost[]; echoText: string; def: HeroDef; }
 export interface TalentDef { id: string; name: string; cls: string; path: string; tier: number; stat: 'atk' | 'hp' | 'def' | 'spd'; pct: number; desc: string; }
@@ -293,6 +297,9 @@ export interface GameState {
   heroQuests: Record<string, number>; // heroId -> personal quest chapter reached (M4)
   equipment: OwnedItem[]; // legendary equipment inventory (M4)
   heroNemesis: Record<string, HeroNemesisTrack>; // per-hero nemesis tracks (M3)
+  councilCd: Record<string, number>; // council decision cooldowns (M4)
+  tourneyStage: number; // personal tournament round 0=idle, 1..3 (M4)
+  tourneyHero: string; // uid entered in the tournament (M4)
   councilChair: string; // V17 Galactic Council chair: 'player' | civId | '' (none yet)
   lastElectionDay: number;
   alliance: { name: string; level: number; points: number } | null;

@@ -1,11 +1,11 @@
 import { useState } from 'react';
 import {
   ACHIEVEMENTS, ALL_HEROES, ARTIFACTS, BUILDINGS, CAMPAIGN, DAILY_POOL, DYNAMIC_EVENTS, HEROES, LEGEND_CAMPAIGN, LEGEND_HEROES, MEGASTRUCTURE, PLANETS, REALMS, RESOURCE_META,
-  COMMANDERS, COMMANDER_RECRUIT_COST, FUSIONS, SAGA_CHAPTERS, VARIANTS, SHIPS, SIMULATED_RIVALS, TECHS, artifactDef, equipmentById, sagaBossDef, buildingDef, heroDef, planetDef, realmDef, shipDef, talentsForClass, techDef,
+  ACADEMY, COMMANDERS, COMMANDER_RECRUIT_COST, COUNCIL_ROLES, FUSIONS, SAGA_CHAPTERS, VARIANTS, SHIPS, SIMULATED_RIVALS, TECHS, artifactDef, equipmentById, sagaBossDef, buildingDef, heroDef, planetDef, realmDef, shipDef, talentsForClass, techDef,
 } from '../game/data';
 import {
   LEGEND_SUMMON_COST, SUMMON_COST, SUMMON10_COST, advise, bondSummary, canAfford, civicPulse, districtsOf, FORMATIONS, FORGE_COST, galacticNews, isDiscovered, shipUpgradeCost, npcCivilizations, realmStanding, defensePower, empirePower, evolutionCost, explorationMultiplier,
-  alliedSupportPower, commanderLevelOf, sagaObjectiveStatus, fusionStatus, heroRankOf, isFavorite, nextLevelPreview, dnaOf, personalityOf, variantStatus, masteryRankOf, masteryTitle, MASTERY_THRESHOLDS, awakeningOptionsFor, awakeningStatus, equipmentUpgradeCost, talentRespecCost, FORGE_TIERS, bondRelation, bestBondsFor, heroNemesisFor, legacyScore, DEV_TIERS, DEV_UPGRADE_COSTS, PLANET_SURVEY_COST, devTierName, planetDefenseCost, planetDevOf, fleetPower, fleetUpkeepPerSecond, groupPower, CONQUEST_TIERS, conquestStatus, heroPower, heroStats, maintainFleetCost, planetExploreRewards, productionPerSecond, synergyBonus, xpForLevel,
+  alliedSupportPower, commanderLevelOf, sagaObjectiveStatus, fusionStatus, heroRankOf, isFavorite, nextLevelPreview, dnaOf, personalityOf, variantStatus, masteryRankOf, masteryTitle, MASTERY_THRESHOLDS, awakeningOptionsFor, awakeningStatus, equipmentUpgradeCost, talentRespecCost, FORGE_TIERS, bondRelation, bestBondsFor, heroNemesisFor, legacyScore, councilFit, questChapterFor, hallOfFame, DEV_TIERS, DEV_UPGRADE_COSTS, PLANET_SURVEY_COST, devTierName, planetDefenseCost, planetDevOf, fleetPower, fleetUpkeepPerSecond, groupPower, CONQUEST_TIERS, conquestStatus, heroPower, heroStats, maintainFleetCost, planetExploreRewards, productionPerSecond, synergyBonus, xpForLevel,
 } from '../game/engine';
 import { sfx } from '../game/audio';
 import HeroPortrait from './HeroPortrait';
@@ -57,6 +57,13 @@ export interface GameActions {
   fuseHeroes: (recipeId: string) => void;
   rescueVariant: (variantId: string) => void;
   fightHeroNemesis: (uid: string) => void;
+  trainAcademy: (uid: string, activityId: string) => void;
+  appointCouncil: (roleId: string, uid: string) => void;
+  councilDecision: (roleId: string, choiceIdx: number) => void;
+  fightQuest: (uid: string, choice: string) => void;
+  duel: (uid: string) => void;
+  enterTournament: (uid: string) => void;
+  fightTournament: () => void;
   chooseTalent: (uid: string, talentId: string) => void;
   respecTalents: (uid: string) => void;
   awakenHero: (uid: string, pathId: string) => void;
@@ -318,6 +325,32 @@ export function HeroesView({ s, act }: { s: GameState; act: GameActions }) {
                     <button className="btn btn-small" onClick={() => act.fightHeroNemesis(sel.uid)}>⚔️ Challenge</button></span>
                 ) : null; })()}
               </div>
+              <div className="academy-box">
+                <b>🎓 Training Academy</b>
+                {ACADEMY.map((a2) => {
+                  const readyAt = (sel.lastTrainAt ?? 0) + a2.cooldownSec * 1000;
+                  const cooling = Date.now() < readyAt;
+                  return (
+                    <span key={a2.id} className="talent-row"><i>{a2.icon} <b>{a2.name}</b> <small className="muted">{a2.desc} Cost: {a2.cost.map((c) => `${c.amount} ${c.resource}`).join(', ')}</small></i>
+                      <button className="btn btn-small" disabled={cooling} onClick={() => act.trainAcademy(sel.uid, a2.id)}>{cooling ? `Ready ${Math.ceil((readyAt - Date.now()) / 1000)}s` : 'Train'}</button></span>
+                  );
+                })}
+                <b>📖 Personal Quest</b>
+                {(() => {
+                  const ch = questChapterFor(s, sel.uid);
+                  if (!ch) return <small className="muted">Quest complete ✓ — this hero's saga is written.</small>;
+                  const locked = sel.level < ch.reqLevel || masteryRankOf(sel) < ch.reqMastery;
+                  return (
+                    <span className="talent-row"><i>Chapter {ch.index + 1}/3 — <b>{ch.title}</b> <small className="muted">{ch.text} (needs Lv{ch.reqLevel}, Mastery {ch.reqMastery})</small></i>
+                      <span>
+                        <button className="btn btn-small" disabled={locked} onClick={() => act.fightQuest(sel.uid, 'might')}>{locked ? '🔒 Locked' : '⚔️ Fight · Might'}</button>{' '}
+                        <button className="btn btn-small" disabled={locked} onClick={() => act.fightQuest(sel.uid, 'insight')}>⚔️ Fight · Insight</button>
+                      </span></span>
+                  );
+                })()}
+                <span className="talent-row"><i>🤺 Mirror duels <small className="muted">(1v1 vs a scaling copy of {d.name}; wins make the Mirror stronger)</small></i>
+                  <button className="btn btn-small" onClick={() => act.duel(sel.uid)}>⚔️ Duel ({sel.duelWins ?? 0}W)</button></span>
+              </div>
               {d.universe && (
                 <div className="legend-lore">
                   <div className="ability-block"><b>🌌 Universe</b><span>{d.universe} · Synergy tag: {d.synergyTag}</span></div>
@@ -391,6 +424,72 @@ export function HeroesView({ s, act }: { s: GameState; act: GameActions }) {
               </article>
             );
           })}
+        </div>
+      </section>
+
+      <section className="panel council-lab">
+        <h3>🏛️ Hero Council, Hall of Fame & Champion Tournament</h3>
+        <p className="muted">Appoint heroes by personality fit — bonuses scale with fit and apply everywhere: Strategist boosts battle loot & fleet power, Science Director speeds research, Intelligence Chief raises artifact finds, Guardian strengthens defenses, Diplomat improves trade prices, Exploration Leader lifts credit production. Council decisions cost nothing but take 60s to prepare.</p>
+        <div className="cards-grid">
+          {COUNCIL_ROLES.map((role) => {
+            const appointee = s.heroes.find((x) => x.uid === s.council?.[role.id]);
+            const decisions: [string, string] = {
+              strategist: ['Desperation drills', 'War taxes'], science: ['Rush breakthrough', 'Publish findings'],
+              intel: ['Deep cover', 'Cache raid (70%)'], guardian: ['Requisition plating', 'Show of force'],
+              diplomat: ['Trade summit', 'Gift exchange'], exploration: ['Chart jump lanes', 'Salvage sweep'],
+            }[role.id] as [string, string];
+            return (
+              <article key={role.id} className="card">
+                <h4>{role.icon} {role.name}</h4>
+                <p className="muted">{role.desc}<br />{role.bonusText}</p>
+                <label className="field">Seat holder
+                  <select value={s.council?.[role.id] ?? ''} onChange={(e) => { if (e.target.value) act.appointCouncil(role.id, e.target.value); }}>
+                    <option value="">— vacant —</option>
+                    {s.heroes.map((h) => <option key={h.uid} value={h.uid}>{heroDef(h.heroId).name} (fit {councilFit(role.id, heroDef(h.heroId))})</option>)}
+                  </select>
+                </label>
+                {appointee && <p className="muted">Now: <b>{heroDef(appointee.heroId).name}</b> · fit {councilFit(role.id, heroDef(appointee.heroId))}/100</p>}
+                <div className="card-foot">
+                  <button className="btn btn-small" disabled={!appointee} onClick={() => act.councilDecision(role.id, 0)}>{decisions[0]}</button>
+                  <button className="btn btn-small" disabled={!appointee} onClick={() => act.councilDecision(role.id, 1)}>{decisions[1]}</button>
+                </div>
+              </article>
+            );
+          })}
+          <article className="card">
+            <h4>🏆 Hall of Fame</h4>
+            {hallOfFame(s, 8).map(({ hero, score }, i) => (
+              <p key={hero.uid} className="muted">#{i + 1} {heroDef(hero.heroId).emoji} <b>{heroDef(hero.heroId).name}</b> — legacy {score} · {masteryTitle(hero)} · {hero.battles ?? 0} battles</p>
+            ))}
+          </article>
+          <article className="card">
+            <h4>🏆 Champion Tournament <small className="muted">(local bracket)</small></h4>
+            <p className="muted">{(s.tourneyStage ?? 0) > 0
+              ? `Round ${s.tourneyStage}/3 — ${heroDef(s.heroes.find((x) => x.uid === s.tourneyHero)?.heroId ?? 'kael').name} is fighting. Win all 3 rounds for the crown (3000⬢, 80🌑, 150✦).`
+              : 'Entry: 1000⬢, hero Lv15+. Three bracket rounds against escalating local contenders.'}</p>
+            {(s.tourneyStage ?? 0) > 0 ? (
+              <button className="btn btn-gold" onClick={() => act.fightTournament()}>⚔️ Fight Round {s.tourneyStage}</button>
+            ) : (
+              <label className="field">Enter hero
+                <select defaultValue="" onChange={(e) => { if (e.target.value) act.enterTournament(e.target.value); }}>
+                  <option value="">— pick a hero (Lv15+) —</option>
+                  {s.heroes.filter((h) => h.level >= 15).map((h) => <option key={h.uid} value={h.uid}>{heroDef(h.heroId).name} Lv{h.level}</option>)}
+                </select>
+              </label>
+            )}
+          </article>
+          <article className="card">
+            <h4>🕸️ Relationship Network</h4>
+            {Object.entries(s.bondXp ?? {}).filter(([, xp]) => xp >= 60).sort((a, b) => b[1] - a[1]).slice(0, 10).map(([key, xp]) => {
+              const [ua, ub] = key.split('::');
+              const ha = s.heroes.find((x) => x.uid === ua);
+              const hb = s.heroes.find((x) => x.uid === ub);
+              if (!ha || !hb) return null;
+              const rel = bondRelation(s, ua, ub);
+              return <p key={key} className="muted"><b>{heroDef(ha.heroId).name}</b> ↔ <b>{heroDef(hb.heroId).name}</b> — {rel.kind} · {rel.tier} ({xp} XP)</p>;
+            })}
+            {Object.entries(s.bondXp ?? {}).filter(([, xp]) => xp >= 60).length === 0 && <p className="muted">No strong bonds yet — fight heroes side by side to grow them.</p>}
+          </article>
         </div>
       </section>
 

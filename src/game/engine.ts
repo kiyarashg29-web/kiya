@@ -1,5 +1,5 @@
 import {
-  ARTIFACTS, AWAKENING_BY_DNA, AWAKENINGS, BUILDINGS, COMMANDER_RECRUIT_COST, COMMANDERS, EQUIPMENT, EQUIPMENT_SETS, FUSIONS, HEROES, LEGEND_HEROES, PLANETS, RARITY_WEIGHT, REALMS, SAGA_BOSSES, SAGA_CHAPTERS, SHIPS, TALENTS, TECHS, VARIANTS, awakeningById, equipmentById, talentById, talentsForClass,
+  ACADEMY, ARTIFACTS, AWAKENING_BY_DNA, AWAKENINGS, BUILDINGS, COMMANDER_RECRUIT_COST, COMMANDERS, COUNCIL_ROLES, EQUIPMENT, EQUIPMENT_SETS, FUSIONS, HEROES, LEGEND_HEROES, PLANETS, QUEST_CHAPTER_TITLES, RARITY_WEIGHT, REALMS, SAGA_BOSSES, SAGA_CHAPTERS, SHIPS, TALENTS, TECHS, VARIANTS, awakeningById, equipmentById, talentById, talentsForClass,
   artifactDef, buildingDef, commanderDef, heroDef, planetDef, realmDef, sagaBossDef, shipDef, techDef,
 } from './data';
 import type {
@@ -112,6 +112,7 @@ export function productionPerSecond(s: GameState): Partial<Resources> {
   const civic = civicPulse(s).productionMult;
   const legacy = 1 + legacyBonusPct(s) / 100;
   (Object.keys(out) as (keyof Resources)[]).forEach((r) => { out[r] = (out[r] ?? 0) * eco2 * art * civic * legacy; });
+  out.credits = (out.credits ?? 0) * (1 + 0.10 * councilBonusScale(s, 'exploration'));
   out.credits = (out.credits ?? 0) - fleetUpkeepPerSecond(s);
   const megaStage = s.projects[MEGASTRUCTURE.id] ?? 0;
   if (megaStage > 0 && out.energy) out.energy *= 1 + megaStage * 0.15;
@@ -128,7 +129,7 @@ export function defensePower(s: GameState): number {
     p += (buildingDef(b.typeId).defense ?? 0) * b.level * (dMult.get(b.uid) ?? 1);
   }
   const colonyDef = colonyDefensePower(s);
-  return Math.round((p * (1 + (s.tech['def-1'] ?? 0) * 0.10 + (s.tech['def-2'] ?? 0) * 0.25) * formationDefenseMult(s, s.ships) * commanderDefenseMult(s)) + colonyDef);
+  return Math.round((p * (1 + (s.tech['def-1'] ?? 0) * 0.10 + (s.tech['def-2'] ?? 0) * 0.25) * formationDefenseMult(s, s.ships) * commanderDefenseMult(s)) * (1 + 0.06 * councilBonusScale(s, 'guardian')) + colonyDef);
 }
 
 export function fleetPower(s: GameState): number {
@@ -136,7 +137,7 @@ export function fleetPower(s: GameState): number {
   for (const [id, n] of Object.entries(s.ships)) p += shipDef(id).power * n * (1 + (s.fleetUpgrades[id] ?? 0) * 0.08);
   const mult = 1 + (s.tech['fleet-1'] ?? 0) * 0.10 + (s.tech['fleet-2'] ?? 0) * 0.20;
   const hasFleetcmd = s.buildings.some((b) => b.typeId === 'fleetcmd' && b.status === 'active');
-  return Math.round(p * mult * (hasFleetcmd ? 1.15 : 1) * formationFleetMult(s, s.ships) * commanderFleetMultFor(s, s.mainCommander, s.formation) * fleetSynergyMult(s.ships) * readinessMult(s));
+  return Math.round(p * mult * (hasFleetcmd ? 1.15 : 1) * formationFleetMult(s, s.ships) * commanderFleetMultFor(s, s.mainCommander, s.formation) * fleetSynergyMult(s.ships) * readinessMult(s) * (1 + 0.04 * councilBonusScale(s, 'strategist')));
 }
 
 export function heroPower(s: GameState, h: OwnedHero): number {
@@ -239,6 +240,9 @@ export function newGame(): GameState {
     heroQuests: {},
     equipment: [],
     heroNemesis: {},
+    councilCd: {},
+    tourneyStage: 0,
+    tourneyHero: '',
     councilChair: '',
     lastElectionDay: 0,
     galCivs: initialGalCivs(),
@@ -680,7 +684,7 @@ export function tradeSell(s: GameState, resource: keyof Resources, amount: numbe
   const n = Math.min(have, Math.floor(amount));
   if (n <= 0) return 0;
   s.resources[resource] -= n;
-  const credits = Math.round(n * tradeRateFor(s, resource, now));
+  const credits = Math.round(n * tradeRateFor(s, resource, now) * (1 + 0.15 * councilBonusScale(s, 'diplomat')));
   gain(s, { credits }, false);
   return credits;
 }
@@ -2372,7 +2376,7 @@ export function awakeningStatus(s: GameState, h: OwnedHero, pathId: string): { r
   if (h.awakened) return { ready: false, reason: `Already awakened: ${awakeningById(h.awakened)?.name}.` };
   if (!awakeningOptionsFor(heroDef(h.heroId)).some((o) => o.id === pathId)) return { ready: false, reason: 'This awakening is not written in the hero\'s DNA.' };
   if (h.level < 25) return { ready: false, reason: `Requires level 25 (now ${h.level}).` };
-  if (masteryRankOf(h) < 3) return { ready: false, reason: `Requires Mastery rank 3+ (now rank ${masteryRankOf(h)} — fight with this hero to grow mastery).` };
+  if (masteryRankOf(h) < 3 && (s.heroQuests?.[h.uid] ?? 0) < 3) return { ready: false, reason: `Requires Mastery rank 3+ or a completed personal quest (now rank ${masteryRankOf(h)} — fight/train this hero, or finish their quest chapters).` };
   if (!canAfford(s, aw.cost)) return { ready: false, reason: `Needs ${aw.cost.map((c) => `${c.amount} ${c.resource}`).join(', ')}.` };
   return { ready: true, reason: 'Ready to awaken.' };
 }
@@ -2643,6 +2647,248 @@ export function hallOfFame(s: GameState, limit = 10): { hero: OwnedHero; score: 
     .map((hero) => ({ hero, score: legacyScore(s, hero) }))
     .sort((a, b) => b.score - a.score)
     .slice(0, limit);
+}
+
+
+// ---------------------------------------------------------------------------
+// Infinite Multiverse M4 — Training Academy, personal quests, Hero Council,
+// duels & the Champion Tournament (local simulation, real combat engine).
+// ---------------------------------------------------------------------------
+export function runAcademyTraining(s: GameState, uid: string, activityId: string, now = Date.now()): DiploResult {
+  const h = s.heroes.find((x) => x.uid === uid);
+  if (!h) return { ok: false, text: 'Hero not found.' };
+  const act = ACADEMY.find((a) => a.id === activityId);
+  if (!act) return { ok: false, text: 'Unknown training activity.' };
+  const last = h.lastTrainAt ?? 0;
+  const readyAt = last + act.cooldownSec * 1000;
+  if (now < readyAt) return { ok: false, text: `${heroDef(h.heroId).name} is still recovering — ${act.name} ready in ${Math.ceil((readyAt - now) / 1000)}s.` };
+  if (!canAfford(s, act.cost)) return { ok: false, text: `${act.name} needs ${act.cost.map((c) => `${c.amount} ${c.resource}`).join(', ')}.` };
+  let mentor: OwnedHero | undefined;
+  if (act.needsMentor) {
+    mentor = s.heroes.filter((x) => x.uid !== uid && x.level > h.level).sort((x, y) => y.level - x.level)[0];
+    if (!mentor) return { ok: false, text: 'Mentorship needs a higher-level teammate in your roster.' };
+  }
+  spend(s, act.cost);
+  h.lastTrainAt = now;
+  const before = masteryRankOf(h);
+  h.masteryXp = (h.masteryXp ?? 0) + act.masteryXp;
+  grantHeroXp(s, h, act.heroXp);
+  const notes: string[] = [`${act.icon} ${heroDef(h.heroId).name} completes ${act.name}: +${act.masteryXp} mastery XP, +${act.heroXp} hero XP.`];
+  if (masteryRankOf(h) > before) notes.push(`🎖️ Mastery rank ${masteryRankOf(h)} — ${masteryTitle(h)}!`);
+  if (act.bondTeamXp) {
+    s.bondXp = s.bondXp ?? {};
+    for (const other of s.team) {
+      if (other === uid) continue;
+      const k = bondKey(uid, other);
+      s.bondXp[k] = (s.bondXp[k] ?? 0) + act.bondTeamXp;
+    }
+    notes.push(`🤝 Team bonds +${act.bondTeamXp} XP.`);
+  }
+  if (mentor) {
+    mentor.masteryXp = (mentor.masteryXp ?? 0) + 8;
+    s.bondXp = s.bondXp ?? {};
+    const k = bondKey(uid, mentor.uid);
+    s.bondXp[k] = (s.bondXp[k] ?? 0) + 12;
+    notes.push(`🧑🏫 Mentored by ${heroDef(mentor.heroId).name} (+12 bond XP, mentor +8 mastery XP).`);
+  }
+  return { ok: true, text: notes.join(' ') };
+}
+export function questChapterFor(s: GameState, uid: string): { index: number; title: string; text: string; reqLevel: number; reqMastery: number; enemyMult: number } | null {
+  const h = s.heroes.find((x) => x.uid === uid);
+  if (!h) return null;
+  const idx = s.heroQuests?.[uid] ?? 0;
+  if (idx >= QUEST_CHAPTER_TITLES.length) return null;
+  const tpl = QUEST_CHAPTER_TITLES[idx];
+  return {
+    index: idx,
+    title: tpl.title,
+    text: tpl.text.replace('{name}', heroDef(h.heroId).name),
+    reqLevel: [5, 15, 25][idx],
+    reqMastery: [1, 2, 3][idx],
+    enemyMult: [0.7, 0.95, 1.25][idx],
+  };
+}
+export function questTeamFor(s: GameState, uid: string, rng: () => number): CombatUnit[] {
+  const h = s.heroes.find((x) => x.uid === uid);
+  const ch = questChapterFor(s, uid);
+  if (!h || !ch) return [];
+  const power = heroPower(s, h) * ch.enemyMult;
+  const ringIdx = (CLASS_RING as readonly string[]).indexOf(heroDef(h.heroId).heroClass);
+  const cls: string = ringIdx >= 0 ? CLASS_RING[(ringIdx + 1) % CLASS_RING.length] : 'Warrior';
+  const mk = (name: string, emoji: string, mult: number, spd: number): CombatUnit => {
+    const hp = Math.max(60, Math.round(power * mult * 3.0));
+    return { name, emoji, color: '#f59e0b', hp, maxHp: hp, atk: Math.max(5, Math.round(power * mult * 0.16)), def: Math.max(2, Math.round(power * mult * 0.07)), spd, skillName: 'Quest Assault', heroClass: cls, side: 'enemy' };
+  };
+  return [mk(`${ch.title} — Guardian`, '🛡️', 1, 10 + rng() * 3), mk('Rift Echo', '👥', 0.6, 12 + rng() * 3)];
+}
+export function recordQuestBattle(s: GameState, uid: string, win: boolean, choice: 'might' | 'insight'): string {
+  const h = s.heroes.find((x) => x.uid === uid);
+  const ch = questChapterFor(s, uid);
+  if (!h || !ch) return 'Quest chapter unavailable.';
+  const def = heroDef(h.heroId);
+  if (!win) return `Defeat in “${ch.title}” — the chapter remains. Grow stronger and retry.`;
+  s.heroQuests = s.heroQuests ?? {};
+  s.heroQuests[uid] = ch.index + 1;
+  h.questsDone = ch.index + 1;
+  const notes: string[] = [`📖 “${ch.title}” complete (${ch.index + 1}/3).`];
+  if (choice === 'might') {
+    h.masteryXp = (h.masteryXp ?? 0) + 40;
+    notes.push(`Choice — Might: +40 mastery XP.`);
+  } else {
+    applyRewards(s, [{ resource: 'fragments', amount: 50 }, { resource: 'darkEnergy', amount: 10 }]);
+    notes.push(`Choice — Insight: +50 fragments, +10 dark energy.`);
+  }
+  if (ch.index === QUEST_CHAPTER_TITLES.length - 1) {
+    h.masteryXp = (h.masteryXp ?? 0) + 60;
+    pushJournal(s, { planetId: 'personal-quest', kind: 'Quest Complete', text: `${def.name} completes their personal quest — the name in the Rift is answered. Awakening gate opened.` });
+    pushChronicle(s, `QUEST COMPLETE: ${def.name} finishes their personal saga.`);
+    notes.push(`🏆 Personal quest complete! +60 mastery XP — ${def.name} may now awaken even below Mastery rank 3.`);
+  }
+  return notes.join(' ');
+}
+export function councilFit(roleId: string, def: HeroDef): number {
+  const p = personalityOf(def);
+  let score = 0;
+  const clsBonus = (classes: string[], v: number) => (classes.includes(def.heroClass) ? v : 0);
+  switch (roleId) {
+    case 'strategist': score = p.intelligence * 0.5 + p.discipline * 0.3 + p.aggression * 0.2 + clsBonus(['Commander', 'Warrior'], 15); break;
+    case 'science': score = p.intelligence * 0.7 + p.curiosity * 0.3 + clsBonus(['Engineer', 'Mage'], 15); break;
+    case 'intel': score = p.intelligence * 0.4 + p.aggression * 0.3 + p.curiosity * 0.3 + clsBonus(['Assassin'], 15); break;
+    case 'guardian': score = p.discipline * 0.5 + p.loyalty * 0.3 + p.courage * 0.2 + clsBonus(['Warrior', 'Defender'], 15); break;
+    case 'diplomat': score = p.compassion * 0.5 + p.intelligence * 0.3 + p.loyalty * 0.2 + clsBonus(['Support', 'Commander'], 15); break;
+    case 'exploration': score = p.curiosity * 0.5 + p.courage * 0.3 + p.ambition * 0.2; break;
+    default: score = 50;
+  }
+  return Math.max(5, Math.min(100, Math.round(score)));
+}
+export function councilBonusScale(s: GameState, roleId: string): number {
+  const uid = s.council?.[roleId];
+  if (!uid) return 0;
+  const h = s.heroes.find((x) => x.uid === uid);
+  if (!h) return 0;
+  return councilFit(roleId, heroDef(h.heroId)) / 100;
+}
+export function appointCouncil(s: GameState, roleId: string, uid: string): DiploResult {
+  const role = COUNCIL_ROLES.find((r) => r.id === roleId);
+  const h = s.heroes.find((x) => x.uid === uid);
+  if (!role || !h) return { ok: false, text: 'Unknown role or hero.' };
+  s.council = s.council ?? {};
+  for (const k of Object.keys(s.council)) if (s.council[k] === uid) delete s.council[k];
+  s.council[roleId] = uid;
+  const fit = councilFit(roleId, heroDef(h.heroId));
+  return { ok: true, text: `${role.icon} ${heroDef(h.heroId).name} appointed ${role.name} (fit ${fit}/100). Bonus: ${role.bonusText}.` };
+}
+export function councilDecision(s: GameState, roleId: string, choiceIdx: number, rng: () => number, now = Date.now()): DiploResult {
+  const role = COUNCIL_ROLES.find((r) => r.id === roleId);
+  if (!role || !s.council?.[roleId]) return { ok: false, text: 'Appoint a hero to this council seat first.' };
+  s.councilCd = s.councilCd ?? {};
+  const readyAt = (s.councilCd[roleId] ?? 0) + 60000;
+  if (now < readyAt) return { ok: false, text: `The ${role.name} needs ${Math.ceil((readyAt - now) / 1000)}s to prepare the next decision.` };
+  s.councilCd[roleId] = now;
+  const chair = heroDef(s.heroes.find((x) => x.uid === s.council[roleId])?.heroId ?? 'kael');
+  const c = choiceIdx === 1 ? 1 : 0;
+  let text = '';
+  const give = (arr: Cost[]) => applyRewards(s, arr);
+  switch (roleId) {
+    case 'strategist':
+      if (c === 0) { s.fleetReadiness = Math.min(100, (s.fleetReadiness ?? 0) + 25); text = `Desperation drills ordered by ${chair.name}: fleet readiness +25.`; }
+      else { give([{ resource: 'credits', amount: 800 }]); text = `${chair.name} levies war taxes: +800⬢.`; }
+      break;
+    case 'science':
+      if (c === 0 && s.researchQueue) { const left = s.researchQueue.endsAt - now; s.researchQueue.endsAt = now + Math.max(1000, Math.round(left * 0.7)); text = `${chair.name} rushes a breakthrough: research 30% closer to done.`; }
+      else if (c === 0) { give([{ resource: 'crystals', amount: 80 }]); text = `${chair.name} dives the archives: +80💎.`; }
+      else { give([{ resource: 'crystals', amount: 150 }]); text = `${chair.name} publishes the findings: +150💎.`; }
+      break;
+    case 'intel':
+      if (c === 0) { give([{ resource: 'darkEnergy', amount: 20 }]); text = `Deep cover nets dark energy: +20🌑.`; }
+      else if (rng() < 0.7) { give([{ resource: 'rareMatter', amount: 80 }]); text = `Cache raid succeeds: +80🧬.`; }
+      else text = `The cache raid is rolled up — nothing gained, nobody lost.`;
+      break;
+    case 'guardian':
+      if (c === 0) { give([{ resource: 'titanium', amount: 300 }]); text = `${chair.name} requisitions plating: +300🧱.`; }
+      else { give([{ resource: 'credits', amount: 500 }]); text = `Show of force reassures the markets: +500⬢.`; }
+      break;
+    case 'diplomat':
+      if (c === 0) { give([{ resource: 'credits', amount: 700 }]); text = `Trade summit concludes: +700⬢.`; }
+      else { give([{ resource: 'fragments', amount: 40 }]); text = `Gift exchange with Concord envoys: +40✦.`; }
+      break;
+    case 'exploration':
+      if (c === 0) { give([{ resource: 'darkEnergy', amount: 15 }]); text = `New jump lanes charted: +15🌑.`; }
+      else { give([{ resource: 'titanium', amount: 250 }, { resource: 'crystals', amount: 100 }]); text = `Salvage sweep: +250🧱, +100💎.`; }
+      break;
+    default: text = 'The council deliberates.';
+  }
+  pushJournal(s, { planetId: 'hero-council', kind: 'Council Decision', text: `${role.name} (${chair.name}): ${text}` });
+  return { ok: true, text: `🏛️ ${text}` };
+}
+export function duelTeamFor(s: GameState, uid: string, rng: () => number): CombatUnit[] {
+  const h = s.heroes.find((x) => x.uid === uid);
+  if (!h) return [];
+  const def = heroDef(h.heroId);
+  const st = heroStats(s, h);
+  const scale = 0.95 + Math.min(h.duelWins ?? 0, 10) * 0.04;
+  const ringIdx = (CLASS_RING as readonly string[]).indexOf(def.heroClass);
+  const cls: string = ringIdx >= 0 ? CLASS_RING[(ringIdx + 1) % CLASS_RING.length] : 'Warrior';
+  const hp = Math.max(60, Math.round(st.hp * scale));
+  void rng;
+  return [{ name: `${def.name} (Mirror)`, emoji: '🪞', color: '#38bdf8', hp, maxHp: hp, atk: Math.max(5, Math.round(st.atk * scale)), def: Math.max(2, Math.round(st.def * scale)), spd: Math.max(1, Math.round(st.spd * scale)), skillName: def.skillName, heroClass: cls, passiveKind: def.passiveKind, side: 'enemy' }];
+}
+export function recordDuel(s: GameState, uid: string, win: boolean): string {
+  const h = s.heroes.find((x) => x.uid === uid);
+  if (!h) return 'Hero not found.';
+  const def = heroDef(h.heroId);
+  h.masteryXp = (h.masteryXp ?? 0) + (win ? 16 : 8);
+  if (win) {
+    h.duelWins = (h.duelWins ?? 0) + 1;
+    applyRewards(s, [{ resource: 'credits', amount: 250 }]);
+    return `🤺 Duel won by ${def.name}! +16 mastery XP, +250⬢. Mirror grows stronger (wins: ${h.duelWins}).`;
+  }
+  return `Duel lost — ${def.name} learns more from defeat: +8 mastery XP.`;
+}
+export function enterTournament(s: GameState, uid: string): DiploResult {
+  const h = s.heroes.find((x) => x.uid === uid);
+  if (!h) return { ok: false, text: 'Hero not found.' };
+  if ((s.tourneyStage ?? 0) > 0) return { ok: false, text: 'A tournament is already running — finish it first.' };
+  if (h.level < 15) return { ok: false, text: 'Tournament entry requires hero level 15+.' };
+  const cost: Cost[] = [{ resource: 'credits', amount: 1000 }];
+  if (!canAfford(s, cost)) return { ok: false, text: 'Entry fee: 1000⬢.' };
+  spend(s, cost);
+  s.tourneyStage = 1;
+  s.tourneyHero = uid;
+  return { ok: true, text: `🏆 ${heroDef(h.heroId).name} enters the Champion Tournament (local simulation bracket). Round 1 ready — win 3 rounds for the crown.` };
+}
+export function tournamentTeamFor(s: GameState, rng: () => number): CombatUnit[] {
+  const h = s.heroes.find((x) => x.uid === (s.tourneyHero ?? ''));
+  const stage = s.tourneyStage ?? 0;
+  if (!h || stage < 1) return [];
+  const power = heroPower(s, h) * [0, 0.85, 1.1, 1.4][Math.min(3, stage)];
+  const count = stage === 3 ? 3 : 2;
+  const names = ['Bracket Brawler', 'Rift Contender', 'The Gatekeeper', 'Champion\'s Shadow', 'Crown Warden'];
+  const out: CombatUnit[] = [];
+  for (let i = 0; i < count; i++) {
+    const mult = i === 0 ? 1 : 0.62;
+    const hp = Math.max(60, Math.round(power * mult * 3.0));
+    out.push({ name: names[(stage * 2 + i) % names.length], emoji: i === 0 ? '🏆' : '⚔️', color: '#f59e0b', hp, maxHp: hp, atk: Math.max(5, Math.round(power * mult * 0.16)), def: Math.max(2, Math.round(power * mult * 0.07)), spd: Math.round(9 + rng() * 6), skillName: 'Tournament Bout', heroClass: CLASS_RING[(stage + i) % CLASS_RING.length], side: 'enemy' });
+  }
+  return out;
+}
+export function recordTournamentBattle(s: GameState, win: boolean): string {
+  const h = s.heroes.find((x) => x.uid === (s.tourneyHero ?? ''));
+  if (!h || (s.tourneyStage ?? 0) < 1) return 'No tournament running.';
+  const def = heroDef(h.heroId);
+  if (!win) return `Defeat in round ${s.tourneyStage} — the round is retained. Re-enter the bout when ready.`;
+  if (s.tourneyStage >= 3) {
+    const reward: Cost[] = [{ resource: 'credits', amount: 3000 }, { resource: 'darkEnergy', amount: 80 }, { resource: 'fragments', amount: 150 }];
+    applyRewards(s, reward);
+    h.masteryXp = (h.masteryXp ?? 0) + 50;
+    pushChronicle(s, `TOURNAMENT CHAMPION: ${def.name} wins the Champion Tournament.`);
+    pushJournal(s, { planetId: 'tournament', kind: 'Tournament Won', text: `${def.name} takes the crown: +3000⬢, +80🌑, +150✦, +50 mastery XP.` });
+    s.tourneyStage = 0;
+    s.tourneyHero = '';
+    return `🏆 CHAMPION! ${def.name} wins the tournament: +3000⬢, +80 dark energy, +150 fragments, +50 mastery XP.`;
+  }
+  s.tourneyStage += 1;
+  return `Round won! ${def.name} advances to round ${s.tourneyStage} of 3.`;
 }
 
 export { ARTIFACTS, BUILDINGS, HEROES, LEGEND_HEROES, PLANETS, REALMS, SHIPS, TECHS };
