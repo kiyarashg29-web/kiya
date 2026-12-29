@@ -156,7 +156,7 @@ export function HeroesView({ s, act }: { s: GameState; act: GameActions }) {
                   <small>{d.title}</small>
                   <span className={`rarity-tag ${rarityClass(d.rarity)}`}>{d.rarity} · {d.heroClass}</span>
                   {d.universe && <small className="universe-chip">🌌 {d.universe}</small>}
-                  <small>Lv.{h.level} · {'★'.repeat(h.stars)}{'☆'.repeat(5 - h.stars)} · Pwr {heroPower(s, h).toLocaleString()}</small>
+                  <small>Lv.{h.level} · {'★'.repeat(h.stars)}{'☆'.repeat(5 - h.stars)} · ❤️{Math.round(s.heroLoyalty?.[h.uid] ?? 50)} · Pwr {heroPower(s, h).toLocaleString()}</small>
                 </div>
               </button>
             );
@@ -965,6 +965,7 @@ export function AllianceView({ s, act }: { s: GameState; act: GameActions }) {
       <div className="view-head"><div><h2>🤝 Alliance</h2><p>Chapter/embassy organization for this device. Donations and victories earn alliance points.</p></div></div>
       <section className="panel">
         <h3>🌌 Galactic Powers <small className="muted">(local civilization simulation — not real players)</small></h3>
+        <p className="muted">🏛️ Galactic Council Chair: <b>{s.councilChair === 'player' ? 'Your empire (+50% trade-pact income)' : s.councilChair ? (s.galCivs.find((c) => c.id === s.councilChair)?.name ?? s.councilChair) : 'none yet — the first election convenes on galactic day 30'}</b>. Elections, revolutions, disasters and secret powers all unfold in the daily galactic simulation; gifts and pacts shift the balance.</p>
         <div className="cards-grid">
           {s.galCivs.map((c) => (
             <article key={c.id} className="card civ-card">

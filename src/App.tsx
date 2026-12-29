@@ -1,5 +1,6 @@
 import { Component, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import MapCanvas from './components/MapCanvas';
+import { adjustHeroLoyalty } from './game/engine';
 import { buildPlanetDefense, setPlanetSpecialization, setTradeRoute, surveyPlanet, upgradePlanet } from './game/engine';
 import { beginSagaBoss, makeSagaDecision, sagaBossLost, sagaBossTeam, sagaBossWon } from './game/engine';
 import { pushCloudSave } from './game/cloud';
@@ -268,6 +269,7 @@ export default function App() {
 
   /* --------------------------- combat helpers --------------------------- */
   const finishBattle = (d: GameState, result: BattleResult, title: string, winRewards: Cost[], winXp: number) => {
+    adjustHeroLoyalty(d, result.win ? 2 : -1, true);
     d.stats.battlesFought += 1;
     if (result.win) {
       d.stats.battlesWon += 1;
@@ -602,6 +604,7 @@ export default function App() {
       const foes = bossRushTeam(stateRef.current, stage, mulberry32(seed));
       const result = simulateBattle(units, foes, seed);
       mutate((s) => {
+        adjustHeroLoyalty(s, result.win ? 2 : -1, true);
         const reward = bossRushReward(s.bossRushStage, result.win);
         for (const c of reward) s.resources[c.resource] += c.amount;
         s.stats.battlesFought++;
@@ -743,6 +746,7 @@ export default function App() {
       const result = simulateBattle(units, foes, seed);
       let outcomeText = '';
       mutate((s) => {
+        adjustHeroLoyalty(s, result.win ? 2 : -1, true);
         if (result.win) { const r = sagaBossWon(s); outcomeText = r.text; }
         else { sagaBossLost(s); outcomeText = 'Defeated — the guardian waits; retry when your team is stronger. (+1 fragment)'; }
         s.stats.battlesFought++;

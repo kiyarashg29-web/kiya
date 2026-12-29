@@ -69,3 +69,10 @@ Updated: 2026-12-29 · Build: ✅ · Tests: **72/72 ✓** · Branch: `arena/38b6
 - `planetDev` per colony: tiers 0–4 with upgrade costs, pop growth (hourly tick), happiness drift (housing surplus/employment/hazard penalty), specialization (from tier≥1), defense installations Lv0–3 (fortress ×1.5), surveys, trade routes (pact-gated, embargo-suspended), daily seeded local events/crises. Galaxy colonies panel UI.
 - Tests: **106/106** (+6). Build green.
 - Next: V17+ bundle — galactic elections, civ revolutions, galactic disasters, hero loyalty, interdimensional freight premium, secret civilization reveal; then final docs/ZIP/handover.
+
+
+## Build v18 — V17+ galactic politics (2026-12-29) — SESSION END CHECKPOINT
+- Elections (30-day cycle, deterministic, player-chair trade bonus), revolutions, disasters with defense mitigation, Veilchoir secret civ reveal, hero loyalty system, interdimensional freight premium. UI: Council banner (Alliance), loyalty ❤️ on hero cards.
+- Tests: **114/114** (100 client engine + 7 canvasSafe + 7 server validate + ... see suite output; worker tests included). Build green. Worker typecheck OK. Bot syntax OK.
+- **Resume point / next actions (exact):** (1) Owner: deploy backend per BACKEND.md (needs Cloudflare + Telegram credentials — BLOCKED on owner, code complete) and run real-device Telegram QA; (2) optional backlog remainders (INFINITE_IDEA_BACKLOG.md statuses updated): player megastructures beyond Dyson, galactic museums/archives UI, alternate-timeline mode, living ecosystems — implement only if they add gameplay; (3) graphics polish pass per GRAPHICS.md if desired.
+- Backups: `backups/multiverse-war-pre-v13cmd-v13.zip`, `-pre-v15saga-v15.zip`, `-pre-v16planets-v16.zip`. Root `multiverse-war.zip` rebuilt + integrity-verified at this checkpoint.

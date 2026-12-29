@@ -55,3 +55,13 @@ Every idea from the Master Blueprint (§01–§41 + Categories A–X) carries a 
 - **Chronicle-driven Advisor:** advisor cites chronicle events (“after your last duel defeat…”) — 📋 Planned (V10).
 - **Morale-visible citizens:** citizen sprite tint by morale tier — 📋 Planned polish (V10).
 - **Nemesis alliance events:** nemesis taunts reference realm bosses you defeated (state-dependent lines) — 📋 Planned (V12).
+
+
+## V17+ status update (build v18, 2026-12-29)
+- Galactic elections — IMPLEMENTED (30-day council elections, deterministic scoring, player-chair trade bonus).
+- Civilization revolutions — IMPLEMENTED (poverty-triggered, seeded).
+- Galactic disasters — IMPLEMENTED (seeded colony strikes, defense mitigation).
+- Secret civilizations — IMPLEMENTED (Veilchoir Concord; reveal at 8 colonies / saga completion).
+- Hero loyalty & personality drift — PARTIALLY IMPLEMENTED (loyalty 0–100 with combat effects; deeper personality arcs not modeled).
+- Interdimensional trade — IMPLEMENTED as cross-realm freight premium on trade routes (+50%).
+- Still PLANNED (only if gameplay value proves out): player-created megastructures beyond Dyson Anchor, galactic museums/archives UI, alternate timelines, living planetary ecosystems, ancient machine intelligence as a recurring actor (the Dreaming Engine appears in the Saga).

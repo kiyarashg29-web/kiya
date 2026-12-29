@@ -1,5 +1,14 @@
 # MULTIVERSE WAR — Changelog
 
+## v18 — Galactic politics & people (roadmap V17+) — 2026-12-29
+- Galactic Council elections every 30 days (deterministic scores from power/relations/pacts; player chair = +50% trade income, recorded in `councilChair`).
+- Civilization revolutions for impoverished powers (stance rotation, economy reset, relation shocks, Chronicle).
+- Galactic disasters (seeded strikes on colonies; defense grids mitigate; journaled).
+- Secret civilization: the Veilchoir Concord revealed at 8 colonies or saga completion — fully diplomatic afterwards.
+- Hero loyalty 0–100 (default 50 neutral): team service and battle outcomes raise it, benching decays to neutral; ±5% combat stats at extremes, shown on hero cards.
+- Interdimensional freight: cross-realm trade routes pay +50%.
+- Tests 114/114.
+
 ## v17 — Planetary Development (roadmap V16) — 2026-12-29
 - Every colony now develops: 5 tiers (Outpost→Capital World) with housing/jobs, population growth, happiness equilibrium (surplus/employment/hazard), production specialization (resource ×2.2 / fortress), defense grids feeding real defense power, one-time planetary surveys (+25%), trade routes to pact civs (suspend on embargo), and seeded local events/crises journaled per world.
 - Tests 106/106.

@@ -102,7 +102,8 @@ export function productionPerSecond(s: GameState): Partial<Resources> {
   const cp = colonyProduction(s);
   (Object.entries(cp) as [keyof Resources, number][]).forEach(([r, v]) => add(r, v));
   // V12: trade pacts with NPC civilizations trickle credits
-  for (const c of s.galCivs) if (c.tradePact) add('credits', c.economy * 0.004);
+  const councilMult = s.councilChair === 'player' ? 1.5 : 1;
+  for (const c of s.galCivs) if (c.tradePact) add('credits', c.economy * 0.004 * councilMult);
   // Embassy / alliance flavor is in buildings; haulers trickle credits.
   add('credits', (s.ships['hauler'] ?? 0) * 0.08);
   // Global multipliers
@@ -231,6 +232,9 @@ export function newGame(): GameState {
     bossRushStage: 0,
     saga: { chapter: 0, stage: 'objective', decisions: {}, bossesDefeated: [], ending: '' },
     planetDev: {},
+    heroLoyalty: {},
+    councilChair: '',
+    lastElectionDay: 0,
     galCivs: initialGalCivs(),
     galDay: Math.floor(now / 86400000),
     planetOwners: initialPlanetOwners(),
@@ -289,6 +293,7 @@ export function tick(s: GameState, now = Date.now(), dtCapSeconds = 8 * 3600): T
     const regen = 2 * (dt / 3600) * (logisticsDiscount(s) > 0 ? 2 : 1);
     s.fleetReadiness = Math.min(100, (s.fleetReadiness ?? 100) + regen);
     colonyTickHourly(s, dt / 3600);
+    loyaltyTickHourly(s, dt / 3600);
   }
   // realm unlocks (checked after completions below too)
   const checkRealms = () => {
@@ -357,6 +362,7 @@ export function heroStats(s: GameState, h: OwnedHero) {
   }
   combatBonus += artifactBonuses(s).combat / 200; // half of global artifact bonus also applies
   combatBonus *= 1 + (s.tech['mil-1'] ?? 0) * 0.08 + (s.tech['mil-2'] ?? 0) * 0.14;
+  combatBonus *= 1 + (heroLoyaltyOf(s, h.uid) - 50) * 0.001; // V17 loyalty: ±5% at extremes (50 = neutral)
   const m = lvlMult * starMult;
   const skillMult = 1 + (h.skillLevel - 1) * 0.06; // skill training genuinely raises output
   return {
@@ -1098,10 +1104,12 @@ const CIV_DEFS = [
   { id: 'tidecourt', name: 'Pelagian Tidecourt', stance: 'Diplomatic', realmId: 'pelagia', power: 380, economy: 140, tech: 3, rel: 20 },
   { id: 'synod', name: 'Orrery Machine Synod', stance: 'Technocratic', realmId: 'orrery', power: 460, economy: 130, tech: 5, rel: 0 },
   { id: 'riftmarches', name: 'Sunder Riftmarches', stance: 'Unpredictable', realmId: 'sunder', power: 340, economy: 90, tech: 2, rel: -20 },
+  { id: 'veilchoir', name: 'The Veilchoir Concord', stance: 'Reclusive', realmId: 'sunder', power: 310, economy: 85, tech: 4, rel: 0 },
 ];
+export const SECRET_CIV_ID = 'veilchoir';
 
 export function initialGalCivs(): GalCiv[] {
-  return CIV_DEFS.map((d) => ({ ...d, territory: 1, tradePact: false, ally: false, rival: false, history: ['Contacts established with the new power in Verdance.'] }));
+  return CIV_DEFS.filter((d) => d.id !== SECRET_CIV_ID).map((d) => ({ ...d, territory: 1, tradePact: false, ally: false, rival: false, history: ['Contacts established with the new power in Verdance.'] }));
 }
 
 export function initialPlanetOwners(): Record<string, string> {
@@ -1143,10 +1151,21 @@ export function advanceGalacticDay(s: GameState, day: number): void {
     const ev = rng();
     if (ev < 0.06) { civ.economy = Math.max(5, Math.round(civ.economy * 0.9)); civPush(civ, 'Trade crisis: convoys grounded, markets shudder.'); }
     else if (ev < 0.11) { civPush(civ, 'A border dispute simmers with a neighbor.'); }
+    if (civ.economy < 35 && rng() < 0.05) {
+      const stances = ['Expansionist', 'Diplomatic', 'Technocratic', 'Militarist', 'Unpredictable', 'Isolationist'];
+      civ.stance = stances[(stances.indexOf(civ.stance) + 1) % stances.length];
+      civ.economy = Math.min(500, Math.round(civ.economy * 1.35) + 12);
+      civ.rel = Math.max(-100, Math.min(100, civ.rel + (rng() < 0.5 ? 12 : -12)));
+      civPush(civ, `REVOLUTION: a new government rises — now ${civ.stance}.`);
+      pushChronicle(s, `Revolution in ${civ.name}: new ${civ.stance} government (economy ${civ.economy}).`);
+    }
     if (civ.tradePact) civ.rel = Math.min(100, civ.rel + 1);
     if (civ.rival) civ.rel = Math.max(-100, civ.rel - 1);
     civ.power = Math.max(20, Math.round(civ.economy * 0.6 + civ.tech * 22 + civ.territory * 18));
   });
+  if (day > 0 && day % 30 === 0) runGalacticElection(s, day);
+  disasterRoll(s, day);
+  revealSecretCiv(s);
 }
 
 /* Diplomacy (V12): every action mutates real state with real consequences. */
@@ -1845,7 +1864,7 @@ export function colonyProduction(s: GameState): Partial<Resources> {
     add('credits', 0.25 * (1 + dev.tier * 0.4) * happy * (spec === 'balanced' || spec === 'fortress' ? 1 : 0.7));
     if (dev.tradeRoute) {
       const civ = civById(s, dev.tradeRoute);
-      if (civ && civ.tradePact) add('credits', civ.economy * 0.002 * (1 + dev.tier * 0.3) * happy);
+      if (civ && civ.tradePact) add('credits', civ.economy * 0.002 * (1 + dev.tier * 0.3) * happy * (civ.realmId !== p.realmId ? 1.5 : 1)); // V17 interdimensional freight premium
     }
   }
   return out;
@@ -1960,6 +1979,96 @@ export function colonyDailyEvent(s: GameState, galDay: number): void {
     const text = ev.text.replace('{p}', p.name);
     if (ev.kind === 'crisis') pushJournal(s, { planetId: pid, kind: 'Colony Crisis', text });
     else pushJournal(s, { planetId: pid, kind: 'Colony Boom', text });
+  }
+}
+
+
+// ---------------------------------------------------------------------------
+// V17 — Galactic politics & people: council elections, disasters, the secret
+// Veilchoir civilization, and hero loyalty.
+// ---------------------------------------------------------------------------
+export function councilChairOf(s: GameState): string {
+  return s.councilChair ?? '';
+}
+/** Every 30 galactic days the powers elect a Council Chair. Deterministic score from real state. */
+export function runGalacticElection(s: GameState, day: number): string {
+  const playerScore = Math.round(empirePower(s) * 0.5 + s.galCivs.reduce((a, c) => a + Math.max(0, c.rel) * 3, 0) + s.galCivs.filter((c) => c.tradePact).length * 150);
+  let bestId = 'player';
+  let bestScore = playerScore;
+  let bestName = 'your empire';
+  for (const civ of s.galCivs) {
+    const score = Math.round(civ.power * 1.2 + (civ.ally ? 250 : 0) - (civ.rival ? 300 : 0));
+    if (score > bestScore) { bestScore = score; bestId = civ.id; bestName = civ.name; }
+  }
+  s.councilChair = bestId;
+  s.lastElectionDay = day;
+  if (bestId === 'player') {
+    for (const c of s.galCivs) c.rel = Math.min(100, c.rel + 2);
+    pushChronicle(s, `GALACTIC ELECTION (day ${day}): your empire chairs the Galactic Council — trade pacts pay +50%.`);
+  } else {
+    const civ = civById(s, bestId);
+    if (civ) {
+      civ.economy = Math.min(500, Math.round(civ.economy * 1.08));
+      if (civ.tradePact) civ.rel = Math.min(100, civ.rel + 3);
+      civPush(civ, `Elected Chair of the Galactic Council (day ${day}).`);
+    }
+    pushChronicle(s, `GALACTIC ELECTION (day ${day}): ${bestName} chairs the Galactic Council.`);
+  }
+  return bestId;
+}
+const DISASTER_KINDS = ['Nebula storm', 'Comet strike', 'Radiation flare', 'Harmonic surge'];
+/** Rare galactic disasters strike one colony; defense grids mitigate damage. Deterministic by day. */
+export function disasterRoll(s: GameState, day: number): void {
+  if (s.colonies.length === 0) return;
+  const rng = mulberry32(day * 97 + 12345);
+  if (rng() >= 0.04) return;
+  const pid = s.colonies[Math.floor(rng() * s.colonies.length) % s.colonies.length];
+  const p = planetDefAny(s, pid);
+  if (!p) return;
+  const dev = planetDevOf(s, pid);
+  const severity = 0.5 + rng() * 0.8;
+  const mitigation = Math.max(0.2, 1 - dev.defense * 0.2);
+  const happyLoss = Math.round(16 * severity * mitigation);
+  const popLoss = Math.round(dev.population * 0.1 * severity * mitigation);
+  dev.happiness = Math.max(0, dev.happiness - happyLoss);
+  dev.population = Math.max(0, dev.population - popLoss);
+  const kind = DISASTER_KINDS[Math.floor(rng() * DISASTER_KINDS.length) % DISASTER_KINDS.length];
+  const text = `${kind} strikes ${p.name}: happiness −${happyLoss}${dev.defense > 0 ? ` (defense grids absorbed much of it)` : ' — no defense grid to soften it'}.`;
+  pushJournal(s, { planetId: pid, kind: 'Galactic Disaster', text });
+  pushChronicle(s, `Disaster: ${kind} hit ${p.name} (−${happyLoss} happiness).`);
+}
+/** The Veilchoir Concord: a secret civilization revealed by deep colonization or saga completion. */
+export function revealSecretCiv(s: GameState): boolean {
+  if (s.galCivs.some((c) => c.id === SECRET_CIV_ID)) return false;
+  if (!(s.colonies.length >= 8 || s.saga?.stage === 'done')) return false;
+  const def = CIV_DEFS.find((d) => d.id === SECRET_CIV_ID)!;
+  const civ: GalCiv = { ...def, territory: 0, tradePact: false, ally: false, rival: false, history: ['Deep scans traced a civilization no chart admits to. The Veilchoir Concord has answered — in harmony.'] };
+  civ.territory = Object.values(s.planetOwners).filter((o) => o === civ.id).length;
+  s.galCivs.push(civ);
+  pushChronicle(s, `SECRET CIVILIZATION REVEALED: ${civ.name} emerges from the Sunder deep.`);
+  pushJournal(s, { planetId: 'veilchoir', kind: 'Secret Civilization', text: `${civ.name} revealed after ${s.colonies.length} colonies charted the darkness. They seek quiet channels, not conquest — for now.` });
+  return true;
+}
+export function heroLoyaltyOf(s: GameState, uid: string): number {
+  const v = s.heroLoyalty?.[uid] ?? 50;
+  return Math.min(100, Math.max(0, Number.isFinite(v) ? v : 50));
+}
+export function adjustHeroLoyalty(s: GameState, delta: number, teamOnly = false): void {
+  if (!s.heroLoyalty) s.heroLoyalty = {};
+  const uids = teamOnly ? s.team : s.heroes.map((h) => h.uid);
+  for (const uid of uids) s.heroLoyalty[uid] = Math.min(100, Math.max(0, heroLoyaltyOf(s, uid) + delta));
+}
+/** Deployed heroes grow loyal; benched heroes' loyalty drifts back toward neutral (50). */
+export function loyaltyTickHourly(s: GameState, hours: number): void {
+  if (hours <= 0 || !s.heroes.length) return;
+  if (!s.heroLoyalty) s.heroLoyalty = {};
+  const team = new Set(s.team);
+  for (const h of s.heroes) {
+    let cur = heroLoyaltyOf(s, h.uid);
+    if (team.has(h.uid)) cur = Math.min(100, cur + 0.15 * hours);
+    else if (cur > 50) cur = Math.max(50, cur - 0.04 * hours);
+    else if (cur < 50) cur = Math.min(50, cur + 0.04 * hours);
+    s.heroLoyalty[h.uid] = cur;
   }
 }
 

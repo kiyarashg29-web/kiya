@@ -261,6 +261,9 @@ export interface GameState {
   bossRushStage: number;
   saga: SagaState; // V15 Ancient Entity Saga progression (persists across ascensions)
   planetDev: Record<string, PlanetDev>; // V16 per-colony development (lazy defaults for older colonies)
+  heroLoyalty: Record<string, number>; // V17 hero uid -> loyalty 0..100 (default 50)
+  councilChair: string; // V17 Galactic Council chair: 'player' | civId | '' (none yet)
+  lastElectionDay: number;
   alliance: { name: string; level: number; points: number } | null;
   lastSeenAt: number;
   createdAt: number;

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   canAfford, computeCapacity, costAtLevel, deserialize, enemyTeamForRealm, ensureStarterCity, fleetPower,
-  advanceGalacticDay, advise, ascend, buildPlanetDefense, colonyDailyEvent, colonyDefensePower, colonyProduction, colonyTickHourly, planetDevOf, setPlanetSpecialization, setTradeRoute, surveyPlanet, upgradePlanet, beginSagaBoss, makeSagaDecision, sagaBossTeam, sagaBossWon, sagaEndingForScore, sagaHarmonyScore, sagaObjectiveStatus, assignCommander, assignGroupCommander, awardCommanderXp, commanderLevelOf, createFleetGroup, deleteFleetGroup, detachShip, fleetSynergyMult, fleetUpkeepPerSecond, groupPower, logisticsDiscount, maintainFleet, raiderPower, recruitCommander, readinessMult, returnShip, runFleetMission, setGroupFormation, spendReadiness, bondSummary, bossRushReward, bossRushTeam, buildMegastructureStage, civicPulse, civById, claimConquestTier, conquestStatus, declareWarOn, deepScanPlanet, defensePower, embargoCiv, fleetBattle, galacticNews, giftCiv, generateProceduralPlanet, districtBonusMap, districtsOf, exploreOutcome, forgeArtifact, isDiscovered, legacyBonusPct, pushChronicle, resolveInvasion, shipUpgradeCost, signPact, signTradePact, upgradeShip, marketMultiplier, npcCivilizations, pushJournal, realmStanding, generateTerrain, heroStats, mulberry32, nemesisReward, nemesisTeam, newGame, productionPerSecond, recordNemesisBattle, recoverSaveState, rollHero, rollLegend,
+  advanceGalacticDay, advise, ascend, adjustHeroLoyalty, councilChairOf, disasterRoll, heroLoyaltyOf, loyaltyTickHourly, revealSecretCiv, runGalacticElection, buildPlanetDefense, colonyDailyEvent, colonyDefensePower, colonyProduction, colonyTickHourly, planetDevOf, setPlanetSpecialization, setTradeRoute, surveyPlanet, upgradePlanet, beginSagaBoss, makeSagaDecision, sagaBossTeam, sagaBossWon, sagaEndingForScore, sagaHarmonyScore, sagaObjectiveStatus, assignCommander, assignGroupCommander, awardCommanderXp, commanderLevelOf, createFleetGroup, deleteFleetGroup, detachShip, fleetSynergyMult, fleetUpkeepPerSecond, groupPower, logisticsDiscount, maintainFleet, raiderPower, recruitCommander, readinessMult, returnShip, runFleetMission, setGroupFormation, spendReadiness, bondSummary, bossRushReward, bossRushTeam, buildMegastructureStage, civicPulse, civById, claimConquestTier, conquestStatus, declareWarOn, deepScanPlanet, defensePower, embargoCiv, fleetBattle, galacticNews, giftCiv, generateProceduralPlanet, districtBonusMap, districtsOf, exploreOutcome, forgeArtifact, isDiscovered, legacyBonusPct, pushChronicle, resolveInvasion, shipUpgradeCost, signPact, signTradePact, upgradeShip, marketMultiplier, npcCivilizations, pushJournal, realmStanding, generateTerrain, heroStats, mulberry32, nemesisReward, nemesisTeam, newGame, productionPerSecond, recordNemesisBattle, recoverSaveState, rollHero, rollLegend,
   serialize, simulateBattle, spend, teamUnits, tick, tradeSell, upgradeCost,
 } from './engine';
 import { CAMPAIGN, HEROES, buildingDef, heroDef } from './data';
@@ -1047,5 +1047,125 @@ describe('V16 Planetary Development — tiers, specialization, defenses, routes,
     const healed = deserialize(JSON.stringify(old));
     expect(healed?.planetDev).toEqual({});
     expect(planetDevOf(healed!, 'verd-1').tier).toBe(0);
+  });
+});
+
+describe('V17 Galactic politics — elections, revolutions, disasters, secret civ', () => {
+  it('election: a mighty beloved empire wins the chair; trade income gets +50%', () => {
+    const s = newGame();
+    s.heroes = [{ uid: 'a', heroId: 'kael', level: 30, xp: 0, stars: 5, artifactId: null, skillLevel: 5 }];
+    s.team = ['a'];
+    for (const c of s.galCivs) { c.rel = 90; c.power = 100; }
+    const winner = runGalacticElection(s, 30);
+    expect(winner).toBe('player');
+    expect(councilChairOf(s)).toBe('player');
+    expect(s.lastElectionDay).toBe(30);
+    // chair boosts trade-pact trickle in production
+    const s2 = newGame();
+    signTradePact(s2, 'synod');
+    const base = productionPerSecond(s2).credits ?? 0;
+    s2.councilChair = 'player';
+    const boosted = productionPerSecond(s2).credits ?? 0;
+    const civPart = civById(s2, 'synod')!.economy * 0.004;
+    expect(boosted - base).toBeCloseTo(civPart * 0.5, 1);
+  });
+  it('election: a weak despised empire loses to the strongest power', () => {
+    const s = newGame();
+    for (const c of s.galCivs) c.rel = -50;
+    const winner = runGalacticElection(s, 60);
+    expect(winner).not.toBe('player');
+    expect(s.chronicle.some((x) => x.includes('GALACTIC ELECTION'))).toBe(true);
+  });
+  it('revolutions topple impoverished civilizations over time', () => {
+    const s = newGame();
+    const civ = civById(s, 'riftmarches')!;
+    const stance0 = civ.stance;
+    let revolutions = 0;
+    for (let d = 1; d <= 400; d++) {
+      civ.economy = 18; // pin poverty so revolution is the only lift
+      advanceGalacticDay(s, d);
+      if (civ.history[0]?.includes('REVOLUTION')) revolutions++;
+      if (revolutions >= 1) break;
+    }
+    expect(revolutions).toBeGreaterThanOrEqual(1);
+    expect(civ.stance).not.toBe(stance0);
+  });
+  it('disasters eventually strike a colony and defense grids mitigate', () => {
+    const mk = (defense: number) => {
+      const s = newGame();
+      s.colonies = ['verd-1'];
+      const dev = planetDevOf(s, 'verd-1');
+      dev.defense = defense; dev.happiness = 80; dev.population = 100;
+      return s;
+    };
+    let hitDay = -1;
+    for (let d = 1; d <= 400 && hitDay < 0; d++) {
+      const s = mk(0);
+      disasterRoll(s, d);
+      if (s.journal.some((j) => j.kind === 'Galactic Disaster')) hitDay = d;
+    }
+    expect(hitDay).toBeGreaterThan(0);
+    const soft = mk(3); disasterRoll(soft, hitDay);
+    const hard = mk(0); disasterRoll(hard, hitDay);
+    expect(planetDevOf(soft, 'verd-1').happiness).toBeGreaterThan(planetDevOf(hard, 'verd-1').happiness);
+  });
+  it('secret civilization stays hidden until 8 colonies or saga completion', () => {
+    const s = newGame();
+    expect(s.galCivs.some((c) => c.id === 'veilchoir')).toBe(false);
+    expect(revealSecretCiv(s)).toBe(false);
+    s.colonies = ['a', 'b', 'c', 'd', 'e', 'f', 'g'];
+    expect(revealSecretCiv(s)).toBe(false);
+    s.colonies.push('h');
+    expect(revealSecretCiv(s)).toBe(true);
+    expect(civById(s, 'veilchoir')).toBeTruthy();
+    expect(revealSecretCiv(s)).toBe(false); // only once
+    expect(signTradePact(s, 'veilchoir').ok).toBe(true); // fully diplomatic afterwards
+  });
+  it('interdimensional freight pays a +50% premium on cross-realm routes', () => {
+    const mk = (civId: string) => {
+      const s = newGame();
+      s.colonies = ['verd-1']; // verdance world
+      signTradePact(s, civId);
+      for (const c of s.galCivs) c.economy = 100; // normalize economies
+      expect(setTradeRoute(s, 'verd-1', civId).ok).toBe(true);
+      return colonyProduction(s).credits ?? 0;
+    };
+    const sameRealm = mk('sylvaris'); // verdance ⇄ verdance
+    const crossRealm = mk('synod'); // verdance ⇄ orrery
+    expect(crossRealm).toBeGreaterThan(sameRealm);
+  });
+});
+
+describe('V17 Hero loyalty — drift, effects, neutrality default', () => {
+  it('loyalty 50 is exactly neutral; extremes scale combat stats ±5%', () => {
+    const s = newGame();
+    const h = { uid: 'h1', heroId: 'kael', level: 10, xp: 0, stars: 3, artifactId: null, skillLevel: 2 };
+    s.heroes = [h];
+    const neutral = heroStats(s, h);
+    s.heroLoyalty['h1'] = 100;
+    const loved = heroStats(s, h);
+    s.heroLoyalty['h1'] = 0;
+    const scorned = heroStats(s, h);
+    expect(loved.atk).toBeGreaterThan(neutral.atk);
+    expect(scorned.atk).toBeLessThan(neutral.atk);
+    expect(heroLoyaltyOf(s, 'unknown-uid')).toBe(50);
+  });
+  it('team heroes gain loyalty over time; benched drift back to neutral', () => {
+    const s = newGame();
+    s.heroes = [
+      { uid: 't1', heroId: 'kael', level: 1, xp: 0, stars: 1, artifactId: null, skillLevel: 1 },
+      { uid: 'b1', heroId: 'sister', level: 1, xp: 0, stars: 1, artifactId: null, skillLevel: 1 },
+    ];
+    s.team = ['t1'];
+    s.heroLoyalty = { t1: 50, b1: 90 };
+    loyaltyTickHourly(s, 100);
+    expect(heroLoyaltyOf(s, 't1')).toBeGreaterThan(50);
+    expect(heroLoyaltyOf(s, 'b1')).toBeLessThan(90);
+    expect(heroLoyaltyOf(s, 'b1')).toBeGreaterThanOrEqual(50);
+    adjustHeroLoyalty(s, -3, true);
+    expect(heroLoyaltyOf(s, 't1')).toBeLessThanOrEqual(100);
+    const before = heroLoyaltyOf(s, 't1');
+    adjustHeroLoyalty(s, -3, true);
+    expect(heroLoyaltyOf(s, 't1')).toBeCloseTo(before - 3, 5);
   });
 });
