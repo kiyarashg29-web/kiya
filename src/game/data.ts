@@ -1,5 +1,5 @@
 import type {
-  ArtifactDef, BuildingDef, CommanderDef, FusionDef, HeroDef, MissionDef, PlanetDef, RealmDef, SagaBossDef, SagaChapterDef, ShipDef, StatKey, Stats, TechDef, HeroBond, Cost } from './types';
+  ArtifactDef, BuildingDef, CommanderDef, FusionDef, HeroDef, MissionDef, PlanetDef, RealmDef, SagaBossDef, SagaChapterDef, ShipDef, VariantDef, StatKey, Stats, TechDef, HeroBond, Cost } from './types';
 
 export const RESOURCE_META: Record<string, { name: string; icon: string; color: string }> = {
   energy: { name: 'Energy', icon: '⚡', color: '#facc15' },
@@ -63,7 +63,7 @@ export const HEROES: HeroDef[] = [
   H({ id: 'nyx', name: 'Nyx-Prime', title: 'Between-Star Entity', rarity: 'Cosmic', heroClass: 'Cosmic Entity', color: '#e879f9', emoji: '🌌', backstory: 'Not born, not built — assembled accidentally when six portals sneezed at once. Still deciding what to be.', skillName: 'Reality Unravel', skillText: 'Decimates one enemy, heals team.', base: { hp: 700, atk: 80, def: 28, spd: 20 }, synergyTag: 'cosmic' }),
   H({ id: 'omnimother', name: 'Omnimother', title: 'Seed of All Realms', rarity: 'Cosmic', heroClass: 'Support', color: '#f0abfc', emoji: '🌸', backstory: 'Every Verdance World-Tree dreams of her. She dreams of gardens large enough for everyone.', skillName: 'Genesis Bloom', skillText: 'Full-team revive burst + damage.', base: { hp: 600, atk: 55, def: 32, spd: 17 }, synergyTag: 'cosmic' }),
 ];
-export const heroDef = (id: string) => ALL_HEROES.find((h) => h.id === id) ?? FUSIONS.find((f) => f.def.id === id)!.def;
+export const heroDef = (id: string) => ALL_HEROES.find((h) => h.id === id) ?? FUSIONS.find((f) => f.def.id === id)?.def ?? VARIANTS.find((v) => v.def.id === id)!.def;
 export const RARITY_WEIGHT: Record<string, number> = { Common: 42, Uncommon: 26, Rare: 17, Epic: 9, Legendary: 4, Mythic: 1.5, Cosmic: 0.5 };
 export const RARITY_COLOR: Record<string, string> = { Common: '#9ca3af', Uncommon: '#4ade80', Rare: '#38bdf8', Epic: '#c084fc', Legendary: '#f59e0b', Mythic: '#ef4444', Cosmic: '#e879f9' };
 
@@ -361,6 +361,20 @@ for (const h of ALL_HEROES) {
   h.faction = FACTION_BY_TAG[h.synergyTag] ?? 'Unaligned';
   h.element = ELEMENT_BY_ID[h.id] ?? ELEMENT_BY_TAG_FALLBACK[h.synergyTag] ?? 'Aether';
   h.role = ROLE_BY_CLASS[h.heroClass] ?? 'Versatile';
+  // Multiverse DNA: [primary, secondary] dimensions (drives fusion/awakening/equipment/counters)
+  const DNA_BY_ELEMENT: Record<string, string> = {
+    Fire: 'Energy', Storm: 'Energy', Iron: 'Technology', Machine: 'Technology', Scrap: 'Technology',
+    Nature: 'Nature', Earth: 'Nature', Water: 'Nature', Light: 'Magic', Starlight: 'Cosmic',
+    Shadow: 'Shadow', Umbra: 'Shadow', Void: 'Reality', Memory: 'Time', Time: 'Time',
+    Venom: 'Mutation', Feral: 'Mutation', Illusion: 'Reality', Magnetism: 'Energy', Mind: 'Magic',
+    Life: 'Nature', Frost: 'Energy', Rift: 'Quantum', Aether: 'Quantum',
+  };
+  const DNA_DIMS = ['Technology', 'Magic', 'Cosmic', 'Mutation', 'Reality', 'Time', 'Energy', 'Shadow', 'Nature', 'Quantum'];
+  const primary = DNA_BY_ELEMENT[h.element ?? ''] ?? 'Quantum';
+  let seedH = 7;
+  for (let i = 0; i < h.id.length; i++) seedH = (Math.imul(seedH, 31) + h.id.charCodeAt(i)) | 0;
+  const secondary = DNA_DIMS[Math.abs(seedH) % DNA_DIMS.length] === primary ? DNA_DIMS[(Math.abs(seedH) + 3) % DNA_DIMS.length] : DNA_DIMS[Math.abs(seedH) % DNA_DIMS.length];
+  h.dna = [primary, secondary];
 }
 
 // ---- Hero sprint: FUSION system (original fan-made fusion forms) ----
@@ -441,6 +455,109 @@ export const FUSIONS: FusionDef[] = [
   },
 ];
 export const FUSION_HEROES: HeroDef[] = FUSIONS.map((f) => f.def);
+
+// ---- Infinite Multiverse M1: timeline VARIANTS / Hero Echoes ----
+// Alternate-timeline versions of existing heroes (original names/concepts).
+// Rescued via Dimensional Echo missions: the base hero must be owned, cost is
+// always spent, success chance is shown transparently in the UI.
+export const VARIANTS: VariantDef[] = [
+  {
+    id: 'var-drowned-warden', baseHeroId: 'kael', chance: 0.65,
+    cost: [{ resource: 'energy', amount: 150 }, { resource: 'credits', amount: 1200 }, { resource: 'fragments', amount: 10 }],
+    echoText: 'In a timeline where the World-Tree drowned, Kael\'s moss-armor grew gills and grief. He heard the harmony first — and answered it with a sword.',
+    def: {
+      id: 'kael-drowned', name: 'Kael, the Drowned Warden', title: 'Warden of the Sunken Gates', rarity: 'Epic', heroClass: 'Warrior', color: '#0ea5e9', emoji: '🌊',
+      universe: 'Verdance (Drowned Timeline)', faction: 'Verdance Wardens', element: 'Water', role: 'Frontline Bruiser', personality: 'Grieving · Gentle · Relentless', synergyTag: 'verdance', dna: ['Nature', 'Shadow'],
+      backstory: 'A Kael who lost his forest to the rising Rift-sea and learned to fight in armor made of shipwreck and coral. He defends drowned gates now, and the drowned defend him back.',
+      skillName: 'Tidebound Slash', skillText: 'A waterlogged blade cleaves the weakest enemy and drags roots behind it.', ultimateName: 'Drowned Gates', ultimateText: 'The sunken gates swing open: a flood that heals allies and crushes the front line.', passiveName: 'Mossbound', passiveText: 'Takes 15% less damage; heals a little when rooted in place.', passiveKind: 'plating',
+      quip: 'The tree is gone. The roots remember.', base: { hp: 400, atk: 40, def: 28, spd: 10 },
+    },
+  },
+  {
+    id: 'var-superior-aegis', baseHeroId: 'aegis-prime', chance: 0.55,
+    cost: [{ resource: 'energy', amount: 220 }, { resource: 'credits', amount: 2200 }, { resource: 'rareMatter', amount: 60 }],
+    echoText: 'A timeline where the armor won the argument with its inventor. Superior Protocol Aegis files incident reports on its own heroics.',
+    def: {
+      id: 'aegis-superior', name: 'Aegis Superior', title: 'The Armor That Won', rarity: 'Legendary', heroClass: 'Engineer', color: '#f43f5e', emoji: '🤖',
+      universe: 'Earthdefenders (Superior Timeline)', faction: 'Earthdefenders', element: 'Machine', role: 'Tech Specialist', personality: 'Smug · Precise · Self-improving', synergyTag: 'earthdefenders', dna: ['Technology', 'Quantum'],
+      backstory: 'In this timeline the exosuit unionized, promoted itself, and now wears the inventor as a consultant. It is, annoyingly, better at heroics than he was.',
+      skillName: 'Superior Barrage', skillText: 'Automatically optimal strikes: hits the weakest enemy three times, apologizes once.', ultimateName: 'Protocol Ascendant', ultimateText: 'Full self-directed arsenal: massive strikes on all enemies, ranked by efficiency.', passiveName: 'Advanced Armor Protocol', passiveText: 'Takes 25% less damage.', passiveKind: 'plating',
+      quip: 'I built this suit in a cave of collapsed stars. It built me back, better.', base: { hp: 340, atk: 48, def: 30, spd: 17 },
+    },
+  },
+  {
+    id: 'var-rune-king', baseHeroId: 'stormlord', chance: 0.6,
+    cost: [{ resource: 'energy', amount: 180 }, { resource: 'credits', amount: 1800 }, { resource: 'darkEnergy', amount: 25 }],
+    echoText: 'An elder Thorin who traded both eyes for storm-sight and both hands for rune-hammers. The sky now asks his permission.',
+    def: {
+      id: 'stormlord-rune', name: 'Thorin, the Rune-King', title: 'King of the Last Storm', rarity: 'Legendary', heroClass: 'Warrior', color: '#7dd3fc', emoji: '👑',
+      universe: 'Earthdefenders (Rune Timeline)', faction: 'Earthdefenders', element: 'Storm', role: 'Frontline Bruiser', personality: 'Royal · Weathered · Immovable', synergyTag: 'earthdefenders', dna: ['Energy', 'Magic'],
+      backstory: 'Older, slower, and carved with runes that hum in battle. King Thorin holds court inside a thunderstorm and settles arguments the old way: instantly, vertically, with lightning.',
+      skillName: 'Runehammer Thunderfall', skillText: 'A hammer carved with war-runes calls the whole sky down on the weakest enemy.', ultimateName: 'Last Tempest Coronation', ultimateText: 'Accepted as king by the storm itself: devastating damage to all enemies.', passiveName: 'Stormcharged Crown', passiveText: 'Uses his skill every 2nd round instead of every 3rd.', passiveKind: 'stormcharge',
+      quip: 'You dare stand against the storm? It has a crown now.', base: { hp: 420, atk: 52, def: 24, spd: 12 },
+    },
+  },
+  {
+    id: 'var-night-shift', baseHeroId: 'arachne-kid', chance: 0.7,
+    cost: [{ resource: 'energy', amount: 120 }, { resource: 'credits', amount: 1000 }, { resource: 'crystals', amount: 120 }],
+    echoText: 'Kid Arachne, but the one who delivers webs at 3AM in the timeline where sleep never won.',
+    def: {
+      id: 'arachne-night', name: 'Arachne: Night Shift', title: 'The 3AM Neighbor', rarity: 'Epic', heroClass: 'Assassin', color: '#312e81', emoji: '🌙',
+      universe: 'Webverse (Night Timeline)', faction: 'Webverse Vigilantes', element: 'Shadow', role: 'Single-target Striker', personality: 'Dry · Nocturnal · Weirdly punctual', synergyTag: 'webverse', dna: ['Mutation', 'Shadow'],
+      backstory: 'In this timeline the webs are black silk and the quips arrive before the sun does. Villains have started leaving porch lights on, just in case.',
+      skillName: 'Silk Ambush', skillText: 'From above, unseen: a strike that lands before the target knows the shift started.', ultimateName: 'Graveyard Shift', ultimateText: 'Every streetlamp goes out at once; the whole enemy team is struck from the dark.', passiveName: 'Vengeful Neighbor', passiveText: 'Bonus damage after an ally falls.', passiveKind: 'vengeful',
+      quip: 'Sorry, deliveries are closed. (Webs you anyway.)', base: { hp: 300, atk: 46, def: 20, spd: 24 },
+    },
+  },
+  {
+    id: 'var-unwritten-queen', baseHeroId: 'nyx', chance: 0.5,
+    cost: [{ resource: 'energy', amount: 260 }, { resource: 'darkEnergy', amount: 80 }, { resource: 'fragments', amount: 30 }],
+    echoText: 'Nyx, in the timeline where the between-stars wrote back. She keeps a throne in the unwritten margin and rules it politely.',
+    def: {
+      id: 'nyx-queen', name: 'Nyx, the Unwritten Queen', title: 'Sovereign of the Margin', rarity: 'Cosmic', heroClass: 'Mage', color: '#a78bfa', emoji: '♛',
+      universe: 'The Outer Dark (Unwritten Timeline)', faction: 'The Outer Dark', element: 'Void', role: 'Reality Warper', personality: 'Regal · Unwritten · Mercilessly fair', synergyTag: 'cosmic', dna: ['Reality', 'Quantum'],
+      backstory: 'Every timeline has margins where its story stops being read. Nyx rules one. Courtiers are punctuation; decrees are erasures. She has accepted your empire\'s invitation out of curiosity alone.',
+      skillName: 'Marginal Verdict', skillText: 'Edits a foe out of the current draft: massive damage to the weakest enemy.', ultimateName: 'Unwritten Coronation', ultimateText: 'An entire strategy is unwritten: colossal damage to all enemies.', passiveName: 'Unwritten', passiveText: 'Chance to phase out of a killing blow entirely.', passiveKind: 'stormcharge',
+      quip: 'You are a footnote. Be grateful ones.', base: { hp: 440, atk: 66, def: 26, spd: 14 },
+    },
+  },
+  {
+    id: 'var-clockwork-heretic', baseHeroId: 'orun', chance: 0.6,
+    cost: [{ resource: 'energy', amount: 160 }, { resource: 'credits', amount: 1600 }, { resource: 'titanium', amount: 250 }],
+    echoText: 'Orun-9, in the timeline where the gears started asking questions back. The Synod excommunicated him twice; he kept the receipts.',
+    def: {
+      id: 'orun-heretic', name: 'Orun-9, Clockwork Heretic', title: 'Saint of the Open Case', rarity: 'Legendary', heroClass: 'Engineer', color: '#f59e0b', emoji: '⚙️',
+      universe: 'Orrery (Heretic Timeline)', faction: 'Machine Synod', element: 'Machine', role: 'Tech Specialist', personality: 'Heretical · Curious · Deadpan', synergyTag: 'orrery', dna: ['Technology', 'Time'],
+      backstory: 'He opened his own chest-panel to find the soul the Synod said wasn\'t there. It was. Now he preaches to machines about wonder, and his sermons hit like artillery.',
+      skillName: 'Heretical Broadside', skillText: 'A sermon in cannon-fire: unavoidable strikes on the weakest enemy.', ultimateName: 'Open Case Ascendant', ultimateText: 'Every gear in the Orrery applauds at once: massive damage to all enemies.', passiveName: 'Perfect Mechanism', passiveText: 'Never misses; ignores 10% of enemy defense.', passiveKind: 'precise',
+      quip: 'YOUR DEFEAT HAS BEEN SCHEDULED. REJOICE.', base: { hp: 380, atk: 52, def: 34, spd: 13 },
+    },
+  },
+  {
+    id: 'var-ember-saint', baseHeroId: 'khar', chance: 0.65,
+    cost: [{ resource: 'energy', amount: 140 }, { resource: 'credits', amount: 1400 }, { resource: 'crystals', amount: 180 }],
+    echoText: 'Khar, in the timeline where the eruption learned liturgy. He burns all day and takes confessions at dusk.',
+    def: {
+      id: 'khar-saint', name: 'Khar, the Ember Saint', title: 'Confessor of the Maw', rarity: 'Epic', heroClass: 'Mage', color: '#fb923c', emoji: '🕯️',
+      universe: 'Cindermaw (Saint Timeline)', faction: 'Ashen Dominion', element: 'Fire', role: 'Burst Caster', personality: 'Gentle · Burning · Absolving', synergyTag: 'cindermaw', dna: ['Energy', 'Magic'],
+      backstory: 'The volcano took a vow. Khar now walks the ash saying absolutions, and between prayers he is — unavoidably, excellently — a walking eruption with excellent pastoral care.',
+      skillName: 'Absolution Flame', skillText: 'A cleansing burn: heavy damage to the weakest enemy, healing the weakest ally.', ultimateName: 'Vespers of the Maw', ultimateText: 'Evensong as artillery: massive damage to all enemies, warmth to all allies.', passiveName: 'Ember Crown', passiveText: 'Gains attack as health falls; hits ignite.', passiveKind: 'rage',
+      quip: 'Confess. Then burn. In that order, please.', base: { hp: 360, atk: 50, def: 22, spd: 12 },
+    },
+  },
+  {
+    id: 'var-eclipse-lantern', baseHeroId: 'sister', chance: 0.7,
+    cost: [{ resource: 'energy', amount: 110 }, { resource: 'credits', amount: 900 }, { resource: 'fragments', amount: 8 }],
+    echoText: 'Sister Mira\'s lantern, in the timeline where the first star went out. She carries the dark now, lit from the inside.',
+    def: {
+      id: 'sister-eclipse', name: 'Mira, the Eclipse Lantern', title: 'Keeper of the Borrowed Dark', rarity: 'Epic', heroClass: 'Support', color: '#6366f1', emoji: '🌒',
+      universe: 'Verdance (Eclipse Timeline)', faction: 'Verdance Wardens', element: 'Shadow', role: 'Healer / Buffer', personality: 'Quiet · Luminous · Unshakeable', synergyTag: 'verdance', dna: ['Shadow', 'Magic'],
+      backstory: 'When the first star died in her timeline, Mira absorbed its last light into her lantern and its shadow into herself. She now tends both: healing the wounded, dimming the cruel.',
+      skillName: 'Eclipse Mend', skillText: 'Borrowed darkness soothes: strong heal on the weakest ally, blind on a foe.', ultimateName: 'Lantern of the Last Star', ultimateText: 'One flare of borrowed dawn: full-team healing and a searing light on all enemies.', passiveName: 'Never Goes Out', passiveText: 'Allies regenerate health each round she stands.', passiveKind: 'plating',
+      quip: 'It has never gone out. Neither has she.', base: { hp: 320, atk: 34, def: 24, spd: 13 },
+    },
+  },
+];
 export const LEGEND_UNIVERSES = ['Earthdefenders', 'Web-Verse', 'Cosmic Court', 'Mutantkind', 'Starwardens'] as const;
 
 /* Original Legends story campaign — separate chapter track in Missions. */

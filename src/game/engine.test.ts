@@ -1,10 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import {
   canAfford, computeCapacity, costAtLevel, deserialize, enemyTeamForRealm, ensureStarterCity, fleetPower,
-  advanceGalacticDay, advise, ascend, fuseHeroes, fusionStatus, grantHeroXp, heroRankOf, isFavorite, nextLevelPreview, toggleFavorite, xpForLevel, adjustHeroLoyalty, councilChairOf, disasterRoll, heroLoyaltyOf, loyaltyTickHourly, revealSecretCiv, runGalacticElection, buildPlanetDefense, colonyDailyEvent, colonyDefensePower, colonyProduction, colonyTickHourly, planetDevOf, setPlanetSpecialization, setTradeRoute, surveyPlanet, upgradePlanet, beginSagaBoss, makeSagaDecision, sagaBossTeam, sagaBossWon, sagaEndingForScore, sagaHarmonyScore, sagaObjectiveStatus, assignCommander, assignGroupCommander, awardCommanderXp, commanderLevelOf, createFleetGroup, deleteFleetGroup, detachShip, fleetSynergyMult, fleetUpkeepPerSecond, groupPower, logisticsDiscount, maintainFleet, raiderPower, recruitCommander, readinessMult, returnShip, runFleetMission, setGroupFormation, spendReadiness, bondSummary, bossRushReward, bossRushTeam, buildMegastructureStage, civicPulse, civById, claimConquestTier, conquestStatus, declareWarOn, deepScanPlanet, defensePower, embargoCiv, fleetBattle, galacticNews, giftCiv, generateProceduralPlanet, districtBonusMap, districtsOf, exploreOutcome, forgeArtifact, isDiscovered, legacyBonusPct, pushChronicle, resolveInvasion, shipUpgradeCost, signPact, signTradePact, upgradeShip, marketMultiplier, npcCivilizations, pushJournal, realmStanding, generateTerrain, heroStats, mulberry32, nemesisReward, nemesisTeam, newGame, productionPerSecond, recordNemesisBattle, recoverSaveState, rollHero, rollLegend,
+  advanceGalacticDay, advise, ascend, classAdvantage, dnaOf, PERSONALITY_DIMS, personalityOf, rescueVariant, variantStatus, fuseHeroes, fusionStatus, grantHeroXp, heroRankOf, isFavorite, nextLevelPreview, toggleFavorite, xpForLevel, adjustHeroLoyalty, councilChairOf, disasterRoll, heroLoyaltyOf, loyaltyTickHourly, revealSecretCiv, runGalacticElection, buildPlanetDefense, colonyDailyEvent, colonyDefensePower, colonyProduction, colonyTickHourly, planetDevOf, setPlanetSpecialization, setTradeRoute, surveyPlanet, upgradePlanet, beginSagaBoss, makeSagaDecision, sagaBossTeam, sagaBossWon, sagaEndingForScore, sagaHarmonyScore, sagaObjectiveStatus, assignCommander, assignGroupCommander, awardCommanderXp, commanderLevelOf, createFleetGroup, deleteFleetGroup, detachShip, fleetSynergyMult, fleetUpkeepPerSecond, groupPower, logisticsDiscount, maintainFleet, raiderPower, recruitCommander, readinessMult, returnShip, runFleetMission, setGroupFormation, spendReadiness, bondSummary, bossRushReward, bossRushTeam, buildMegastructureStage, civicPulse, civById, claimConquestTier, conquestStatus, declareWarOn, deepScanPlanet, defensePower, embargoCiv, fleetBattle, galacticNews, giftCiv, generateProceduralPlanet, districtBonusMap, districtsOf, exploreOutcome, forgeArtifact, isDiscovered, legacyBonusPct, pushChronicle, resolveInvasion, shipUpgradeCost, signPact, signTradePact, upgradeShip, marketMultiplier, npcCivilizations, pushJournal, realmStanding, generateTerrain, heroStats, mulberry32, nemesisReward, nemesisTeam, newGame, productionPerSecond, recordNemesisBattle, recoverSaveState, rollHero, rollLegend,
   serialize, simulateBattle, spend, teamUnits, tick, tradeSell, upgradeCost,
 } from './engine';
-import { ALL_HEROES, CAMPAIGN, FUSIONS, HEROES, buildingDef, heroDef } from './data';
+import { ALL_HEROES, CAMPAIGN, FUSIONS, HEROES, VARIANTS, buildingDef, heroDef } from './data';
 import { GRID } from './types';
 import type { GameState } from './types';
 import type { CombatUnit } from './types';
@@ -1271,5 +1271,81 @@ describe('Hero sprint — progression to 100, ranks, favorites, previews', () =>
     const old = JSON.parse(serialize(newGame())) as Record<string, unknown>;
     delete old.favHeroes;
     expect(deserialize(JSON.stringify(old))?.favHeroes).toEqual([]);
+  });
+});
+
+describe('Infinite Multiverse M1 — DNA, personality, variants, counters', () => {
+  it('every hero (incl. fusions/variants) has two DNA dimensions from the known set', () => {
+    const dims = ['Technology', 'Magic', 'Cosmic', 'Mutation', 'Reality', 'Time', 'Energy', 'Shadow', 'Nature', 'Quantum'];
+    for (const def of [...ALL_HEROES, ...FUSIONS.map((f) => f.def), ...VARIANTS.map((v) => v.def)]) {
+      const dna = dnaOf(def);
+      expect(dna, def.id).toHaveLength(2);
+      expect(dims, def.id).toContain(dna[0]);
+      expect(dims, def.id).toContain(dna[1]);
+      expect(dna[0]).not.toBe(dna[1]);
+    }
+  });
+  it('personality is deterministic, in range, and class-biased (Support compassion > Warrior compassion)', () => {
+    const kael = personalityOf(heroDef('kael'));
+    const kael2 = personalityOf(heroDef('kael'));
+    expect(kael).toEqual(kael2);
+    for (const dim of PERSONALITY_DIMS) {
+      expect(kael[dim]).toBeGreaterThanOrEqual(5);
+      expect(kael[dim]).toBeLessThanOrEqual(98);
+    }
+    expect(personalityOf(heroDef('sister')).compassion).toBeGreaterThan(personalityOf(heroDef('kael')).compassion);
+    expect(personalityOf(heroDef('orun')).intelligence).toBeGreaterThan(personalityOf(heroDef('khar')).intelligence);
+  });
+  it('echo rescue: requires base hero, transparent seeded odds, full cost spent either way', () => {
+    const mk = () => { const s = newGame(); s.resources.energy = 5000; s.resources.credits = 50000; s.resources.fragments = 500; return s; };
+    const noBase = mk();
+    noBase.heroes = []; // strip starters: base hero genuinely absent
+    expect(rescueVariant(noBase, 'var-drowned-warden', () => 0).ok).toBe(false);
+    const s = mk();
+    s.heroes = [{ uid: 'u1', heroId: 'kael', level: 20, xp: 0, stars: 3, artifactId: null, skillLevel: 2 }];
+    const e0 = s.resources.energy;
+    const fail = rescueVariant(s, 'var-drowned-warden', () => 0.99); // 65% chance → fail
+    expect(fail.ok).toBe(true);
+    expect(fail.win).toBe(false);
+    expect(s.resources.energy).toBeLessThan(e0); // spent anyway (transparent)
+    expect(s.heroes.some((h) => h.heroId === 'kael-drowned')).toBe(false);
+    const win = rescueVariant(s, 'var-drowned-warden', () => 0.01);
+    expect(win.win).toBe(true);
+    const rescued = s.heroes.find((h) => h.heroId === 'kael-drowned')!;
+    expect(rescued.level).toBe(20); // inherits base hero level
+    expect(rescued.stars).toBe(3);
+    expect(rescueVariant(s, 'var-drowned-warden', () => 0).ok).toBe(false); // once only
+    expect(variantStatus(s, 'var-drowned-warden').owned).toBe(true);
+    // variant is a real distinct hero (different stats/skill from base)
+    expect(heroDef('kael-drowned').skillName).not.toBe(heroDef('kael').skillName);
+    expect(heroDef('kael-drowned').base.hp).not.toBe(heroDef('kael').base.hp);
+  });
+  it('class counters form a ring: beats next +15%, loses to previous −10%', () => {
+    expect(classAdvantage('Warrior', 'Mage')).toBe(1.15);
+    expect(classAdvantage('Mage', 'Warrior')).toBe(0.9);
+    expect(classAdvantage('Assassin', 'Engineer')).toBe(1.15);
+    expect(classAdvantage('Warrior', 'Warrior')).toBe(1);
+    expect(classAdvantage('Warrior', undefined)).toBe(1);
+    expect(classAdvantage('Cosmic Entity', 'Warrior')).toBe(1);
+  });
+  it('counters change real battle outcomes (same seed, classed defender)', () => {
+    const mkUnit = (name: string, cls?: string) => ({ name, emoji: '⚔️', color: '#fff', hp: 3000, maxHp: 3000, atk: 60, def: 10, spd: 10, skillName: 'Strike', heroClass: cls, side: 'player' as const });
+    const foe = (cls?: string) => ({ ...mkUnit('Foe', cls), side: 'enemy' as const });
+    const plain = simulateBattle([mkUnit('A')], [foe()], 42);
+    const countered = simulateBattle([mkUnit('A', 'Warrior')], [foe('Mage')], 42);
+    const dealtByA = (r: ReturnType<typeof simulateBattle>) => r.log.filter((l) => l.text.includes('A unleashes') || l.text.includes('A strikes')).reduce((acc, l) => acc + Number(/for (\d+)/.exec(l.text)?.[1] ?? 0), 0);
+    expect(dealtByA(countered)).toBeGreaterThan(dealtByA(plain)); // +15% counter damage is real
+    const allHeroes = newGame();
+    allHeroes.heroes = [{ uid: 't1', heroId: 'kael', level: 10, xp: 0, stars: 2, artifactId: null, skillLevel: 1 }];
+    allHeroes.team = ['t1'];
+    expect(teamUnits(allHeroes)[0].heroClass).toBe('Warrior');
+  });
+  it('old saves backfill new hero-system state', () => {
+    const old = JSON.parse(serialize(newGame())) as Record<string, unknown>;
+    delete old.bondXp; delete old.council; delete old.heroQuests; delete old.equipment;
+    const healed = deserialize(JSON.stringify(old));
+    expect(healed?.bondXp).toEqual({});
+    expect(healed?.council).toEqual({});
+    expect(healed?.equipment).toEqual([]);
   });
 });

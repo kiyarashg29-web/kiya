@@ -1,5 +1,6 @@
 import { Component, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import MapCanvas from './components/MapCanvas';
+import { rescueVariant } from './game/engine';
 import { fuseHeroes, toggleFavorite } from './game/engine';
 import { adjustHeroLoyalty } from './game/engine';
 import { buildPlanetDefense, setPlanetSpecialization, setTradeRoute, surveyPlanet, upgradePlanet } from './game/engine';
@@ -802,6 +803,12 @@ export default function App() {
       const ok = mutate((s) => { const r = fuseHeroes(s, recipeId); txt = r.text; return r.ok; });
       pushToast(txt, ok === false ? 'error' : 'good');
       if (ok !== false) sfx.summon();
+    },
+    rescueVariant: (variantId) => {
+      let txt = ''; let won = false;
+      const ok = mutate((s) => { const r = rescueVariant(s, variantId, mulberry32((Date.now() % 100000) | 0)); txt = r.text; won = r.win; return r.ok; });
+      pushToast(txt, ok === false ? 'error' : won ? 'good' : 'info');
+      if (ok !== false) (won ? sfx.summon() : sfx.portal());
     },
     claimMission: (id) => {
       const md = CAMPAIGN.find((m) => m.id === id) ?? DAILY_POOL.find((m) => m.id === id) ?? LEGEND_CAMPAIGN.find((m) => m.id === id);

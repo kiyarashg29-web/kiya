@@ -1,9 +1,9 @@
 import {
-  ARTIFACTS, BUILDINGS, COMMANDER_RECRUIT_COST, COMMANDERS, FUSIONS, HEROES, LEGEND_HEROES, PLANETS, RARITY_WEIGHT, REALMS, SAGA_BOSSES, SAGA_CHAPTERS, SHIPS, TECHS,
+  ARTIFACTS, BUILDINGS, COMMANDER_RECRUIT_COST, COMMANDERS, FUSIONS, HEROES, LEGEND_HEROES, PLANETS, RARITY_WEIGHT, REALMS, SAGA_BOSSES, SAGA_CHAPTERS, SHIPS, TECHS, VARIANTS,
   artifactDef, buildingDef, commanderDef, heroDef, planetDef, realmDef, sagaBossDef, shipDef, techDef,
 } from './data';
 import type {
-  BattleHistoryEntry, BattleResult, CombatUnit, Cost, FleetGroup, GameState, PlanetDev, OwnedHero, Resources, TerrainKind, ResourceId, HeroBond, NemesisState, PlacedBuilding, JournalEntry, GalCiv, ProceduralPlanet } from './types';
+  BattleHistoryEntry, BattleResult, CombatUnit, Cost, FleetGroup, GameState, HeroDef, PlanetDev, OwnedHero, Resources, TerrainKind, ResourceId, HeroBond, NemesisState, PlacedBuilding, JournalEntry, GalCiv, ProceduralPlanet } from './types';
 import { GRID } from './types';
 
 /* ---------------------------------- RNG ---------------------------------- */
@@ -234,6 +234,10 @@ export function newGame(): GameState {
     planetDev: {},
     heroLoyalty: {},
     favHeroes: [],
+    bondXp: {},
+    council: {},
+    heroQuests: {},
+    equipment: [],
     councilChair: '',
     lastElectionDay: 0,
     galCivs: initialGalCivs(),
@@ -431,7 +435,7 @@ export function synergyBonus(s: GameState): { pairs: number; pct: number; tags: 
 function toUnit(s: GameState, h: OwnedHero): CombatUnit {
   const def = heroDef(h.heroId);
   const st = heroStats(s, h);
-  return { name: def.name, emoji: def.emoji, color: def.color, hp: st.hp, maxHp: st.hp, atk: st.atk, def: st.def, spd: st.spd, skillName: def.skillName, passiveKind: def.passiveKind, quip: def.quip, side: 'player', heroUid: h.uid };
+  return { name: def.name, emoji: def.emoji, color: def.color, hp: st.hp, maxHp: st.hp, atk: st.atk, def: st.def, spd: st.spd, skillName: def.skillName, passiveKind: def.passiveKind, quip: def.quip, heroClass: def.heroClass, side: 'player', heroUid: h.uid };
 }
 
 export function teamUnits(s: GameState): CombatUnit[] {
@@ -466,7 +470,7 @@ export function enemyTeamForRealm(s: GameState, realmId: string, node: number, r
     const scale = 1 + (realmProgressOf(s, realmId)) * 0.12 + (isBoss && i > 0 ? -0.25 : 0);
     const power = e.power * scale;
     const hp = Math.round(power * 3.2), atk = Math.round(power * 0.16), def = Math.round(power * 0.07), spd = Math.round(6 + rng() * 9);
-    units.push({ name: e.name, emoji: e.emoji, color: realm.accent, hp, maxHp: hp, atk, def, spd, skillName: 'Realm Assault', side: 'enemy' });
+    units.push({ name: e.name, emoji: e.emoji, color: realm.accent, hp, maxHp: hp, atk, def, spd, skillName: 'Realm Assault', heroClass: REALM_CLASS[realmId] ?? 'Warrior', side: 'enemy' });
   }
   return units;
 }
@@ -535,13 +539,13 @@ export function simulateBattle(player: CombatUnit[], enemy: CombatUnit[], seed =
       const quipSuffix = () => (unit.quip && rng() < 0.3 ? ` "${unit.quip}"` : '');
       let dealt = 0;
       if (useSkill) {
-        const dmg = Math.max(1, Math.round((atkVal * 1.8 - target.def * 0.5) * (0.9 + rng() * 0.3) * platingMult));
+        const dmg = Math.max(1, Math.round((atkVal * 1.8 - target.def * 0.5) * (0.9 + rng() * 0.3) * platingMult * classAdvantage(unit.heroClass, target.heroClass)));
         target.hp -= dmg; dealt = dmg;
         pushLog(round,  `${unit.emoji} ${unit.name} unleashes ${unit.skillName} on ${target.name} for ${dmg} damage!${quipSuffix()}`);
       } else {
         const critCh = 0.12 + (unit.passiveKind === 'precise' ? 0.25 : 0);
         const crit = rng() < critCh;
-        const dmg = Math.max(1, Math.round((atkVal - target.def * 0.65) * (0.85 + rng() * 0.35) * (crit ? 1.6 : 1) * platingMult));
+        const dmg = Math.max(1, Math.round((atkVal - target.def * 0.65) * (0.85 + rng() * 0.35) * (crit ? 1.6 : 1) * platingMult * classAdvantage(unit.heroClass, target.heroClass)));
         target.hp -= dmg; dealt = dmg;
         pushLog(round,  `${unit.emoji} ${unit.name} strikes ${target.name} for ${dmg}${crit ? ' CRITICAL!' : ''}.${quipSuffix()}`);
       }
@@ -1076,7 +1080,7 @@ export function bossRushTeam(s: GameState, stage: number, rng: () => number): Co
   const power = e.power * scale;
   const mkUnit = (name: string, emoji: string, mult: number, spd: number, skillName: string): CombatUnit => {
     const hp = Math.round(power * mult * 3.4);
-    return { name, emoji, color: realm.accent, hp, maxHp: hp, atk: Math.round(power * mult * 0.17), def: Math.round(power * mult * 0.07), spd, skillName, side: 'enemy' };
+    return { name, emoji, color: realm.accent, hp, maxHp: hp, atk: Math.round(power * mult * 0.17), def: Math.round(power * mult * 0.07), spd, skillName, heroClass: REALM_CLASS[realm.id] ?? 'Warrior', side: 'enemy' };
   };
   const leader = mkUnit(stage >= 3 ? `${e.name} ⟪Phase II⟫` : e.name, e.emoji, 1, 12, 'Boss Assault');
   if (stage >= 3) leader.passiveKind = 'vengeful';
@@ -1683,14 +1687,15 @@ export function sagaBossTeam(s: GameState, chapterIdx: number, rng: () => number
   const boss = sagaBossDef(ch.bossId)!;
   const scale = 1 + chapterIdx * 0.12;
   const power = boss.power * scale;
-  const mk = (name: string, emoji: string, mult: number, spd: number, skillName: string, color: string): CombatUnit => {
+  const mk = (name: string, emoji: string, mult: number, spd: number, skillName: string, color: string, cls = 'Mage'): CombatUnit => {
     const hp = Math.round(power * mult * 3.4);
-    return { name, emoji, color, hp, maxHp: hp, atk: Math.round(power * mult * 0.17), def: Math.round(power * mult * 0.07), spd, skillName, side: 'enemy' };
+    return { name, emoji, color, hp, maxHp: hp, atk: Math.round(power * mult * 0.17), def: Math.round(power * mult * 0.07), spd, skillName, heroClass: cls, side: 'enemy' };
   };
   const leader = mk(boss.name, boss.emoji, 1, 14, boss.skillName, boss.color);
   if (chapterIdx === SAGA_CHAPTERS.length - 1) leader.passiveKind = 'vengeful'; // Phase II: the Final Cadence bites back
   void s; void rng;
-  return [leader, ...boss.adds.map((a, i) => mk(a.name, a.emoji, a.mult, 10 + i * 2, 'Harmonic Assault', boss.color))];
+  if (chapterIdx === SAGA_CHAPTERS.length - 1) leader.heroClass = 'Cosmic Entity';
+  return [leader, ...boss.adds.map((a, i) => mk(a.name, a.emoji, a.mult, 10 + i * 2, 'Harmonic Assault', boss.color, 'Warrior'))];
 }
 export function sagaBossReward(chapterIdx: number, win: boolean): Cost[] {
   if (!win) return [{ resource: 'fragments', amount: 1 }];
@@ -2066,7 +2071,7 @@ export function loyaltyTickHourly(s: GameState, hours: number): void {
   const team = new Set(s.team);
   for (const h of s.heroes) {
     let cur = heroLoyaltyOf(s, h.uid);
-    if (team.has(h.uid)) cur = Math.min(100, cur + 0.15 * hours);
+    if (team.has(h.uid)) cur = Math.min(100, cur + 0.15 * hours * (0.8 + personalityOf(heroDef(h.heroId)).loyalty / 250));
     else if (cur > 50) cur = Math.max(50, cur - 0.04 * hours);
     else if (cur < 50) cur = Math.min(50, cur + 0.04 * hours);
     s.heroLoyalty[h.uid] = cur;
@@ -2136,6 +2141,87 @@ export function fuseHeroes(s: GameState, recipeId: string): FusionResult {
   pushJournal(s, { planetId: 'fusion-lab', kind: 'Hero Fusion', text: `${recipe.def.name} forged from ${parentNames} (both retained). Fusion level ${level}, ★4.` });
   pushChronicle(s, `Fusion achieved: ${recipe.def.name} (${parentNames}).`);
   return { ok: true, text: `🧬 FUSION! ${recipe.def.emoji} ${recipe.def.name} — ${recipe.def.title} (${recipe.def.rarity}) joins your roster at level ${level}. Both originals remain in your collection.`, hero };
+}
+
+
+// ---------------------------------------------------------------------------
+// Infinite Multiverse M1 — DNA, Personality Engine, Variants/Echoes, counters.
+// ---------------------------------------------------------------------------
+export const DNA_DIMS = ['Technology', 'Magic', 'Cosmic', 'Mutation', 'Reality', 'Time', 'Energy', 'Shadow', 'Nature', 'Quantum'] as const;
+export const PERSONALITY_DIMS = ['courage', 'intelligence', 'loyalty', 'ambition', 'aggression', 'discipline', 'compassion', 'curiosity'] as const;
+export type PersonalityDim = (typeof PERSONALITY_DIMS)[number];
+function hashStr(s: string): number { let h = 7; for (let i = 0; i < s.length; i++) h = (Math.imul(h, 31) + s.charCodeAt(i)) | 0; return Math.abs(h); }
+export function dnaOf(def: HeroDef): string[] {
+  if (def.dna && def.dna.length >= 2) return def.dna;
+  const primary = 'Quantum';
+  const secondary = DNA_DIMS[hashStr(def.id) % DNA_DIMS.length];
+  return [primary, secondary === primary ? 'Magic' : secondary];
+}
+/** Deterministic personality profile per hero (id-seeded, class-biased). */
+export function personalityOf(def: HeroDef): Record<PersonalityDim, number> {
+  const biases: Partial<Record<PersonalityDim, number>> = {};
+  const add = (d: PersonalityDim, v: number) => { biases[d] = (biases[d] ?? 0) + v; };
+  switch (def.heroClass) {
+    case 'Warrior': add('courage', 18); add('aggression', 12); break;
+    case 'Mage': add('intelligence', 20); add('curiosity', 12); break;
+    case 'Support': add('compassion', 25); add('loyalty', 12); break;
+    case 'Assassin': add('aggression', 15); add('courage', 6); add('discipline', -5); break;
+    case 'Engineer': add('intelligence', 16); add('discipline', 12); break;
+    case 'Commander': add('discipline', 16); add('loyalty', 10); add('ambition', 6); break;
+    case 'Defender': add('loyalty', 16); add('discipline', 12); add('compassion', 6); break;
+    case 'Cosmic Entity': add('curiosity', 22); add('intelligence', 10); add('compassion', -8); break;
+    default: break;
+  }
+  if (def.rarity === 'Cosmic' || def.rarity === 'Mythic') { add('ambition', 8); add('curiosity', 6); }
+  const out = {} as Record<PersonalityDim, number>;
+  for (const dim of PERSONALITY_DIMS) {
+    out[dim] = Math.min(98, Math.max(5, 25 + (hashStr(def.id + ':' + dim) % 60) + (biases[dim] ?? 0)));
+  }
+  return out;
+}
+/** Class counter ring: each class beats the next (+15% damage), loses to the previous (−10%). */
+export const CLASS_RING = ['Warrior', 'Mage', 'Commander', 'Assassin', 'Engineer', 'Support'] as const;
+export function classAdvantage(atkClass?: string, defClass?: string): number {
+  if (!atkClass || !defClass) return 1;
+  const ia = (CLASS_RING as readonly string[]).indexOf(atkClass);
+  const ib = (CLASS_RING as readonly string[]).indexOf(defClass);
+  if (ia < 0 || ib < 0 || ia === ib) return 1;
+  if (ib === (ia + 1) % CLASS_RING.length) return 1.15;
+  if (ia === (ib + 1) % CLASS_RING.length) return 0.9;
+  return 1;
+}
+export const REALM_CLASS: Record<string, string> = {
+  verdance: 'Warrior', rimefall: 'Mage', cindermaw: 'Assassin', sunder: 'Engineer', pelagia: 'Support', orrery: 'Commander',
+};
+/** Dimensional Echo rescue: alternate-timeline variant of a hero you own. */
+export function rescueVariant(s: GameState, variantId: string, rng: () => number): { ok: boolean; text: string; win: boolean } {
+  const v = VARIANTS.find((x) => x.id === variantId);
+  if (!v) return { ok: false, text: 'No such echo.', win: false };
+  if (s.heroes.some((h) => h.heroId === v.def.id)) return { ok: false, text: `Echo already rescued: ${v.def.name}.`, win: false };
+  const base = s.heroes.find((h) => h.heroId === v.baseHeroId);
+  if (!base) return { ok: false, text: `Rescue requires the base hero — ${heroDef(v.baseHeroId).name} is not in your collection.`, win: false };
+  if (!canAfford(s, v.cost)) return { ok: false, text: `Echo rescue needs ${v.cost.map((c) => `${c.amount} ${RESOURCE_META[c.resource].name}`).join(', ')}.` , win: false };
+  spend(s, v.cost);
+  const roll = rng();
+  if (roll >= v.chance) {
+    pushJournal(s, { planetId: 'echo-lab', kind: 'Echo Rescue', text: `The echo of ${v.def.name} faded before contact (rolled ${Math.round(roll * 100)} vs ${Math.round(v.chance * 100)}% chance). The Rift keeps its secrets — this time.` });
+    return { ok: true, text: `🌀 The echo faded… ${v.def.name} slipped back across the Rift (chance was ${Math.round(v.chance * 100)}%). Resources spent; try again when the timeline stabilizes.`, win: false };
+  }
+  const hero: OwnedHero = { uid: 'variant-' + v.id, heroId: v.def.id, level: base.level, xp: 0, stars: base.stars, artifactId: null, skillLevel: base.skillLevel };
+  s.heroes.push(hero);
+  pushJournal(s, { planetId: 'echo-lab', kind: 'Echo Rescue', text: `${v.def.name} rescued from the ${v.def.universe ?? 'alternate timeline'}. ${v.echoText}` });
+  pushChronicle(s, `Echo rescued: ${v.def.name} (${v.def.title}) joins the roster.`);
+  return { ok: true, text: `🌀 ECHO RESCUED! ${v.def.emoji} ${v.def.name} — ${v.def.title} (${v.def.rarity}) arrives at level ${base.level}, inheriting ${heroDef(v.baseHeroId).name}'s bond of timelines.`, win: true };
+}
+export function variantStatus(s: GameState, variantId: string): { ready: boolean; owned: boolean; hasBase: boolean; reason: string } {
+  const v = VARIANTS.find((x) => x.id === variantId);
+  if (!v) return { ready: false, owned: false, hasBase: false, reason: 'Unknown echo.' };
+  const owned = s.heroes.some((h) => h.heroId === v.def.id);
+  const hasBase = s.heroes.some((h) => h.heroId === v.baseHeroId);
+  if (owned) return { ready: false, owned, hasBase, reason: 'Already rescued.' };
+  if (!hasBase) return { ready: false, owned, hasBase, reason: `Requires ${heroDef(v.baseHeroId).name} in your collection.` };
+  if (!canAfford(s, v.cost)) return { ready: false, owned, hasBase, reason: 'Cannot afford the rescue cost.' };
+  return { ready: true, owned, hasBase, reason: 'Echo stable — rescue window open.' };
 }
 
 export { ARTIFACTS, BUILDINGS, HEROES, LEGEND_HEROES, PLANETS, REALMS, SHIPS, TECHS };

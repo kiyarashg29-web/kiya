@@ -48,6 +48,7 @@ export interface HeroDef {
   title: string;
   rarity: Rarity;
   heroClass: string;
+  dna?: string[]; // Multiverse DNA: [primary, secondary] power dimensions
   color: string;
   emoji: string;
   backstory: string;
@@ -80,7 +81,16 @@ export interface OwnedHero {
   stars: number; // evolution 1..5
   artifactId: string | null;
   skillLevel: number;
+  // Infinite Multiverse extensions (all optional; old saves default sensibly)
+  masteryXp?: number;
+  talents?: string[];
+  awakened?: string; // awakening path id, e.g. 'cosmic'
+  battles?: number;
+  wins?: number;
+  lastTrainAt?: number;
 }
+export interface OwnedItem { uid: string; itemDefId: string; level: number; equippedTo: string | null; }
+export interface VariantDef { id: string; baseHeroId: string; chance: number; cost: Cost[]; echoText: string; def: HeroDef; }
 
 export interface ArtifactDef {
   id: string;
@@ -189,6 +199,7 @@ export interface CombatUnit {
   skillName: string;
   passiveKind?: string;
   quip?: string;
+  heroClass?: string; // for class-counter damage in simulateBattle
   side: 'player' | 'enemy';
   heroUid?: string;
 }
@@ -268,6 +279,10 @@ export interface GameState {
   planetDev: Record<string, PlanetDev>; // V16 per-colony development (lazy defaults for older colonies)
   heroLoyalty: Record<string, number>; // V17 hero uid -> loyalty 0..100 (default 50)
   favHeroes: string[]; // hero sprint: favorited hero uids
+  bondXp: Record<string, number>; // pairKey heroIdA|heroIdB -> relationship XP (M3)
+  council: Record<string, string>; // role -> heroUid (M4)
+  heroQuests: Record<string, number>; // heroId -> personal quest chapter reached (M4)
+  equipment: OwnedItem[]; // legendary equipment inventory (M4)
   councilChair: string; // V17 Galactic Council chair: 'player' | civId | '' (none yet)
   lastElectionDay: number;
   alliance: { name: string; level: number; points: number } | null;

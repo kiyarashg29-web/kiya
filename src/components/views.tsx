@@ -1,11 +1,11 @@
 import { useState } from 'react';
 import {
   ACHIEVEMENTS, ALL_HEROES, ARTIFACTS, BUILDINGS, CAMPAIGN, DAILY_POOL, DYNAMIC_EVENTS, HEROES, LEGEND_CAMPAIGN, LEGEND_HEROES, MEGASTRUCTURE, PLANETS, REALMS, RESOURCE_META,
-  COMMANDERS, COMMANDER_RECRUIT_COST, FUSIONS, SAGA_CHAPTERS, SHIPS, SIMULATED_RIVALS, TECHS, artifactDef, sagaBossDef, buildingDef, heroDef, planetDef, realmDef, shipDef, techDef,
+  COMMANDERS, COMMANDER_RECRUIT_COST, FUSIONS, SAGA_CHAPTERS, VARIANTS, SHIPS, SIMULATED_RIVALS, TECHS, artifactDef, sagaBossDef, buildingDef, heroDef, planetDef, realmDef, shipDef, techDef,
 } from '../game/data';
 import {
   LEGEND_SUMMON_COST, SUMMON_COST, SUMMON10_COST, advise, bondSummary, canAfford, civicPulse, districtsOf, FORMATIONS, FORGE_COST, galacticNews, isDiscovered, shipUpgradeCost, npcCivilizations, realmStanding, defensePower, empirePower, evolutionCost, explorationMultiplier,
-  alliedSupportPower, commanderLevelOf, sagaObjectiveStatus, fusionStatus, heroRankOf, isFavorite, nextLevelPreview, DEV_TIERS, DEV_UPGRADE_COSTS, PLANET_SURVEY_COST, devTierName, planetDefenseCost, planetDevOf, fleetPower, fleetUpkeepPerSecond, groupPower, CONQUEST_TIERS, conquestStatus, heroPower, heroStats, maintainFleetCost, planetExploreRewards, productionPerSecond, synergyBonus, xpForLevel,
+  alliedSupportPower, commanderLevelOf, sagaObjectiveStatus, fusionStatus, heroRankOf, isFavorite, nextLevelPreview, dnaOf, personalityOf, variantStatus, DEV_TIERS, DEV_UPGRADE_COSTS, PLANET_SURVEY_COST, devTierName, planetDefenseCost, planetDevOf, fleetPower, fleetUpkeepPerSecond, groupPower, CONQUEST_TIERS, conquestStatus, heroPower, heroStats, maintainFleetCost, planetExploreRewards, productionPerSecond, synergyBonus, xpForLevel,
 } from '../game/engine';
 import { sfx } from '../game/audio';
 import HeroPortrait from './HeroPortrait';
@@ -55,6 +55,7 @@ export interface GameActions {
   makeSagaDecision: (optionId: string) => void;
   toggleFavorite: (uid: string) => void;
   fuseHeroes: (recipeId: string) => void;
+  rescueVariant: (variantId: string) => void;
   upgradePlanet: (planetId: string) => void;
   setPlanetSpec: (planetId: string, spec: string) => void;
   buildPlanetDefense: (planetId: string) => void;
@@ -226,6 +227,14 @@ export function HeroesView({ s, act }: { s: GameState; act: GameActions }) {
               <p className="muted">{d.skillText} Skill upgrade: +damage/healing per level (real effect in combat).</p>
               <div className="ability-block"><b>🏅 Rank</b><span>{heroRankOf(sel)} · Power {heroPower(s, sel).toLocaleString()} · Loyalty ❤️{Math.round(s.heroLoyalty?.[sel.uid] ?? 50)}</span></div>
               <div className="ability-block"><b>🌌 Profile</b><span>{d.universe ?? '—'} · {d.faction ?? '—'} · {d.element ?? '—'} · {d.role ?? d.heroClass}</span></div>
+              <div className="ability-block"><b>🧬 Multiverse DNA</b><span>{dnaOf(d).join(' · ')} — drives fusion resonance, awakening paths, equipment fit and counters</span></div>
+              <div className="personality-box">
+                <b>🎭 Personality</b>
+                {Object.entries(personalityOf(d)).map(([dim, v]) => (
+                  <span key={dim} className="pers-row"><i>{dim}</i><span className="pers-bar"><i style={{ width: `${v}%` }} /></span><b>{v}</b></span>
+                ))}
+                <small className="muted">Personality shapes loyalty growth and team chemistry.</small>
+              </div>
               {preview && (preview.atCap ? <p className="muted">⭐ Level 100 — maximum level reached.</p> : <p className="muted">⬆️ Next level ({sel.level + 1}): HP {preview.cur.hp} → {preview.next.hp} · ATK {preview.cur.atk} → {preview.next.atk} · DEF {preview.cur.def} → {preview.next.def} · SPD {preview.cur.spd} → {preview.next.spd} (XP {preview.xpHave}/{preview.xpNeeded} this level)</p>)}
               {FUSIONS.filter((f) => f.parents.includes(sel.heroId)).map((f) => (<p key={f.id} className="muted">🧬 Fusion parent for <b>{f.def.name}</b> — see the Fusion Laboratory below (min Lv{f.minLevel} each; both originals retained).</p>))}
               <button className="btn btn-small" onClick={() => act.toggleFavorite(sel.uid)}>{isFavorite(s, sel.uid) ? '⭐ Favorited — click to remove' : '☆ Add to favorites'}</button>
@@ -274,6 +283,29 @@ export function HeroesView({ s, act }: { s: GameState; act: GameActions }) {
                 <div className="card-foot">
                   <CostLine s={s} costs={f.cost} />
                   <button className="btn btn-gold" disabled={!st.ready} onClick={() => act.fuseHeroes(f.id)}>{st.alreadyFused ? 'Fused ✓' : '🧬 Fuse'}</button>
+                </div>
+                {!st.ready && <small className="muted">{st.reason}</small>}
+              </article>
+            );
+          })}
+        </div>
+      </section>
+
+      <section className="panel echo-lab">
+        <h3>🌀 Dimensional Echoes — Timeline Variants</h3>
+        <p className="muted">Alternate-timeline versions of your heroes echo through the Rift — distinct abilities, stats and purposes, not recolors. A rescue always spends the full cost; the success chance is printed on every card. The base hero must be in your collection.</p>
+        <div className="cards-grid">
+          {VARIANTS.map((v) => {
+            const st = variantStatus(s, v.id);
+            const base = heroDef(v.baseHeroId);
+            return (
+              <article key={v.id} className="card echo-card">
+                <h4>{v.def.emoji} {v.def.name} <span className={`rarity-tag ${rarityClass(v.def.rarity)}`}>{v.def.rarity}</span></h4>
+                <p><small className="muted">{v.def.title} · {v.def.heroClass} · {v.def.dna?.join(' + ')}</small><br />{v.echoText}</p>
+                <p className="muted">Requires: {base.name} {st.hasBase ? '✓ owned' : '✗ not owned'} · Success chance: <b>{Math.round(v.chance * 100)}%</b><br />Stats ❤️{v.def.base.hp} ⚔️{v.def.base.atk} 🛡️{v.def.base.def} 💨{v.def.base.spd} · {v.def.skillName} · 💥{v.def.ultimateName}</p>
+                <div className="card-foot">
+                  <CostLine s={s} costs={v.cost} />
+                  <button className="btn btn-gold" disabled={!st.ready} onClick={() => act.rescueVariant(v.id)}>{st.owned ? 'Rescued ✓' : '🌀 Rescue Echo'}</button>
                 </div>
                 {!st.ready && <small className="muted">{st.reason}</small>}
               </article>

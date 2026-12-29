@@ -997,3 +997,12 @@ input[type="range"] { width: 100%; accent-color: #22d3ee; padding: 4px 0; }
 .compare-table { width: 100%; border-collapse: collapse; margin: 8px 0; }
 .compare-table th, .compare-table td { border: 1px solid rgba(148, 163, 184, .25); padding: 6px 8px; text-align: left; font-size: 13px; }
 .compare-table th { background: rgba(56, 189, 248, .08); }
+
+/* ---- Infinite Multiverse M1: personality + echoes ---- */
+.personality-box { display: grid; gap: 3px; background: rgba(8,15,36,.55); border: 1px solid rgba(125,211,252,.18); border-radius: 10px; padding: 10px 12px; margin: 4px 0; }
+.pers-row { display: grid; grid-template-columns: 92px 1fr 30px; align-items: center; gap: 8px; font-size: 11px; color: #9fb4d8; text-transform: capitalize; }
+.pers-row > i { font-style: normal; }
+.pers-bar { height: 6px; border-radius: 99px; background: rgba(248,113,113,.22); overflow: hidden; display: block; }
+.pers-bar > i { display: block; height: 100%; background: linear-gradient(90deg,#38bdf8,#a855f7); }
+.echo-lab { border-color: rgba(45,212,191,.35); }
+.echo-card { border-color: rgba(45,212,191,.28); }
