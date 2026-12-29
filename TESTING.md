@@ -5,7 +5,7 @@
 npm test            # full suite (engine + canvasSafe)
 npm run build       # tsc typecheck + production build
 node --check bot/telegram-bot.mjs
-npx tsc server/worker.ts --noEmit --lib ES2022,DOM,WebWorker --skipLibCheck
+npx tsc server/worker.ts --noEmit --target ES2022 --lib ES2022,DOM,WebWorker --skipLibCheck
 ```
 
 ## Coverage map

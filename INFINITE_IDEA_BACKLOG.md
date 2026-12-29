@@ -27,14 +27,14 @@ Every idea from the Master Blueprint (§01–§41 + Categories A–X) carries a 
 ## Planned (tracked, not yet built) — by roadmap phase
 | Idea group | Status | Phase |
 |---|---|---|
-| Exploration fog + Discovery Journal + ruins/anomalies | 📋 Planned | V10 |
-| Artifact Forge (fragments sink: craft/upgrade) | 📋 Planned | V10 |
-| Realm Standing (diplomacy-lite → trade rates) | 📋 Planned | V10 |
+| Exploration fog + Discovery Journal + ruins/anomalies | ✅ Implemented (V10/V11) | — |
+| Artifact Forge (fragments sink: craft/upgrade) | ✅ Implemented (V11) | — |
+| Realm Standing (diplomacy-lite → trade rates) | ✅ Implemented (V11) | — |
 | Weekly missions · SVG icon set · EN/FA i18n + RTL | 📋 Planned | V10 |
-| Prestige/Ascension + Legacy + save v2 migration | 📋 Planned | V11 |
-| Branching story choices · dynamic market · megastructures | 📋 Planned | V11 |
-| NPC civilizations simulation · galactic trade routes | 📋 Planned | V12 |
-| Advanced fleets (modules/formations), Boss Rush & Defense modes | 📋 Planned | V13 |
+| Prestige/Ascension + Legacy | ✅ Implemented (V11; save migration deferred — v1 backfill covers fields) | — |
+| Dynamic market + Megastructure (Dyson Anchor) | ✅ Implemented (V11); branching choices 📋 Planned | V11+ |
+| NPC civilizations (seeded daily drift, Alliance screen) | 🟡 Partial (lite) | V12 |
+| Boss Rush mode | ✅ Implemented (V11); advanced fleets 📋 Planned | V13 |
 | Procedural planets · per-hero AI portraits (batches) | 📋 Planned | V13 |
 | Async PvP, real leaderboards/alliances, shared events | 🚫 Blocked (owner backend) | V14 |
 | Civilization DNA/ideologies (from district/pulse choices) | 📋 Planned | V9-followup |

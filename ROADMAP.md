@@ -16,18 +16,18 @@ Versioned plan (brief Part 36). ✅ done · 🚧 in progress · ⏳ planned. Pri
 - [x] **Hero Bonds** (#7) — 10 curated bonds/rivalries in `teamUnits` ✅ v10
 - [ ] World Memory (decision log feeding events/dialogue) · Civilization DNA (doctrine from choices)
 
-## V10 — Exploration (P2)
-- [ ] Exploration fog + **Discovery Journal** (#6) · **Artifact Forge** (#9) · **Realm Standing** (§14 diplomacy-lite)
+## V10 — Exploration (P2) — ✅ shipped as v11 (2026-12-29)
+- [x] Exploration fog + **Discovery Journal** (#6) · **Artifact Forge** (#9) · **Realm Standing** (§14) ✅ v11
 - [ ] Weekly missions (same engine, 7-day window) · SVG icon set (replace emoji <24px) · EN/FA i18n extraction + RTL pass
 
-## V11 — Ascension (P2/P3)
-- [ ] **Prestige** (#8) with explicit keep/reset contract + save v2 migration
-- [ ] Branching story choices · dynamic market pricing · megastructure foundations (§17)
+## V11 — Ascension (P2/P3) — ✅ core shipped as v11 (2026-12-29); branching choices/dynamic events remain
+- [x] **Prestige** (#8) Ascension + shards + legacy bonuses ✅ v11 (save format stays v1 with backfill — no migration needed yet)
+- [x] Dynamic market (daily drift) · Megastructure (Dyson Anchor) ✅ v11 · ⏳ branching choices remain
 
-## V12 — Living Galaxy (P3)
+## V12 — Living Galaxy (P3) — 🟡 lite shipped (NPC powers); full sim planned
 - [ ] NPC civilization simulation (seeded, local) · galactic trade routes · faction development
 
-## V13 — Expansion (P3/P5)
+## V13 — Expansion (P3/P5) — 🟡 Boss Rush shipped; fleets/procedural planets planned
 - [ ] Advanced fleets (modules/formations) · new battle modes (Boss Rush, Defense) · procedural planets · per-hero AI portrait batches
 
 ## V14 — Connected World (P4, backend)

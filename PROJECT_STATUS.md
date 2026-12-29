@@ -313,3 +313,24 @@ Living Nemesis) with the Part-9 traceability docs added
   save backfill). Backup: `backups/multiverse-war-pre-v10-v9.zip`.
 - ⚠️ Browser visual QA still user-side. Next: V10 exploration (fog, journal,
   forge, realm standing) per ROADMAP.md.
+
+---
+
+## v11/v12 addendum — V10 Exploration + V11 Ascension executed; V12-lite/V13-lite; V14 hardened (2026-12-29)
+
+One continuous execution from the verified V9 state (backup
+`backups/multiverse-war-pre-v11-v10.zip`):
+- **V10 Exploration ✅:** fog (Uncharted Signals; colonize gated on
+  discovery), seeded discovery outcomes (ruins/anomaly/cache/outcrop/survey),
+  Discovery Journal + Chronicle hooks, Realm Standing feeding trade.
+- **V11 Ascension ✅ (core):** Artifact Forge (fragments sink), dynamic
+  market (daily drift), Prestige/Ascension with explicit keep/reset contract
+  + Legacy bonuses, Dyson Anchor megastructure (3 stages, energy bonus).
+- **V12-lite:** NPC galactic powers (seeded daily drift, labeled simulation).
+- **V13-lite:** Boss Rush (sequential scaling bosses, persistent stage).
+- **V14 hardening (code only):** Worker `/save` now rejects implausible
+  payloads (resource/level/buildings/power clamps). Deployment still
+  owner-gated — **not deployed, not claimed live.**
+- **Verified:** build ✅ · tests ✅ **61/61** (10 new) · worker tsc ✅ · bot syntax ✅.
+- ⚠️ Remaining: branching choices, full NPC diplomacy/trade sim, advanced
+  fleets, procedural planets, V15/V16 content expansions; browser QA user-side.

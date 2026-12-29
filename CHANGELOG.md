@@ -1,5 +1,8 @@
 # MULTIVERSE WAR — Changelog
 
+## v11 — Exploration, Ascension & beyond (2026-12-29)
+- Exploration fog + discovery outcomes + Journal; Artifact Forge; Realm Standing; dynamic market; Prestige/Ascension + Legacy; Dyson Anchor megastructure; NPC galactic powers (lite); Boss Rush. Worker /save hardened with sanity clamps. 61/61 tests.
+
 ## v10 — Living Civilization (2026-12-29)
 - Emergent Districts (+15% clusters, canvas rings), Civic Pulse (morale→production), Hero Bonds/Rivalries (10 curated), Living Nemesis with recorded outcomes + adaptive power + World Chronicle. 51/51 tests.
 

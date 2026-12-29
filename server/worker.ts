@@ -138,7 +138,22 @@ export default {
       if (!env.DB) return json({ ok: false, error: 'Shared saves are not enabled: no D1 binding (env.DB). The client remains in honest local mode.' }, 503);
       const body = (await request.json().catch(() => null)) as { save?: unknown; power?: number } | null;
       if (!body?.save) return json({ ok: false, error: 'Missing save payload.' }, 400);
-      const power = Number.isFinite(body.power) ? Math.floor(body.power!) : 0;
+      // V14 hardening: server-side sanity clamps before anything is stored.
+      // Leaderboards must never trust client-claimed numbers.
+      const sv = body.save as Record<string, unknown>;
+      const num = (v: unknown): number => (typeof v === 'number' && Number.isFinite(v) ? v : 0);
+      const res = (sv.resources ?? {}) as Record<string, unknown>;
+      for (const k of ['energy', 'credits', 'titanium', 'crystals', 'rareMatter', 'darkEnergy', 'fragments']) {
+        const v = num(res[k]);
+        if (v < 0 || v > 1e12) return json({ ok: false, error: `Invalid resource value: ${k}` }, 400);
+      }
+      const lvl = num(sv.commanderLevel);
+      if (lvl < 1 || lvl > 1000) return json({ ok: false, error: 'Invalid commanderLevel.' }, 400);
+      const buildings = sv.buildings as unknown[] | undefined;
+      if (!Array.isArray(buildings) || buildings.length > 512) return json({ ok: false, error: 'Invalid buildings payload.' }, 400);
+      const claimedPower = Math.floor(num(body.power));
+      if (claimedPower < 0 || claimedPower > 1e9) return json({ ok: false, error: 'Invalid power claim.' }, 400);
+      const power = claimedPower;
       await env.DB.prepare(
         'INSERT INTO players (telegram_id, save_json, power, updated_at) VALUES (?, ?, ?, ?) ' +
         'ON CONFLICT(telegram_id) DO UPDATE SET save_json = excluded.save_json, power = excluded.power, updated_at = excluded.updated_at',
