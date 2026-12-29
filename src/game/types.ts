@@ -229,6 +229,8 @@ export interface GameState {
   dailyKey: string; // yyyy-mm-dd for daily reset
   dailyClaimBaseline: Stats; // snapshot at day start so dailies measure today's delta
   eventClaimedKey: string;
+  nemesis: NemesisState;
+  chronicle: string[]; // World Memory: newest-first key events (capped)
   alliance: { name: string; level: number; points: number } | null;
   lastSeenAt: number;
   createdAt: number;
@@ -237,5 +239,16 @@ export interface GameState {
 }
 
 export const GRID = 16;
+export interface NemesisState {
+  name: string; title: string; power: number;
+  wins: number; losses: number; streak: number;
+  lastResult: 'win' | 'loss' | null;
+}
+
+export interface HeroBond {
+  a: string; b: string; kind: 'bond' | 'rival';
+  name: string; text: string; atkPct: number; hpPct: number;
+}
+
 export const SAVE_KEY = 'multiverse-war-save-v1';
 export const SAVE_BACKUP_KEY = 'multiverse-war-save-v1-backup'; // previous known-good save (rotated on each persist)

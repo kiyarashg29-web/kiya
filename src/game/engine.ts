@@ -3,7 +3,7 @@ import {
   artifactDef, buildingDef, heroDef, planetDef, realmDef, shipDef, techDef,
 } from './data';
 import type {
-  BattleResult, CombatUnit, Cost, GameState, OwnedHero, Resources, TerrainKind, ResourceId } from './types';
+  BattleResult, CombatUnit, Cost, GameState, OwnedHero, Resources, TerrainKind, ResourceId, HeroBond, NemesisState, PlacedBuilding } from './types';
 import { GRID } from './types';
 
 /* ---------------------------------- RNG ---------------------------------- */
@@ -88,10 +88,11 @@ export function artifactBonuses(s: GameState) {
 export function productionPerSecond(s: GameState): Partial<Resources> {
   const out: Partial<Resources> = {};
   const add = (r: keyof Resources, v: number) => { out[r] = (out[r] ?? 0) + v; };
+  const dMult = districtBonusMap(s);
   for (const b of s.buildings) {
     if (b.status !== 'active') continue;
     const def = buildingDef(b.typeId);
-    if (def.production) (Object.entries(def.production) as [keyof Resources, number][]).forEach(([r, v]) => add(r, v * b.level));
+    if (def.production) (Object.entries(def.production) as [keyof Resources, number][]).forEach(([r, v]) => add(r, v * b.level * (dMult.get(b.uid) ?? 1)));
   }
   // Tech effects
   add('energy', (s.tech['energy-1'] ?? 0) * 0.25 + (s.tech['energy-2'] ?? 0) * 0.8);
@@ -108,17 +109,19 @@ export function productionPerSecond(s: GameState): Partial<Resources> {
   // Global multipliers
   const eco2 = 1 + (s.tech['eco-2'] ?? 0) * 0.20;
   const art = 1 + artifactBonuses(s).resource / 100;
-  (Object.keys(out) as (keyof Resources)[]).forEach((r) => { out[r] = (out[r] ?? 0) * eco2 * art; });
+  const civic = civicPulse(s).productionMult;
+  (Object.keys(out) as (keyof Resources)[]).forEach((r) => { out[r] = (out[r] ?? 0) * eco2 * art * civic; });
   return out;
 }
 
 /* -------------------------------- Power ---------------------------------- */
 
 export function defensePower(s: GameState): number {
+  const dMult = districtBonusMap(s);
   let p = 0;
   for (const b of s.buildings) {
     if (b.status !== 'active') continue;
-    p += (buildingDef(b.typeId).defense ?? 0) * b.level;
+    p += (buildingDef(b.typeId).defense ?? 0) * b.level * (dMult.get(b.uid) ?? 1);
   }
   return Math.round(p * (1 + (s.tech['def-1'] ?? 0) * 0.10 + (s.tech['def-2'] ?? 0) * 0.25));
 }
@@ -216,6 +219,8 @@ export function newGame(): GameState {
     exploredPlanets: [],
     realmProgress: { verdance: 0 },
     claimedMissions: [],
+    nemesis: { name: 'The Hollow Regent', title: 'Exiled Courtier of the Broken Throne', power: 60, wins: 0, losses: 0, streak: 0, lastResult: null },
+    chronicle: [],
     stats: { buildingsBuilt: 4, buildingsUpgraded: 0, heroesRecruited: 2, battlesWon: 0, battlesFought: 0, researchDone: 0, shipsBuilt: 0, planetsExplored: 0, coloniesFounded: 0, artifactsFound: 0, resourcesCollected: 0, heroLevels: 0, alliancePoints: 0 },
     dailyKey: todayKey(),
     dailyClaimBaseline: { buildingsBuilt: 4, buildingsUpgraded: 0, heroesRecruited: 2, battlesWon: 0, battlesFought: 0, researchDone: 0, shipsBuilt: 0, planetsExplored: 0, coloniesFounded: 0, artifactsFound: 0, resourcesCollected: 0, heroLevels: 0, alliancePoints: 0 },
@@ -402,6 +407,9 @@ export function teamUnits(s: GameState): CombatUnit[] {
       const def = heroDef(h!.heroId);
       if (syn.pairs > 0) { u.atk = Math.round(u.atk * (1 + syn.pct / 100)); u.hp = u.maxHp = Math.round(u.hp * (1 + syn.pct / 200)); }
       if (hasCommander && def.passiveKind !== 'command') u.atk = Math.round(u.atk * 1.15);
+      const bb = bondModsFor(s, h!.heroId);
+      if (bb.atkPct) u.atk = Math.max(1, Math.round(u.atk * (1 + bb.atkPct / 100)));
+      if (bb.hpPct) { u.maxHp = Math.max(1, Math.round(u.maxHp * (1 + bb.hpPct / 100))); u.hp = u.maxHp; }
       return u;
     });
 }
@@ -655,7 +663,7 @@ export function deserialize(raw: string): GameState | null {
   } catch { return null; }
 }
 
-import { CAMPAIGN, DAILY_POOL, DYNAMIC_EVENTS, RESOURCE_META } from './data';
+import { BONDS, CAMPAIGN, DAILY_POOL, DYNAMIC_EVENTS, RESOURCE_META } from './data';
 
 /* ---------------- V8: save recovery + Strategic Advisor ---------------- */
 
@@ -729,6 +737,153 @@ export function advise(s: GameState, now = Date.now()): Advice[] {
     out.push({ id: 'explore-ready', icon: '🧭', title: 'Exploration ready', text: `Energy reserves allow an exploration probe (50⚡) — ${remaining} worlds remain uncolonized.`, priority: 60 });
   }
   return out.sort((a, b) => b.priority - a.priority).slice(0, 4);
+}
+
+/* ---------------- V9: Districts / Civic Pulse / Bonds / Nemesis ---------------- */
+
+/** Building families for emergent districts (BLUEPRINT #3). */
+export const DISTRICT_FAMILIES: Record<string, string> = {
+  reactor: 'energy', crystal: 'energy',
+  extractor: 'industry', refinery: 'industry',
+  vault: 'commerce', trade: 'commerce', embassy: 'commerce',
+  habitat: 'residential', core: 'residential',
+  lab: 'science', observatory: 'science', academy: 'science',
+  barracks: 'military', defense: 'military', shield: 'military',
+  spaceport: 'orbital', fleetcmd: 'orbital', portal: 'orbital',
+};
+export const DISTRICT_NAMES: Record<string, string> = {
+  energy: '⚡ Energy Grid', industry: '🏭 Forgeworks', commerce: '🏦 Exchange Quarter',
+  residential: '🏠 Habitat Blocks', science: '🔬 Knowledge Quarter', military: '🛡️ Bulwark Line', orbital: '🛰️ Orbital Yards',
+};
+export interface District { id: string; family: string; name: string; members: string[]; bonusPct: number }
+
+/** Connected same-family clusters of ≥3 adjacent active buildings (4-neighborhood). */
+export function districtsOf(s: GameState): District[] {
+  const active = s.buildings.filter((b) => b.status === 'active');
+  const byPos = new Map(active.map((b) => [`${b.x},${b.y}`, b] as const));
+  const seen = new Set<string>();
+  const out: District[] = [];
+  for (const b of active) {
+    if (seen.has(b.uid)) continue;
+    const fam = DISTRICT_FAMILIES[b.typeId];
+    seen.add(b.uid);
+    if (!fam) continue;
+    const cluster: PlacedBuilding[] = [];
+    const stack = [b];
+    while (stack.length) {
+      const c = stack.pop()!;
+      cluster.push(c);
+      for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]] as const) {
+        const n = byPos.get(`${c.x + dx},${c.y + dy}`);
+        if (n && !seen.has(n.uid) && DISTRICT_FAMILIES[n.typeId] === fam) { seen.add(n.uid); stack.push(n); }
+      }
+    }
+    if (cluster.length >= 3) out.push({ id: `${fam}-${cluster[0].uid}`, family: fam, name: DISTRICT_NAMES[fam] ?? fam, members: cluster.map((m) => m.uid), bonusPct: 15 });
+  }
+  return out;
+}
+
+/** uid -> production/defense multiplier from district membership (+15%). */
+export function districtBonusMap(s: GameState): Map<string, number> {
+  const m = new Map<string, number>();
+  for (const d of districtsOf(s)) for (const uid of d.members) m.set(uid, 1 + d.bonusPct / 100);
+  return m;
+}
+
+export interface CivicPulse { population: number; housing: number; jobs: number; employmentPct: number; morale: number; productionMult: number }
+
+/** Civilization vital signs (BLUEPRINT #4) — pure derivations, no new timers. */
+export function civicPulse(s: GameState): CivicPulse {
+  const housing = housingCapacity(s);
+  const pop = population(s);
+  let jobs = 0;
+  for (const b of s.buildings) if (b.status === 'active') jobs += 2 + b.level * 2;
+  jobs += Object.values(s.ships).reduce((a, n) => a + n * 2, 0);
+  const employmentPct = pop > 0 ? Math.round((Math.min(pop, jobs) / pop) * 100) : 100;
+  const spare = housing > 0 ? 1 - pop / housing : 0;
+  const morale = Math.max(5, Math.min(100, Math.round(50 + (employmentPct - 70) * 0.4 + spare * 25)));
+  const productionMult = morale >= 70 ? 1.05 : morale >= 40 ? 1 : morale >= 20 ? 0.97 : 0.94;
+  return { population: pop, housing, jobs, employmentPct, morale, productionMult };
+}
+
+/** World Memory (BLUEPRINT §15): capped newest-first event log in the save. */
+export function pushChronicle(s: GameState, text: string): void {
+  s.chronicle = [`${new Date().toISOString().slice(0, 10)} · ${text}`, ...s.chronicle].slice(0, 30);
+}
+
+/** Sum of atk/hp % modifiers from bonds between heroId and current teammates. */
+export function bondModsFor(s: GameState, heroId: string): { atkPct: number; hpPct: number } {
+  const teamIds = new Set(s.team.map((uid) => s.heroes.find((h) => h.uid === uid)?.heroId).filter(Boolean));
+  let atkPct = 0, hpPct = 0;
+  for (const b of BONDS) {
+    const other = b.a === heroId ? b.b : b.b === heroId ? b.a : null;
+    if (other && teamIds.has(other)) { atkPct += b.atkPct; hpPct += b.hpPct; }
+  }
+  return { atkPct, hpPct };
+}
+
+/** Bonds currently active in the player's team (for UI chips). */
+export function bondSummary(s: GameState): HeroBond[] {
+  const teamIds = new Set(s.team.map((uid) => s.heroes.find((h) => h.uid === uid)?.heroId).filter(Boolean));
+  return BONDS.filter((b) => teamIds.has(b.a) && teamIds.has(b.b));
+}
+
+const NEMESIS_WIN_LINES = [
+  'Impossible. Recalculating every assumption…',
+  'You fight like the prophecy said you would. Irritating.',
+  'A setback. The Court does not forgive — it schedules.',
+  'Enjoy this anomaly. I am keeping receipts.',
+];
+const NEMESIS_LOSS_LINES = [
+  'As foretold. Kneel slower next time.',
+  'Your little rebellion remains… quaint.',
+  'I broaden my margins. You narrow your options.',
+  'The throne counts your victories. It is a short list.',
+];
+
+/** The Living Nemesis battle team — scales with recorded history (BLUEPRINT #1). */
+export function nemesisTeam(s: GameState, rng: () => number): CombatUnit[] {
+  const p = Math.max(25, Math.round(s.nemesis.power * (1 + Math.max(0, s.commanderLevel - 1) * 0.02)));
+  const leader: CombatUnit = {
+    name: s.nemesis.name, emoji: '👑', color: '#a855f7',
+    hp: p * 4, maxHp: p * 4, atk: Math.round(p * 0.22), def: Math.round(p * 0.09), spd: 13,
+    skillName: 'Court Decree', passiveKind: 'arcane', side: 'enemy',
+  };
+  const mk = (name: string, emoji: string, mult: number, spd: number): CombatUnit => {
+    const hp = Math.round(p * mult * 3.2);
+    return { name, emoji, color: '#c084fc', hp, maxHp: hp, atk: Math.round(p * mult * 0.16), def: Math.round(p * mult * 0.06), spd, skillName: 'Rift Strike', side: 'enemy' };
+  };
+  return [leader, mk('Court Blade', '🗡️', 1, 10 + Math.floor(rng() * 4)), mk('Rift Adept', '🔮', 0.85, 12 + Math.floor(rng() * 4))];
+}
+
+/**
+ * Record a real nemesis battle outcome. Adaptation is explicit rule-based
+ * behavior (win → power +8% "learning", loss → −3% recalibration with a
+ * floor) — never claimed as machine learning. Returns the nemesis' line.
+ */
+export function recordNemesisBattle(s: GameState, win: boolean): string {
+  const n = s.nemesis;
+  if (win) {
+    n.wins++; n.streak = n.streak > 0 ? n.streak + 1 : 1;
+    n.power = Math.min(4000, Math.round(n.power * 1.08));
+  } else {
+    n.losses++; n.streak = n.streak < 0 ? n.streak - 1 : -1;
+    n.power = Math.max(30, Math.round(n.power * 0.97));
+  }
+  n.lastResult = win ? 'win' : 'loss';
+  pushChronicle(s, `Nemesis ${win ? 'defeated' : 'victorious'} — “${n.name}” (power ${n.power}, record ${n.wins}W–${n.losses}L).`);
+  const lines = win ? NEMESIS_WIN_LINES : NEMESIS_LOSS_LINES;
+  return lines[(n.wins + n.losses) % lines.length];
+}
+
+export function nemesisReward(s: GameState, win: boolean): Cost[] {
+  const p = s.nemesis.power;
+  if (!win) return [{ resource: 'credits', amount: Math.round(40 + p * 0.4) }];
+  return [
+    { resource: 'credits', amount: Math.round(120 + p * 2) },
+    { resource: 'fragments', amount: 2 + Math.floor(p / 60) },
+    { resource: 'darkEnergy', amount: 1 + Math.floor(p / 120) },
+  ];
 }
 
 export { ARTIFACTS, BUILDINGS, HEROES, LEGEND_HEROES, PLANETS, REALMS, SHIPS, TECHS };

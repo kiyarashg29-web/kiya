@@ -4,7 +4,7 @@ import {
   SHIPS, SIMULATED_RIVALS, TECHS, artifactDef, buildingDef, heroDef, planetDef, realmDef, shipDef, techDef,
 } from '../game/data';
 import {
-  LEGEND_SUMMON_COST, SUMMON_COST, SUMMON10_COST, advise, canAfford, defensePower, empirePower, evolutionCost, explorationMultiplier,
+  LEGEND_SUMMON_COST, SUMMON_COST, SUMMON10_COST, advise, bondSummary, canAfford, civicPulse, districtsOf, defensePower, empirePower, evolutionCost, explorationMultiplier,
   fleetPower, heroPower, heroStats, planetExploreRewards, productionPerSecond, synergyBonus, xpForLevel,
 } from '../game/engine';
 import { sfx } from '../game/audio';
@@ -30,6 +30,7 @@ export interface GameActions {
   claimMission: (id: string) => void;
   hasReplay: boolean;
   replayLastBattle: () => void;
+  fightNemesis: () => void;
   claimEvent: () => void;
   createAlliance: (name: string) => void;
   donateAlliance: (amount: number) => void;
@@ -107,6 +108,7 @@ export function HeroesView({ s, act }: { s: GameState; act: GameActions }) {
         <span>Heroes owned <b>{s.heroes.length} / {ALL_HEROES.length}</b></span>
         <span>Team power <b>{teamPower.toLocaleString()}</b></span>
         <span>Synergy <b>{syn.pairs ? `+${syn.pct}% (${syn.tags.join(', ')})` : 'none — match tags for +10%'}</b></span>
+        <span>Bonds <b>{bondSummary(s).length ? bondSummary(s).map((b) => `${b.kind === 'bond' ? '💞' : '⚔️'} ${b.name}`).join(', ') : 'none yet — pair heroes with shared history'}</b></span>
         <span>Team slots <b>{s.team.length}/3</b></span>
       </div>
 
@@ -493,6 +495,18 @@ export function MissionsView({ s, act }: { s: GameState; act: GameActions }) {
           <button className="btn btn-gold" disabled={!evDone || evClaimed} onClick={act.claimEvent}>{evClaimed ? 'Claimed ✓' : evDone ? 'Claim reward' : 'In progress'}</button></div>
       </section>
 
+      <section className="panel nemesis-panel">
+        <div className="nemesis-head">
+          <div>
+            <h3>👑 Nemesis — {s.nemesis.name}</h3>
+            <p className="muted">{s.nemesis.title} · Power {s.nemesis.power} · Record vs you: {s.nemesis.wins}W–{s.nemesis.losses}L{s.nemesis.streak !== 0 ? ` · streak ${s.nemesis.streak > 0 ? '▲' : '▼'}${Math.abs(s.nemesis.streak)}` : ''}{s.nemesis.lastResult ? ` · last duel: ${s.nemesis.lastResult === 'win' ? 'you won' : 'they won'}` : ' · no duels yet'}</p>
+            <p className="nemesis-note">A rival who remembers every recorded duel: beat them and they adapt (power grows, taunts change); lose and they recalibrate. Rewards scale with their power.</p>
+          </div>
+          <button className="btn btn-danger" onClick={() => act.fightNemesis()}>⚔️ Challenge</button>
+        </div>
+        {s.chronicle.length > 0 && (<div className="chronicle"><b>📜 World Chronicle</b><ul>{s.chronicle.slice(0, 3).map((c, i) => <li key={i}>{c}</li>)}</ul></div>)}
+      </section>
+
       <h3 className="section-title">☀️ Daily missions (reset at midnight UTC)</h3>
       <div className="cards-grid">
         {rotated.map((md) => {
@@ -709,6 +723,39 @@ export function RankingView({ s, act }: { s: GameState; act: GameActions }) {
 
 
 /* ================================ ADVISOR (V8) ================================ */
+
+export function CivicPanel({ s }: { s: GameState }) {
+  const c = civicPulse(s);
+  const prod = c.productionMult > 1 ? '+5%' : c.productionMult < 1 ? `${Math.round((c.productionMult - 1) * 100)}%` : '±0%';
+  return (
+    <div className="panel civic-panel">
+      <b>🏛️ Civic Pulse</b>
+      <div className="civic-grid">
+        <span>Population <b>{c.population}</b></span>
+        <span>Housing <b>{c.housing}</b></span>
+        <span>Jobs <b>{c.jobs}</b></span>
+        <span>Employment <b>{c.employmentPct}%</b></span>
+        <span>Morale <b>{c.morale}/100</b></span>
+        <span>Morale effect <b>{prod}</b></span>
+      </div>
+    </div>
+  );
+}
+
+export function DistrictsPanel({ s }: { s: GameState }) {
+  const ds = districtsOf(s);
+  return (
+    <div className="panel districts-panel">
+      <b>🏙️ Districts</b>
+      {ds.length === 0 ? (
+        <p className="muted" style={{ margin: '4px 0 0' }}>No districts yet — place 3+ same-family buildings side by side (energy, industry, commerce, housing, science, military, orbital) for +15% output.</p>
+      ) : ds.map((d) => (
+        <div key={d.id} className="district-row"><span>{d.name}</span><small>{d.members.length} buildings · +{d.bonusPct}% production & defense for members</small></div>
+      ))}
+    </div>
+  );
+}
+
 
 /** Rule-based Strategic Advisor panel — recommendations come from `advise()`
  *  in the engine (pure function of live state; see BLUEPRINT #2). */

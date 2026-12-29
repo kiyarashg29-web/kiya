@@ -1,6 +1,7 @@
 import { Component, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import MapCanvas from './components/MapCanvas';
-import { AdvisorPanel } from './components/views';
+import { nemesisReward, nemesisTeam, recordNemesisBattle } from './game/engine';
+import { AdvisorPanel, CivicPanel, DistrictsPanel } from './components/views';
 import { recoverSaveState } from './game/engine';
 import HeroPortrait from './components/HeroPortrait';
 import {
@@ -537,6 +538,23 @@ export default function App() {
     },
     hasReplay: lastBattle !== null,
     replayLastBattle: () => { if (lastBattle) { setBattle(lastBattle); sfx.portal(); } },
+    fightNemesis: () => {
+      const units = teamUnits(stateRef.current);
+      if (!units.length) { pushToast('⚠️ Assemble a team first (Heroes tab).', 'error'); return; }
+      const seed = (Date.now() % 100000) | 0;
+      const foes = nemesisTeam(stateRef.current, mulberry32(seed));
+      const result = simulateBattle(units, foes, seed);
+      let line = '';
+      mutate((s) => {
+        const reward = nemesisReward(s, result.win);
+        for (const c of reward) s.resources[c.resource] += c.amount;
+        s.stats.battlesFought++; if (result.win) s.stats.battlesWon++;
+        line = recordNemesisBattle(s, result.win);
+        return true;
+      });
+      setBattle({ title: `👑 Nemesis — ${stateRef.current.nemesis.name}`, result, rewardText: `${result.win ? 'Victory' : 'Defeat'} · “${line}”`, accent: '#a855f7' });
+      sfx.portal();
+    },
     claimMission: (id) => {
       const md = CAMPAIGN.find((m) => m.id === id) ?? DAILY_POOL.find((m) => m.id === id) ?? LEGEND_CAMPAIGN.find((m) => m.id === id);
       if (!md) return;
@@ -677,6 +695,8 @@ export default function App() {
           {view === 'empire' && (
             <div className="view empire-view">
               <AdvisorPanel s={state} />
+              <CivicPanel s={state} />
+              <DistrictsPanel s={state} />
               <div className="empire-layout">
                 <div className="map-cell panel-flat">
                   <MapErrorBoundary><MapCanvas state={state} selectedUid={selectedUid} placingTypeId={placingTypeId} animations={state.settings.animations} quality={state.settings.graphics} onTile={handleTile} /></MapErrorBoundary>

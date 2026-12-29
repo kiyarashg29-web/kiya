@@ -950,3 +950,15 @@ input[type="range"] { width: 100%; accent-color: #22d3ee; padding: 4px 0; }
 .replay-controls input[type="range"] { flex: 1; min-width: 120px; accent-color: #38bdf8; }
 .battle-log p { cursor: pointer; border-radius: 6px; padding: 1px 6px; }
 .battle-log p:hover { background: rgba(56, 189, 248, .12); }
+
+/* ---- V9: Living Civilization panels ---- */
+.civic-panel, .districts-panel { margin-bottom: 14px; }
+.civic-grid { display: flex; flex-wrap: wrap; gap: 6px 16px; margin-top: 6px; color: var(--muted, #9fb4d8); }
+.civic-grid b { color: inherit; }
+.district-row { display: flex; justify-content: space-between; gap: 10px; flex-wrap: wrap; padding: 6px 10px; margin-top: 6px; border-radius: 12px; background: rgba(74, 222, 128, .07); border: 1px solid rgba(74, 222, 128, .2); }
+.district-row small { color: var(--muted, #9fb4d8); }
+.nemesis-panel { border-color: rgba(217, 70, 239, .35); }
+.nemesis-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 14px; flex-wrap: wrap; }
+.nemesis-note { color: var(--muted, #9fb4d8); max-width: 640px; }
+.chronicle { margin-top: 10px; font-size: .85rem; }
+.chronicle ul { margin: 4px 0 0; padding-left: 18px; color: var(--muted, #9fb4d8); }

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   canAfford, computeCapacity, costAtLevel, deserialize, enemyTeamForRealm, ensureStarterCity, fleetPower,
-  advise, generateTerrain, heroStats, mulberry32, newGame, productionPerSecond, recoverSaveState, rollHero, rollLegend,
+  advise, bondSummary, civicPulse, districtBonusMap, districtsOf, generateTerrain, heroStats, mulberry32, nemesisReward, nemesisTeam, newGame, productionPerSecond, recordNemesisBattle, recoverSaveState, rollHero, rollLegend,
   serialize, simulateBattle, spend, teamUnits, tick, tradeSell, upgradeCost,
 } from './engine';
 import { CAMPAIGN, HEROES, buildingDef, heroDef } from './data';
@@ -366,5 +366,90 @@ describe('V8 save integrity — recoverSaveState', () => {
     expect(got).not.toBeNull();
     expect(got!.resources.credits).toBe(s.resources.credits);
     expect(got!.buildings.length).toBe(s.buildings.length);
+  });
+});
+
+describe('V9 Living Civilization — districts, civic pulse, bonds, nemesis', () => {
+  const building = (uid: string, typeId: string, x: number, y: number, level = 1) => ({ uid, typeId, x, y, level, status: 'active' as const, endsAt: 0 });
+  const mkHero = (uid: string, heroId: string) => ({ uid, heroId, level: 5, xp: 0, stars: 2, artifactId: null, skillLevel: 1 });
+
+  it('districts: 3 adjacent same-family buildings form a +15% district; loners do not', () => {
+    const s = newGame();
+    s.buildings = [building('d1', 'extractor', 5, 5), building('d2', 'extractor', 6, 5), building('d3', 'refinery', 6, 6), building('solo', 'vault', 0, 0)];
+    const ds = districtsOf(s);
+    expect(ds).toHaveLength(1);
+    expect(ds[0].family).toBe('industry');
+    expect(ds[0].members).toHaveLength(3);
+    expect(districtBonusMap(s).get('d1')).toBeCloseTo(1.15);
+    expect(districtBonusMap(s).has('solo')).toBe(false);
+  });
+  it('districts: clustered production beats scattered production', () => {
+    const base = (bs: ReturnType<typeof building>[]) => { const s = newGame(); s.buildings = bs; s.tech = {}; s.ships = {}; s.colonies = []; return productionPerSecond(s); };
+    const sum = (o: Partial<Record<string, number>>) => Object.values(o).reduce((a, v) => a + (v ?? 0), 0);
+    const clustered = base([building('d1', 'extractor', 5, 5), building('d2', 'extractor', 6, 5), building('d3', 'refinery', 6, 6)]);
+    const scattered = base([building('d1', 'extractor', 0, 0), building('d2', 'extractor', 8, 8), building('d3', 'refinery', 15, 15)]);
+    expect(sum(clustered)).toBeGreaterThan(sum(scattered) * 1.1);
+  });
+  it('districts: construction in progress does not count', () => {
+    const s = newGame();
+    s.buildings = [building('d1', 'extractor', 5, 5), building('d2', 'extractor', 6, 5), { ...building('d3', 'extractor', 6, 6), status: 'constructing' as const }];
+    expect(districtsOf(s)).toHaveLength(0);
+  });
+  it('civicPulse invariants hold and crowding lowers morale', () => {
+    const s = newGame();
+    const c = civicPulse(s);
+    expect(c.morale).toBeGreaterThanOrEqual(5);
+    expect(c.morale).toBeLessThanOrEqual(100);
+    expect([1.05, 1, 0.97, 0.94]).toContain(c.productionMult);
+    expect(c.employmentPct).toBeGreaterThanOrEqual(0);
+    const crowded = newGame();
+    crowded.commanderLevel = 40; // population demand up, same housing/jobs
+    expect(civicPulse(crowded).morale).toBeLessThanOrEqual(c.morale);
+  });
+  it('hero bonds: bond pair outperforms synergy alone; rival pair underperforms it', () => {
+    const s = newGame();
+    s.heroes = [mkHero('u1', 'aegis-prime'), mkHero('u2', 'stormlord')];
+    s.team = ['u1', 'u2'];
+    const pairAtk = teamUnits(s).find((u) => u.name === 'Aegis Prime')!.atk;
+    s.team = ['u1'];
+    const soloAtk = teamUnits(s)[0].atk;
+    expect(pairAtk).toBeGreaterThan(soloAtk * 1.12); // synergy ×1.10 + Skyfall Oath ×1.08
+    expect(bondSummary(s)).toHaveLength(0);
+    const s2 = newGame();
+    s2.heroes = [mkHero('v1', 'stormlord'), mkHero('v2', 'verdant-titan')];
+    s2.team = ['v1', 'v2'];
+    const rivalAtk = teamUnits(s2).find((u) => u.name === 'Thorin Stormlord')!.atk;
+    s2.team = ['v1'];
+    const rivalSolo = teamUnits(s2)[0].atk;
+    expect(rivalAtk).toBeLessThan(rivalSolo * 1.08); // synergy ×1.10 × Old Grudges ×0.95 ≈ 1.045
+    s2.team = ['v1', 'v2'];
+    expect(bondSummary(s2)).toHaveLength(1);
+    expect(bondSummary(s2)[0].kind).toBe('rival');
+  });
+  it('nemesis: records real outcomes, adapts power by explicit rules, persists', () => {
+    const s = newGame();
+    const p0 = s.nemesis.power;
+    const line = recordNemesisBattle(s, true);
+    expect(line.length).toBeGreaterThan(0);
+    expect(s.nemesis.wins).toBe(1);
+    expect(s.nemesis.power).toBeGreaterThan(p0); // adapting after a loss (+8%)
+    recordNemesisBattle(s, false);
+    recordNemesisBattle(s, false);
+    expect(s.nemesis.losses).toBe(2);
+    expect(s.nemesis.streak).toBe(-2);
+    expect(s.chronicle.length).toBe(3);
+    const team = nemesisTeam(s, mulberry32(7));
+    expect(team).toHaveLength(3);
+    expect(team[0].name).toBe(s.nemesis.name);
+    expect(nemesisReward(s, true).some((c) => c.resource === 'fragments')).toBe(true);
+    const got = deserialize(serialize(s));
+    expect(got?.nemesis.wins).toBe(1);
+    expect(got?.chronicle.length).toBe(3);
+    // pre-V9 saves (no nemesis/chronicle fields) still load with defaults
+    const old = JSON.parse(serialize(newGame())) as Record<string, unknown>;
+    delete old.nemesis; delete old.chronicle;
+    const healed = deserialize(JSON.stringify(old));
+    expect(healed?.nemesis.power).toBe(60);
+    expect(healed?.chronicle).toEqual([]);
   });
 });

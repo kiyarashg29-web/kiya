@@ -1,6 +1,5 @@
 import type {
-  ArtifactDef, BuildingDef, HeroDef, MissionDef, PlanetDef, RealmDef, ShipDef, StatKey, Stats, TechDef,
-} from './types';
+  ArtifactDef, BuildingDef, HeroDef, MissionDef, PlanetDef, RealmDef, ShipDef, StatKey, Stats, TechDef, HeroBond } from './types';
 
 export const RESOURCE_META: Record<string, { name: string; icon: string; color: string }> = {
   energy: { name: 'Energy', icon: '⚡', color: '#facc15' },
@@ -299,4 +298,19 @@ export const LEGEND_CAMPAIGN: MissionDef[] = [
   { id: 'legcamp-4', title: 'Legends Ch.4 — Flags Over Strange Skies', desc: 'Found 2 colonies. Legends need somewhere to land between universes.', icon: '🚩', kind: 'exploration', chapter: 4, stat: 'coloniesFounded', target: 2, rewards: [{ resource: 'credits', amount: 600 }, { resource: 'titanium', amount: 300 }], xp: 110 },
   { id: 'legcamp-5', title: 'Legends Ch.5 — Relics of the Sigils', desc: 'Discover 2 artifacts. The Titan is hunting the same relics — for once, you are ahead.', icon: '💍', kind: 'exploration', chapter: 5, stat: 'artifactsFound', target: 2, rewards: [{ resource: 'fragments', amount: 80 }, { resource: 'rareMatter', amount: 50 }], xp: 130 },
   { id: 'legcamp-6', title: 'Legends Finale — The Council of Echoes', desc: 'Win 18 battles total and take your seat among the Legends of the Multiverse.', icon: '👑', kind: 'combat', chapter: 6, stat: 'battlesWon', target: 18, rewards: [{ resource: 'darkEnergy', amount: 90 }, { resource: 'fragments', amount: 100 }, { resource: 'credits', amount: 800 }], xp: 220 },
+];
+
+/* Hero Bonds & Rivalries (V9): curated relationships between original heroes.
+   Applied in engine.teamUnits via bondModsFor(); shown in HeroesView. */
+export const BONDS: HeroBond[] = [
+  { a: 'aegis-prime', b: 'stormlord', kind: 'bond', name: 'Skyfall Oath', text: 'The inventor and the storm-prince swore it above the clouds.', atkPct: 8, hpPct: 0 },
+  { a: 'stormlord', b: 'verdant-titan', kind: 'rival', name: 'Old Grudges', text: 'Pride meets patience — they fight harder, and sloppier.', atkPct: -5, hpPct: 8 },
+  { a: 'sovereign-panther', b: 'elderbark', kind: 'bond', name: 'Roots of the Vale', text: 'A crown guarded by the oldest living witness.', atkPct: 0, hpPct: 8 },
+  { a: 'the-titan', b: 'wile-trickster', kind: 'bond', name: 'The Long Game', text: 'Every gambit needs a ledger. He keeps both.', atkPct: 7, hpPct: 0 },
+  { a: 'doctor-meridian', b: 'the-regent', kind: 'rival', name: 'Two Certainties', text: 'Each has seen the future where the other bows.', atkPct: -5, hpPct: 5 },
+  { a: 'arachne-kid', b: 'ghost-web', kind: 'bond', name: 'Webline Kin', text: 'Two strands, one line. The city holds.', atkPct: 8, hpPct: 0 },
+  { a: 'captain-aurora', b: 'sentinel-captain', kind: 'bond', name: 'Dawn Formation', text: 'Shield and spearhead, trained at the same sunrise.', atkPct: 6, hpPct: 6 },
+  { a: 'bandit-r9', b: 'wile-trickster', kind: 'bond', name: 'Mutual Admiration Society', text: 'Approved chaos, engineered twice.', atkPct: 5, hpPct: 0 },
+  { a: 'lotus-empath', b: 'elderbark', kind: 'bond', name: 'Void Garden', text: 'Where feelings go to be composted into forests.', atkPct: 0, hpPct: 8 },
+  { a: 'magnetar', b: 'rogueclaw', kind: 'rival', name: 'Iron and Claw', text: 'The old war never ended; it just got quieter.', atkPct: -4, hpPct: 6 },
 ];

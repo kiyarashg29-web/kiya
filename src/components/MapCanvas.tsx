@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { buildingDef } from '../game/data';
-import { buildSeconds, isBuildableTerrain, mulberry32, population, tileAt } from '../game/engine';
+import { buildSeconds, DISTRICT_FAMILIES, districtBonusMap, isBuildableTerrain, mulberry32, population, tileAt } from '../game/engine';
 import type { GameState, GraphicsQuality, TerrainKind } from '../game/types';
 import { GRID } from '../game/types';
 import { phase01, safeArc, safeEllipse, safeRadialGradient, sanitizeRadius, visualTier } from '../game/canvasSafe';
@@ -22,6 +22,11 @@ const TERRAIN_TINTS: Record<TerrainKind, [string, string]> = {
   grass: ['#2e7d46', '#1d5c33'], forest: ['#1c5a36', '#123f27'], mountain: ['#6b6259', '#4a423c'],
   crystal: ['#1d5f7a', '#14465c'], ruin: ['#5c554d', '#3f3833'], water: ['#0e5d8f', '#084a73'],
   volcano: ['#8f2b1d', '#641c12'], snow: ['#a8d8f0', '#7fb8dd'], alien: ['#5b2ea6', '#3c1a73'],
+};
+
+const DISTRICT_COLORS: Record<string, string> = {
+  energy: '#facc15', industry: '#fb923c', commerce: '#4ade80', residential: '#f9a8d4',
+  science: '#38bdf8', military: '#f87171', orbital: '#a78bfa',
 };
 
 const QUALITY_CFG: Record<GraphicsQuality, { dpr: number; decor: number; particles: number; pools: boolean; fog: boolean; glints: boolean; shadows: boolean }> = {
@@ -1387,6 +1392,23 @@ export default function MapCanvas({ state, selectedUid, placingTypeId, animation
 
       // ---- buildings (depth sorted) ----
       const sorted = [...s.buildings].sort((a, b) => (a.x + a.y) - (b.x + b.y));
+      // V9 district rings: animated dashed ground rings under district members
+      {
+        const dmap = districtBonusMap(s);
+        if (dmap.size) {
+          ctx.save();
+          ctx.lineWidth = 1.6;
+          for (const b of s.buildings) {
+            if (!dmap.has(b.uid)) continue;
+            const tp = iso(b.x, b.y);
+            ctx.strokeStyle = DISTRICT_COLORS[DISTRICT_FAMILIES[b.typeId] ?? ''] ?? '#7dd3fc';
+            ctx.globalAlpha = 0.55;
+            ctx.setLineDash([6, 5]); ctx.lineDashOffset = -t / 60;
+            ctx.beginPath(); safeEllipse(ctx, tp.sx, tp.sy + 2, TW * 0.52, TH * 0.52, 0, 0, Math.PI * 2, 'district-ring'); ctx.stroke();
+          }
+          ctx.setLineDash([]); ctx.globalAlpha = 1; ctx.restore();
+        }
+      }
       const prevStatus = prevStatusRef.current;
       for (let bi = 0; bi < sorted.length; bi++) {
         const b = sorted[bi];
