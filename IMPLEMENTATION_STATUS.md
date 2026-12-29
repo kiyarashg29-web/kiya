@@ -1,6 +1,6 @@
 # MULTIVERSE WAR — Implementation Status (live)
 
-Updated: 2026-12-29 · Build: ✅ · Tests: **61/61** · Branch: `arena/38b69d68-kiya` · HEAD: see `git log`
+Updated: 2026-12-29 · Build: ✅ · Tests: **72/72 ✓** · Branch: `arena/38b69d68-kiya` · HEAD: see `git log`
 
 ## Completed versions
 - **V1** Core game (empire, heroes, galaxy, fleet, research, missions, Telegram scaffolding) ✅
@@ -30,3 +30,11 @@ Updated: 2026-12-29 · Build: ✅ · Tests: **61/61** · Branch: `arena/38b69d68
 ## Blockers
 - 🖥️ Backend deployment: needs owner Cloudflare account + bot token (checklist in BACKEND.md).
 - 🌐 Browser QA: sandbox has no browser; preview serves every build for user verification.
+
+
+## Build v13 — roadmap V12 FULL + V13 fleet core + V16-lite (2026-12-29)
+- Living galactic civilizations: 5 persisted NPC powers with economy/tech/territory/memory; deterministic daily simulation (crises, border disputes, expansion into unowned worlds); planetary ownership; invasion conquest via seeded fleet battles.
+- Diplomacy: trade pacts (production credits), defensive pacts, gifts, embargoes, declared wars — all gated by relations/reputation; Galactic News Network composes real state (chronicle, strongest civ, market watch).
+- Fleets: per-class upgrades Lv0–5, formations (balanced/assault/guardian), defense drills with colony stakes; Boss Rush Phase II (vengeful) at stage ≥3.
+- Deep Scan: 120-energy procedural planets (seeded names/biomes/hazards), permanent, colonizable, feed production.
+- Tests: **72/72** passing. Production build green. Next: V13 battle presentation (animated canvas battle), V14 backend deploy prep, V15 endgame, V16 procedural development depth.

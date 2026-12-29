@@ -4,7 +4,7 @@ import {
   SHIPS, SIMULATED_RIVALS, TECHS, artifactDef, buildingDef, heroDef, planetDef, realmDef, shipDef, techDef,
 } from '../game/data';
 import {
-  LEGEND_SUMMON_COST, SUMMON_COST, SUMMON10_COST, advise, bondSummary, canAfford, civicPulse, districtsOf, FORGE_COST, isDiscovered, npcCivilizations, realmStanding, defensePower, empirePower, evolutionCost, explorationMultiplier,
+  LEGEND_SUMMON_COST, SUMMON_COST, SUMMON10_COST, advise, bondSummary, canAfford, civicPulse, districtsOf, FORMATIONS, FORGE_COST, galacticNews, isDiscovered, shipUpgradeCost, npcCivilizations, realmStanding, defensePower, empirePower, evolutionCost, explorationMultiplier,
   fleetPower, heroPower, heroStats, planetExploreRewards, productionPerSecond, synergyBonus, xpForLevel,
 } from '../game/engine';
 import { sfx } from '../game/audio';
@@ -35,6 +35,11 @@ export interface GameActions {
   ascend: () => void;
   buildMegastructure: () => void;
   fightBossRush: () => void;
+  diplomacy: (civId: string, kind: 'trade' | 'pact' | 'gift' | 'embargo' | 'war') => void;
+  upgradeShip: (shipId: string) => void;
+  setFormation: (f: string) => void;
+  fightDefense: () => void;
+  deepScan: () => void;
   claimEvent: () => void;
   createAlliance: (name: string) => void;
   donateAlliance: (amount: number) => void;
@@ -359,6 +364,36 @@ export function GalaxyView({ s, act }: { s: GameState; act: GameActions }) {
               <ul className="journal-list">{s.journal.slice(0, 8).map((j, i) => (<li key={i}><b>{j.date}</b> · {j.kind} — {j.text}</li>))}</ul>
             )}
           </section>
+          <section className="panel">
+            <h3>🔭 Deep Scan — Procedural Worlds (V16)</h3>
+            <p className="muted">Spend 120⚡ to chart a newly generated world beyond the mapped lanes. Seeded and permanent once charted; hazards and histories included.</p>
+            <div className="btn-row">
+              <button className="btn" disabled={s.resources.energy < 120 || s.proceduralPlanets.length >= 12} onClick={() => act.deepScan()}>🔭 Deep Scan (120⚡)</button>
+              <span className="muted">{s.proceduralPlanets.length}/12 charted</span>
+            </div>
+            <div className="cards-grid">
+              {s.proceduralPlanets.map((p) => {
+                const colonized = s.colonies.includes(p.id);
+                const disc = isDiscovered(s, p.id);
+                const fleetReady = fleetPower(s) >= p.difficulty * 25;
+                return (
+                  <article key={p.id} className={`card planet-card ${disc ? '' : 'planet-fog'}`}>
+                    <div className="planet-art" style={{ backgroundImage: `url(${import.meta.env.BASE_URL}art/${p.realmId}.jpg)`, backgroundPosition: '30% 55%' }}><span>{disc ? p.kind : '❓ Unknown Signal'}</span></div>
+                    <h4>{disc ? `🪐 ${p.name}` : '❓ Uncharted Signal'}</h4>
+                    {disc ? (<>
+                      <small className="muted">{p.kind} · Difficulty {p.difficulty}/10 · {p.population} · Hazard: {p.hazard}</small>
+                      <p>{p.desc} {p.history}</p>
+                      <div className="reward-line">Specialty: {RESOURCE_META[p.specialty].icon} {RESOURCE_META[p.specialty].name}</div>
+                    </>) : <p className="muted">A procedural signature beyond the lanes. Explore (50⚡) to reveal it.</p>}
+                    <div className="btn-row">
+                      <button className="btn" disabled={disc} onClick={() => act.explorePlanet(p.id)}>{disc ? '✓ Charted' : '🧭 Explore (50⚡)'}</button>
+                      <button className="btn btn-primary" disabled={colonized || !fleetReady || !disc} onClick={() => act.colonizePlanet(p.id)} title={!disc ? 'Explore first' : !fleetReady ? `Needs fleet power ≥ ${p.difficulty * 25}` : ''}>{colonized ? '✓ Colony founded' : '🚩 Colonize'}</button>
+                    </div>
+                  </article>
+                );
+              })}
+            </div>
+          </section>
           <h3 className="section-title">Realm enemies</h3>
           <div className="chip-row">
             {realm.enemies.map((e) => <span key={e.name} className="enemy-chip">{e.emoji} {e.name} <b>pwr ~{e.power}</b></span>)}
@@ -377,6 +412,7 @@ export function GalaxyView({ s, act }: { s: GameState; act: GameActions }) {
                   <h4>{disc ? `🪐 ${p.name}` : '❓ Uncharted Signal'}</h4>
                   <small className="muted">{disc ? `${p.kind} · Difficulty ${p.difficulty}/10 · ${p.population}` : 'Identity unknown — send an exploration probe (50⚡) to reveal this world.'}</small>
                   {disc ? <p>{p.desc}</p> : <p className="muted">A faint signature on the scopes. Something is there — ruins, anomalies, or riches. Only a probe will tell.</p>}
+                  {(() => { const oid = s.planetOwners[p.id]; const oc = oid && oid !== 'player' ? s.galCivs.find((c) => c.id === oid) : null; return oc ? <small className="muted">🏴 {oc.name} territory — colonizing means a fleet invasion battle.</small> : oid === 'player' ? <small className="good">🏴 Your territory.</small> : null; })()}
                   <div className="reward-line">Specialty: {RESOURCE_META[p.specialty].icon} {RESOURCE_META[p.specialty].name} · Explore yields <CostLine s={s} costs={planetExploreRewards(s, p.id)} /></div>
                   <div className="btn-row">
                     <button className="btn" onClick={() => act.explorePlanet(p.id)}>🧭 Explore (50⚡)</button>
@@ -406,6 +442,19 @@ export function FleetView({ s, act }: { s: GameState; act: GameActions }) {
         <div><h2>🚀 Space Fleet</h2><p>Build ships at your Spaceport. Fleet power gates colonization and boosts expeditions.</p></div>
         <div className="stat-strip inline"><span>Fleet power <b>{fleetPower(s).toLocaleString()}</b></span><span>Ships <b>{Object.values(s.ships).reduce((a, b) => a + b, 0)}</b></span></div>
       </div>
+      <section className="panel">
+        <h3>🎖️ Fleet Command</h3>
+        <div className="btn-row">
+          {Object.entries(FORMATIONS).map(([key, f]) => (
+            <button key={key} className={`btn btn-small ${s.formation === key ? 'btn-primary' : ''}`} onClick={() => act.setFormation(key)} title={f.desc}>{f.name}</button>
+          ))}
+          <span className="muted">{FORMATIONS[s.formation]?.desc ?? FORMATIONS.balanced.desc}</span>
+        </div>
+        <div className="btn-row">
+          <button className="btn btn-danger" onClick={() => act.fightDefense()}>🛡️ Defense Drill</button>
+          <span className="muted">A raider squadron probes your colonies — odds come from your real fleet power. Win spoils; defeat costs a colony.</span>
+        </div>
+      </section>
       {!hasPort && <div className="notice warn">⚠️ Build an active <b>Spaceport</b> on the Empire map before shipbuilding unlocks.</div>}
       {q && <div className="notice">🛠️ Building <b>{shipDef(q.shipId).name}</b> — ready in <b>{fmtTime(q.endsAt - Date.now())}</b></div>}
       <div className="cards-grid">
@@ -413,11 +462,12 @@ export function FleetView({ s, act }: { s: GameState; act: GameActions }) {
           <article key={sh.id} className="card">
             <h4>{sh.icon} {sh.name} <span className="tag">{sh.kind}</span></h4>
             <p>{sh.desc}</p>
-            <small className="muted">Power {sh.power}/ship · {sh.role} · Build {fmtTime(sh.seconds * 1000)}</small>
+            <small className="muted">Power {sh.power}/ship · {sh.role} · Build {fmtTime(sh.seconds * 1000)} · Upgrades +8%/level (now +{(s.fleetUpgrades[sh.id] ?? 0) * 8}%)</small>
             <div className="card-foot">
               <CostLine s={s} costs={sh.cost} />
               <span className="owned-badge">Owned ×{s.ships[sh.id] ?? 0}</span>
               <button className="btn btn-primary" disabled={!hasPort || !!q || !canAfford(s, sh.cost)} onClick={() => act.buildShip(sh.id)}>Build</button>
+              <button className="btn btn-gold" disabled={(s.ships[sh.id] ?? 0) === 0 || (s.fleetUpgrades[sh.id] ?? 0) >= 5 || !canAfford(s, shipUpgradeCost(s.fleetUpgrades[sh.id] ?? 0))} onClick={() => act.upgradeShip(sh.id)}>⬆️ Lv{s.fleetUpgrades[sh.id] ?? 0}</button>
             </div>
           </article>
         ))}
@@ -695,13 +745,33 @@ export function AllianceView({ s, act }: { s: GameState; act: GameActions }) {
     <div className="view">
       <div className="view-head"><div><h2>🤝 Alliance</h2><p>Chapter/embassy organization for this device. Donations and victories earn alliance points.</p></div></div>
       <section className="panel">
-        <h3>🌌 Galactic Powers <small className="muted">(local NPC simulation — not real players)</small></h3>
+        <h3>🌌 Galactic Powers <small className="muted">(local civilization simulation — not real players)</small></h3>
         <div className="cards-grid">
-          {npcCivilizations().map((c) => (
-            <article key={c.name} className="card compact-card"><h4>{c.name}</h4><small className="muted">{c.stance} · Territory {c.territory} systems</small><p>Power <b>{c.power}</b></p></article>
+          {s.galCivs.map((c) => (
+            <article key={c.id} className="card civ-card">
+              <h4>{c.name} {c.rival ? '⚔️' : c.ally ? '🤝' : ''}</h4>
+              <small className="muted">{c.stance} · {realmDef(c.realmId).name}</small>
+              <div className="civ-stats">
+                <span>Power <b>{c.power}</b></span><span>Economy <b>{c.economy}</b></span><span>Tech Lv<b>{c.tech}</b></span><span>Worlds <b>{c.territory}</b></span>
+              </div>
+              <div className="rel-bar" title={`Relations: ${c.rel}`}><div style={{ width: `${(c.rel + 100) / 2}%` }} /></div>
+              <small className="muted">Relations {c.rel} · {c.history[0]}</small>
+              <div className="btn-row wrap">
+                <button className="btn btn-small" disabled={c.rival || c.tradePact} onClick={() => act.diplomacy(c.id, 'trade')}>Trade Pact</button>
+                <button className="btn btn-small" disabled={c.rival || c.ally || c.rel < 30} onClick={() => act.diplomacy(c.id, 'pact')} title={c.rel < 30 ? 'Needs relations ≥ +30' : ''}>Defensive Pact</button>
+                <button className="btn btn-small btn-gold" disabled={!canAfford(s, [{ resource: 'credits', amount: 200 }])} onClick={() => act.diplomacy(c.id, 'gift')}>Gift 200⬢</button>
+                <button className="btn btn-small" disabled={!c.tradePact && !c.ally} onClick={() => act.diplomacy(c.id, 'embargo')}>Embargo</button>
+                <button className="btn btn-small btn-danger" disabled={c.rival} onClick={() => act.diplomacy(c.id, 'war')}>Declare War</button>
+              </div>
+              {(c.tradePact || c.ally) && <small className="good">{c.tradePact ? 'Trade pact active (+credits trickle). ' : ''}{c.ally ? 'Allied — friendly convoys.' : ''}</small>}
+            </article>
           ))}
         </div>
-        <small className="muted">Seeded daily drift on your device only — these civilizations expand and bargain by their own rules, entirely offline.</small>
+        <small className="muted">Deterministic daily simulation on your device: economies grow, technology advances, borders expand, crises strike — and your diplomacy changes real outcomes (trade income, invasion rights, relations).</small>
+      </section>
+      <section className="panel">
+        <h3>📡 Galactic News Network</h3>
+        <ul className="journal-list">{galacticNews(s).map((n, i) => <li key={i}>{n}</li>)}</ul>
       </section>
       <div className="notice warn">🌐 <b>Local alliance (this device only).</b> In this single-player build your alliance roster is stored locally and members shown below are <b>simulated envoys</b> for flavor — they are not real shared players. True shared multiplayer requires the Cloudflare Worker backend described in <code>server/worker.ts</code>; the game never pretends local data is global.</div>
       {!al ? (

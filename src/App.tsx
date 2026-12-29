@@ -1,5 +1,6 @@
 import { Component, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import MapCanvas from './components/MapCanvas';
+import { deepScanPlanet, declareWarOn, embargoCiv, fleetBattle, giftCiv, resolveInvasion, signPact, signTradePact, upgradeShip } from './game/engine';
 import { ascend, bossRushReward, bossRushTeam, buildMegastructureStage, exploreOutcome, forgeArtifact, pushChronicle, pushJournal } from './game/engine';
 import { nemesisReward, nemesisTeam, recordNemesisBattle } from './game/engine';
 import { AdvisorPanel, CivicPanel, DistrictsPanel, LegacyPanel, MegastructurePanel } from './components/views';
@@ -492,7 +493,7 @@ export default function App() {
       sfx.build(); pushToast(`🚀 ${def.name} keel laid (${fmtTime(def.seconds * 1000)}).`, 'info');
     },
     explorePlanet: (planetId) => {
-      const p = planetDef(planetId);
+      const p = planetDef(planetId) ?? stateRef.current.proceduralPlanets.find((x) => x.id === planetId);
       if (!p) return;
       let note = '';
       const r = mutate((d) => {
@@ -517,7 +518,15 @@ export default function App() {
       sfx.portal(); pushToast(note, 'good');
     },
     colonizePlanet: (planetId) => {
-      const p = planetDef(planetId); if (!p) return;
+      const p = planetDef(planetId) ?? stateRef.current.proceduralPlanets.find((x) => x.id === planetId); if (!p) return;
+      const owner0 = stateRef.current.planetOwners[planetId];
+      if (owner0 && owner0 !== 'player') {
+        let txt = ''; let won = false;
+        mutate((d) => { const r = resolveInvasion(d, planetId, mulberry32((Date.now() % 100000) | 0)); txt = r.text; won = r.win; return true; });
+        pushToast(txt, won ? 'good' : 'error');
+        if (won) { sfx.victory(); telegramHaptic('success'); } else sfx.click();
+        return;
+      }
       const r = mutate((d) => {
         if (d.colonies.includes(planetId) || !d.unlockedRealms.includes(p.realmId)) return false;
         if (fleetPower(d) < p.difficulty * 25) return false;
@@ -595,6 +604,57 @@ export default function App() {
       });
       setBattle({ title: `👹 Boss Rush — Stage ${stage + 1}`, result, rewardText: result.win ? `Cleared! Stage ${stage + 2} unlocked.` : 'Defeated — the stage is retained, retry when ready.', accent: '#ef4444' });
       sfx.portal();
+    },
+    diplomacy: (civId, kind) => {
+      let txt = '';
+      const ok = mutate((s) => {
+        const r = kind === 'trade' ? signTradePact(s, civId) : kind === 'pact' ? signPact(s, civId) : kind === 'gift' ? giftCiv(s, civId) : kind === 'embargo' ? embargoCiv(s, civId) : declareWarOn(s, civId);
+        txt = r.text; return r.ok;
+      });
+      pushToast(txt, ok === false ? 'error' : 'good');
+      if (ok !== false) (kind === 'war' ? sfx.portal() : sfx.build());
+    },
+    upgradeShip: (shipId) => {
+      let txt = '';
+      const ok = mutate((s) => { const r = upgradeShip(s, shipId); txt = r.text; return r.ok; });
+      pushToast(txt, ok === false ? 'error' : 'good');
+      if (ok !== false) sfx.build();
+    },
+    setFormation: (f) => {
+      mutate((s) => { s.formation = f; return true; });
+      sfx.click();
+    },
+    fightDefense: () => {
+      const st0 = stateRef.current;
+      if (fleetPower(st0) <= 0) { pushToast('⚠️ Build ships first — a defenseless empire invites raids.', 'error'); return; }
+      const foe = [...st0.galCivs].sort((a, b) => b.power - a.power)[0];
+      const enemyPower = Math.round((foe ? foe.power : 200) * 0.7);
+      const seed = (Date.now() % 100000) | 0;
+      const { win, playerPower, chance } = fleetBattle(st0, enemyPower, mulberry32(seed));
+      let txt = '';
+      mutate((s) => {
+        s.stats.battlesFought++;
+        if (win) {
+          s.stats.battlesWon++;
+          const loot: Cost[] = [{ resource: 'fragments', amount: 3 }, { resource: 'credits', amount: 150 }];
+          for (const c of loot) s.resources[c.resource] += c.amount;
+          pushChronicle(s, `Defense drill won vs ${foe ? foe.name : 'raiders'} (fleet ${playerPower} vs ${enemyPower}).`);
+          txt = `🛡️ Defense drill VICTORY over ${foe ? foe.name : 'raiders'}! (fleet ${playerPower} vs ${enemyPower}, odds ${Math.round(chance * 100)}%) Spoils: +3 fragments, +150⬢.`;
+        } else {
+          const lost = s.colonies.pop();
+          if (lost) { delete s.planetOwners[lost]; pushChronicle(s, `Colony lost: ${lost} overrun in a defeated defense drill.`); }
+          txt = `🛡️ Defense drill DEFEAT vs ${foe ? foe.name : 'raiders'} (fleet ${playerPower} vs ${enemyPower}).${lost ? ` ${lost} colony overrun and lost!` : ' No colonies to lose — yet.'}`;
+        }
+        return true;
+      });
+      pushToast(txt, win ? 'good' : 'error');
+      if (win) sfx.victory(); else sfx.click();
+    },
+    deepScan: () => {
+      let txt = '';
+      const ok = mutate((s) => { const r = deepScanPlanet(s, Date.now()); txt = r.text; return r.ok; });
+      pushToast(txt, ok === false ? 'error' : 'good');
+      if (ok !== false) sfx.portal();
     },
     claimMission: (id) => {
       const md = CAMPAIGN.find((m) => m.id === id) ?? DAILY_POOL.find((m) => m.id === id) ?? LEGEND_CAMPAIGN.find((m) => m.id === id);

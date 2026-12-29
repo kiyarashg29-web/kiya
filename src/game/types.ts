@@ -232,6 +232,12 @@ export interface GameState {
   nemesis: NemesisState;
   chronicle: string[]; // World Memory: newest-first key events (capped)
   journal: JournalEntry[]; // exploration discoveries, newest-first (capped)
+  galCivs: GalCiv[]; // V12 NPC civilization simulation (local, deterministic)
+  galDay: number; // last simulated galactic day index
+  planetOwners: Record<string, string>; // planetId -> civId | 'player'
+  fleetUpgrades: Record<string, number>; // shipId -> upgrade level 0..5
+  formation: string; // 'balanced' | 'assault' | 'guardian'
+  proceduralPlanets: ProceduralPlanet[]; // deep-scan discoveries (V16)
   legacy: { shards: number; ascensions: number };
   projects: Record<string, number>; // megastructure id -> completed stages
   bossRushStage: number;
@@ -243,6 +249,19 @@ export interface GameState {
 }
 
 export const GRID = 16;
+export interface GalCiv {
+  id: string; name: string; stance: string; realmId: string;
+  power: number; economy: number; tech: number; territory: number;
+  rel: number; tradePact: boolean; ally: boolean; rival: boolean;
+  history: string[];
+}
+
+export interface ProceduralPlanet {
+  id: string; name: string; kind: string; desc: string; realmId: string;
+  specialty: ResourceId; difficulty: number; population: string;
+  hazard: string; history: string; colonizeCost: Cost[]; exploreReward: Cost[];
+}
+
 export interface JournalEntry { planetId: string; date: string; kind: string; text: string }
 
 export interface NemesisState {

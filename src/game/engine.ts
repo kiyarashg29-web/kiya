@@ -3,7 +3,7 @@ import {
   artifactDef, buildingDef, heroDef, planetDef, realmDef, shipDef, techDef,
 } from './data';
 import type {
-  BattleResult, CombatUnit, Cost, GameState, OwnedHero, Resources, TerrainKind, ResourceId, HeroBond, NemesisState, PlacedBuilding, JournalEntry } from './types';
+  BattleResult, CombatUnit, Cost, GameState, OwnedHero, Resources, TerrainKind, ResourceId, HeroBond, NemesisState, PlacedBuilding, JournalEntry, GalCiv, ProceduralPlanet } from './types';
 import { GRID } from './types';
 
 /* ---------------------------------- RNG ---------------------------------- */
@@ -100,10 +100,13 @@ export function productionPerSecond(s: GameState): Partial<Resources> {
   add('darkEnergy', (s.tech['dim-2'] ?? 0) * 0.12);
   // Colonies: each founded colony yields a small specialty trickle.
   for (const pid of s.colonies) {
-    const p = planetDef(pid);
+    const p = PLANETS.find((x) => x.id === pid) ?? s.proceduralPlanets.find((x) => x.id === pid);
+    if (!p) continue;
     add(p.specialty, 0.16 + p.difficulty * 0.02);
     add('credits', 0.25);
   }
+  // V12: trade pacts with NPC civilizations trickle credits
+  for (const c of s.galCivs) if (c.tradePact) add('credits', c.economy * 0.004);
   // Embassy / alliance flavor is in buildings; haulers trickle credits.
   add('credits', (s.ships['hauler'] ?? 0) * 0.08);
   // Global multipliers
@@ -126,15 +129,15 @@ export function defensePower(s: GameState): number {
     if (b.status !== 'active') continue;
     p += (buildingDef(b.typeId).defense ?? 0) * b.level * (dMult.get(b.uid) ?? 1);
   }
-  return Math.round(p * (1 + (s.tech['def-1'] ?? 0) * 0.10 + (s.tech['def-2'] ?? 0) * 0.25));
+  return Math.round(p * (1 + (s.tech['def-1'] ?? 0) * 0.10 + (s.tech['def-2'] ?? 0) * 0.25) * (FORMATIONS[s.formation]?.defenseMult ?? 1));
 }
 
 export function fleetPower(s: GameState): number {
   let p = 0;
-  for (const [id, n] of Object.entries(s.ships)) p += shipDef(id).power * n;
+  for (const [id, n] of Object.entries(s.ships)) p += shipDef(id).power * n * (1 + (s.fleetUpgrades[id] ?? 0) * 0.08);
   const mult = 1 + (s.tech['fleet-1'] ?? 0) * 0.10 + (s.tech['fleet-2'] ?? 0) * 0.20;
   const hasFleetcmd = s.buildings.some((b) => b.typeId === 'fleetcmd' && b.status === 'active');
-  return Math.round(p * mult * (hasFleetcmd ? 1.15 : 1));
+  return Math.round(p * mult * (hasFleetcmd ? 1.15 : 1) * (FORMATIONS[s.formation]?.fleetMult ?? 1));
 }
 
 export function heroPower(s: GameState, h: OwnedHero): number {
@@ -228,6 +231,12 @@ export function newGame(): GameState {
     legacy: { shards: 0, ascensions: 0 },
     projects: {},
     bossRushStage: 0,
+    galCivs: initialGalCivs(),
+    galDay: Math.floor(now / 86400000),
+    planetOwners: initialPlanetOwners(),
+    fleetUpgrades: {},
+    formation: 'balanced',
+    proceduralPlanets: [],
     stats: { buildingsBuilt: 4, buildingsUpgraded: 0, heroesRecruited: 2, battlesWon: 0, battlesFought: 0, researchDone: 0, shipsBuilt: 0, planetsExplored: 0, coloniesFounded: 0, artifactsFound: 0, resourcesCollected: 0, heroLevels: 0, alliancePoints: 0 },
     dailyKey: todayKey(),
     dailyClaimBaseline: { buildingsBuilt: 4, buildingsUpgraded: 0, heroesRecruited: 2, battlesWon: 0, battlesFought: 0, researchDone: 0, shipsBuilt: 0, planetsExplored: 0, coloniesFounded: 0, artifactsFound: 0, resourcesCollected: 0, heroLevels: 0, alliancePoints: 0 },
@@ -281,6 +290,14 @@ export function tick(s: GameState, now = Date.now(), dtCapSeconds = 8 * 3600): T
     }
   };
   checkRealms();
+  // V12: advance the galactic civilization simulation (daily, deterministic, catch-up capped)
+  {
+    const targetDay = Math.floor(now / 86400000);
+    if (typeof s.galDay !== 'number') { s.galDay = targetDay; }
+    let steps = Math.min(Math.max(0, targetDay - s.galDay), 7);
+    if (targetDay - s.galDay > 7) s.galDay = targetDay - 7;
+    while (steps > 0) { advanceGalacticDay(s, s.galDay); s.galDay++; steps--; }
+  }
 
   for (const b of s.buildings) {
     if (b.status === 'constructing' && b.endsAt > 0 && b.endsAt <= now) {
@@ -563,7 +580,8 @@ export function maybeFindArtifact(s: GameState, chance: number, rng: () => numbe
 }
 
 export function planetExploreRewards(s: GameState, planetId: string): Cost[] {
-  const p = planetDef(planetId);
+  const p = PLANETS.find((x) => x.id === planetId) ?? s.proceduralPlanets.find((x) => x.id === planetId);
+  if (!p) return [];
   const m = explorationMultiplier(s);
   return p.exploreReward.map((x) => ({ resource: x.resource, amount: Math.round(x.amount * m) }));
 }
@@ -1043,8 +1061,10 @@ export function bossRushTeam(s: GameState, stage: number, rng: () => number): Co
     const hp = Math.round(power * mult * 3.4);
     return { name, emoji, color: realm.accent, hp, maxHp: hp, atk: Math.round(power * mult * 0.17), def: Math.round(power * mult * 0.07), spd, skillName, side: 'enemy' };
   };
+  const leader = mkUnit(stage >= 3 ? `${e.name} ⟪Phase II⟫` : e.name, e.emoji, 1, 12, 'Boss Assault');
+  if (stage >= 3) leader.passiveKind = 'vengeful';
   return [
-    mkUnit(e.name, e.emoji, 1, 12, 'Boss Assault'),
+    leader,
     mkUnit(realm.enemies[0].name, realm.enemies[0].emoji, 0.8, 10 + Math.floor(rng() * 4), 'Realm Assault'),
     mkUnit(realm.enemies[1].name, realm.enemies[1].emoji, 0.7, 11 + Math.floor(rng() * 4), 'Realm Assault'),
   ];
@@ -1058,6 +1078,239 @@ export function bossRushReward(stage: number, win: boolean): Cost[] {
     { resource: 'fragments', amount: 4 + stage * 2 },
     { resource: 'darkEnergy', amount: 2 + Math.floor(stage / 2) },
   ];
+}
+
+/* ---------------- V12: Galactic Civilizations (local deterministic sim) ---------------- */
+
+const CIV_DEFS = [
+  { id: 'sylvaris', name: 'Sylvaris Concordat', stance: 'Expansionist', realmId: 'verdance', power: 420, economy: 120, tech: 3, rel: 15 },
+  { id: 'cindermaw', name: 'Cindermaw Dominion', stance: 'Militarist', realmId: 'cindermaw', power: 510, economy: 110, tech: 2, rel: -10 },
+  { id: 'tidecourt', name: 'Pelagian Tidecourt', stance: 'Diplomatic', realmId: 'pelagia', power: 380, economy: 140, tech: 3, rel: 20 },
+  { id: 'synod', name: 'Orrery Machine Synod', stance: 'Technocratic', realmId: 'orrery', power: 460, economy: 130, tech: 5, rel: 0 },
+  { id: 'riftmarches', name: 'Sunder Riftmarches', stance: 'Unpredictable', realmId: 'sunder', power: 340, economy: 90, tech: 2, rel: -20 },
+];
+
+export function initialGalCivs(): GalCiv[] {
+  return CIV_DEFS.map((d) => ({ ...d, territory: 1, tradePact: false, ally: false, rival: false, history: ['Contacts established with the new power in Verdance.'] }));
+}
+
+export function initialPlanetOwners(): Record<string, string> {
+  const owners: Record<string, string> = {};
+  for (const d of CIV_DEFS) {
+    const worlds = PLANETS.filter((p) => p.realmId === d.realmId);
+    if (worlds[0]) owners[worlds[0].id] = d.id;
+    if (d.id === 'cindermaw' && worlds[1]) owners[worlds[1].id] = d.id;
+  }
+  return owners;
+}
+
+export function civById(s: GameState, id: string): GalCiv | undefined {
+  return s.galCivs.find((c) => c.id === id);
+}
+
+function civPush(c: GalCiv, text: string): void {
+  c.history = [text, ...c.history].slice(0, 6);
+}
+
+/** One deterministic simulated day for every civilization. */
+export function advanceGalacticDay(s: GameState, day: number): void {
+  const unowned = () => PLANETS.filter((p) => !s.planetOwners[p.id] && !s.colonies.includes(p.id)).map((p) => p.id);
+  s.galCivs.forEach((civ, idx) => {
+    const rng = mulberry32(day * 100003 + idx * 911 + 7);
+    civ.economy = Math.max(5, Math.min(500, Math.round(civ.economy * (0.98 + rng() * 0.05) + rng() * 4)));
+    if (rng() < 0.12 && civ.tech < 12) { civ.tech++; civPush(civ, `Breakthrough: technology rises to Lv${civ.tech}.`); }
+    if (rng() < 0.22 && civ.economy > 60) {
+      const options = unowned();
+      const own = options.filter((id) => PLANETS.find((p) => p.id === id)?.realmId === civ.realmId);
+      const pool = own.length ? own : options;
+      if (pool.length) {
+        const pick = pool[Math.floor(rng() * pool.length) % pool.length];
+        s.planetOwners[pick] = civ.id;
+        civ.territory = Object.values(s.planetOwners).filter((o) => o === civ.id).length;
+        civPush(civ, `Expanded into ${planetDef(pick).name}.`);
+      }
+    }
+    const ev = rng();
+    if (ev < 0.06) { civ.economy = Math.max(5, Math.round(civ.economy * 0.9)); civPush(civ, 'Trade crisis: convoys grounded, markets shudder.'); }
+    else if (ev < 0.11) { civPush(civ, 'A border dispute simmers with a neighbor.'); }
+    if (civ.tradePact) civ.rel = Math.min(100, civ.rel + 1);
+    if (civ.rival) civ.rel = Math.max(-100, civ.rel - 1);
+    civ.power = Math.max(20, Math.round(civ.economy * 0.6 + civ.tech * 22 + civ.territory * 18));
+  });
+}
+
+/* Diplomacy (V12): every action mutates real state with real consequences. */
+export interface DiploResult { ok: boolean; text: string }
+
+export function signTradePact(s: GameState, id: string): DiploResult {
+  const c = civById(s, id);
+  if (!c) return { ok: false, text: 'Unknown civilization.' };
+  if (c.rival) return { ok: false, text: `${c.name} is at war with you — no trade until peace.` };
+  if (c.tradePact) return { ok: false, text: 'A trade pact already stands.' };
+  if (c.rel < -25) return { ok: false, text: `${c.name} refuses: relations too hostile (min −25). Send gifts or ease tensions first.` };
+  c.tradePact = true; c.rel = Math.min(100, c.rel + 10);
+  pushChronicle(s, `Trade pact signed with ${c.name}.`);
+  civPush(c, 'Trade pact signed with your empire.');
+  return { ok: true, text: `Trade pact with ${c.name}: convoys now trickle credits.` };
+}
+
+export function signPact(s: GameState, id: string): DiploResult {
+  const c = civById(s, id);
+  if (!c) return { ok: false, text: 'Unknown civilization.' };
+  if (c.rival) return { ok: false, text: `${c.name} is your rival — diplomacy must come before pacts.` };
+  if (c.ally) return { ok: false, text: 'Already allied.' };
+  if (c.rel < 30) return { ok: false, text: `A defensive pact needs relations ≥ +30 (currently ${c.rel}). Trade and gifts warm them.` };
+  c.ally = true; c.rel = Math.min(100, c.rel + 15);
+  pushChronicle(s, `Defensive pact allied with ${c.name}.`);
+  civPush(c, 'Defensive pact sealed with your empire.');
+  return { ok: true, text: `Defensive pact with ${c.name}: friendly convoys, no expansion against you.` };
+}
+
+export function giftCiv(s: GameState, id: string): DiploResult {
+  const c = civById(s, id);
+  if (!c) return { ok: false, text: 'Unknown civilization.' };
+  if (!spend(s, [{ resource: 'credits', amount: 200 }])) return { ok: false, text: 'Gift needs 200 credits.' };
+  c.rel = Math.min(100, c.rel + 8);
+  civPush(c, 'Accepted your gift convoy (+relations).');
+  return { ok: true, text: `Gift delivered to ${c.name} (+8 relations).` };
+}
+
+export function embargoCiv(s: GameState, id: string): DiploResult {
+  const c = civById(s, id);
+  if (!c) return { ok: false, text: 'Unknown civilization.' };
+  c.tradePact = false; c.ally = false; c.rel = Math.max(-100, c.rel - 15);
+  c.economy = Math.max(5, Math.round(c.economy * 0.9));
+  pushChronicle(s, `Embargo imposed on ${c.name}.`);
+  civPush(c, 'Your embargo bites (−economy, −relations).');
+  return { ok: true, text: `Embargo on ${c.name}: their economy contracts, relations sour.` };
+}
+
+export function declareWarOn(s: GameState, id: string): DiploResult {
+  const c = civById(s, id);
+  if (!c) return { ok: false, text: 'Unknown civilization.' };
+  c.rival = true; c.tradePact = false; c.ally = false; c.rel = Math.max(-100, c.rel - 40);
+  c.power = Math.round(c.power * 1.1);
+  pushChronicle(s, `WAR declared on ${c.name}.`);
+  civPush(c, 'You declared war. Their fleets mobilize.');
+  return { ok: true, text: `War declared on ${c.name}. Their fleets mobilize (+power). Colonizing their worlds now means invasion battles.` };
+}
+
+/* ---------------- V13: Fleet formations, upgrades, fleet battles ---------------- */
+
+export const FORMATIONS: Record<string, { name: string; fleetMult: number; defenseMult: number; desc: string }> = {
+  balanced: { name: 'Balanced Wall', fleetMult: 1, defenseMult: 1, desc: 'No modifiers.' },
+  assault: { name: 'Assault Lance', fleetMult: 1.2, defenseMult: 0.9, desc: '+20% fleet power, −10% planetary defense.' },
+  guardian: { name: 'Guardian Shell', fleetMult: 0.9, defenseMult: 1.15, desc: '−10% fleet power, +15% planetary defense.' },
+};
+
+export function shipUpgradeCost(level: number): Cost[] {
+  return [{ resource: 'credits', amount: 60 * (level + 1) }, { resource: 'titanium', amount: 15 * (level + 1) }];
+}
+
+export function upgradeShip(s: GameState, shipId: string): DiploResult {
+  const owned = s.ships[shipId] ?? 0;
+  if (owned <= 0) return { ok: false, text: 'You own no ships of that class to upgrade.' };
+  const lvl = s.fleetUpgrades[shipId] ?? 0;
+  if (lvl >= 5) return { ok: false, text: `${shipDef(shipId).name} is fully upgraded (Lv5).` };
+  const cost = shipUpgradeCost(lvl);
+  if (!canAfford(s, cost)) return { ok: false, text: `Upgrade needs ${cost.map((c) => `${c.amount} ${RESOURCE_META[c.resource].name}`).join(' + ')}.` };
+  spend(s, cost);
+  s.fleetUpgrades[shipId] = lvl + 1;
+  return { ok: true, text: `${shipDef(shipId).name} upgraded to Lv${lvl + 1} (+8% power per level).` };
+}
+
+/** Abstract fleet engagement: odds from real fleet power vs enemy power (seeded). */
+export function fleetBattle(s: GameState, enemyPower: number, rng: () => number): { win: boolean; playerPower: number; chance: number } {
+  const pp = fleetPower(s);
+  const chance = Math.max(0.05, Math.min(0.95, pp / Math.max(1, pp + enemyPower)));
+  return { win: rng() < chance, playerPower: pp, chance };
+}
+
+/**
+ * Colonize a civ-owned world = invasion (V15 conquest loop). On win the
+ * colony is founded and ownership flips; on loss nothing is spent.
+ */
+export function resolveInvasion(s: GameState, planetId: string, rng: () => number): { win: boolean; text: string } {
+  const p = PLANETS.find((x) => x.id === planetId) ?? s.proceduralPlanets.find((x) => x.id === planetId);
+  const ownerId = s.planetOwners[planetId];
+  const civ = ownerId ? civById(s, ownerId) : undefined;
+  if (!p || !civ) return { win: false, text: 'No opposing fleet to invade.' };
+  if (fleetPower(s) < p.difficulty * 25) return { win: false, text: `Fleet too weak: need power ≥ ${p.difficulty * 25} to force a landing on ${p.name}.` };
+  if (!canAfford(s, p.colonizeCost)) return { win: false, text: 'Cannot afford the colonization cost.' };
+  const { win } = fleetBattle(s, civ.power * 0.7, rng);
+  civ.rel = Math.max(-100, civ.rel - (win ? 25 : 5));
+  if (!win) {
+    pushChronicle(s, `Invasion of ${p.name} repelled by ${civ.name}.`);
+    civPush(civ, `Repelled your landing on ${p.name}.`);
+    return { win: false, text: `Invasion repelled by ${civ.name}'s fleet — ${p.name} remains theirs.` };
+  }
+  spend(s, p.colonizeCost);
+  s.colonies.push(planetId);
+  s.planetOwners[planetId] = 'player';
+  civ.territory = Math.max(0, Object.values(s.planetOwners).filter((o) => o === civ.id).length);
+  s.stats.coloniesFounded += 1;
+  if (!s.exploredPlanets.includes(planetId)) s.exploredPlanets.push(planetId);
+  pushChronicle(s, `${p.name} taken from ${civ.name} by fleet invasion.`);
+  civPush(civ, `Lost ${p.name} to your invasion fleets.`);
+  return { win: true, text: `Invasion succeeds! ${p.name} is yours — ${civ.name} will not forget (−25 relations).` };
+}
+
+/** Galactic News Network (V16-lite): composed from real state (chronicle, civ histories, market). */
+export function galacticNews(s: GameState, now = Date.now()): string[] {
+  const out: string[] = [];
+  for (const c of s.chronicle.slice(0, 3)) out.push(`📜 ${c}`);
+  const movers = [...s.galCivs].sort((a, b) => b.power - a.power);
+  if (movers[0]) out.push(`🌌 Strongest power: ${movers[0].name} (pwr ${movers[0].power}, ${movers[0].stance.toLowerCase()}).`);
+  for (const c of s.galCivs) if (c.history[0]) out.push(`🛰️ ${c.name}: ${c.history[0]}`);
+  const hot = (Object.keys(TRADE_RATES) as (keyof Resources)[]).map((r) => ({ r, m: marketMultiplier(r, now) })).sort((a, b) => b.m - a.m)[0];
+  if (hot) out.push(`📈 Market watch: ${RESOURCE_META[hot.r].name} is hot today (×${hot.m.toFixed(2)} trade value).`);
+  return out.slice(0, 8);
+}
+
+/* ---------------- V16-lite: procedural planets via deep scan ---------------- */
+
+const PROC_A = ['Zhar', 'Vel', 'Kor', 'Tha', 'Mi', 'Ora', 'Bel', 'Qua', 'Xan', 'Ith', 'Sol', 'Nyx'];
+const PROC_B = ['mara', 'thune', 'xis', 'dor', 'pheon', 'gara', 'lo', 'syr', 'vane', 'oth'];
+const PROC_KINDS: { kind: string; specialty: ResourceId; population: string }[] = [
+  { kind: 'Crystal World', specialty: 'crystals', population: 'Geode singers' },
+  { kind: 'Void Shard', specialty: 'darkEnergy', population: 'Silent watchers' },
+  { kind: 'Garden Moon', specialty: 'energy', population: 'Photosynthetic clans' },
+  { kind: 'Forge Planet', specialty: 'titanium', population: 'Smelt guilds' },
+  { kind: 'Archive World', specialty: 'rareMatter', population: 'Librarian monks' },
+];
+const PROC_HAZARDS = ['Ion storms', 'Seismic unrest', 'None detected', 'Magnetic anomaly', 'Spore winds', 'Temporal static'];
+
+export function generateProceduralPlanet(seed: number): ProceduralPlanet {
+  const rng = mulberry32(seed);
+  const kind = PROC_KINDS[Math.floor(rng() * PROC_KINDS.length) % PROC_KINDS.length];
+  const difficulty = 2 + Math.floor(rng() * 8);
+  const realm = REALMS[Math.floor(rng() * REALMS.length) % REALMS.length];
+  return {
+    id: `proc-${seed}`,
+    name: `${PROC_A[Math.floor(rng() * PROC_A.length) % PROC_A.length]}${PROC_B[Math.floor(rng() * PROC_B.length) % PROC_B.length]}-${100 + Math.floor(rng() * 900)}`,
+    kind: kind.kind,
+    desc: `A ${kind.kind.toLowerCase()} beyond the mapped lanes, tucked into ${realm.name}.`,
+    realmId: realm.id,
+    specialty: kind.specialty,
+    difficulty,
+    population: kind.population,
+    hazard: PROC_HAZARDS[Math.floor(rng() * PROC_HAZARDS.length) % PROC_HAZARDS.length],
+    history: `Uncharted until your deep scan (seed ${seed}). Salvage rights contested by nobody — yet.`,
+    colonizeCost: [{ resource: 'credits', amount: 250 + difficulty * 90 }, { resource: 'titanium', amount: 80 + difficulty * 30 }],
+    exploreReward: [{ resource: kind.specialty, amount: 25 + difficulty * 6 }],
+  };
+}
+
+export function deepScanPlanet(s: GameState, now = Date.now()): { ok: boolean; text: string; planet?: ProceduralPlanet } {
+  if (!canAfford(s, [{ resource: 'energy', amount: 120 }])) return { ok: false, text: 'Deep scan needs 120 energy.' };
+  if (s.proceduralPlanets.length >= 12) return { ok: false, text: 'Chart is full (12 procedural worlds) — the array is saturated.' };
+  spend(s, [{ resource: 'energy', amount: 120 }]);
+  const seed = (Math.floor(now / 60000) * 2654435761 + s.proceduralPlanets.length * 40503 + 11) >>> 0;
+  const planet = generateProceduralPlanet(seed);
+  s.proceduralPlanets.push(planet);
+  pushJournal(s, { planetId: planet.id, kind: 'Deep Scan', text: `Charted ${planet.name} (${planet.kind}) in ${realmDef(planet.realmId).name}. Hazard: ${planet.hazard}.` });
+  pushChronicle(s, `Deep scan charts ${planet.name}.`);
+  return { ok: true, text: `Deep scan found ${planet.name} — a ${planet.kind} (${planet.hazard}).`, planet };
 }
 
 export { ARTIFACTS, BUILDINGS, HEROES, LEGEND_HEROES, PLANETS, REALMS, SHIPS, TECHS };

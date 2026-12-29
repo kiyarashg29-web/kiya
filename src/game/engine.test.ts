@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   canAfford, computeCapacity, costAtLevel, deserialize, enemyTeamForRealm, ensureStarterCity, fleetPower,
-  advise, ascend, bondSummary, bossRushReward, bossRushTeam, buildMegastructureStage, civicPulse, districtBonusMap, districtsOf, exploreOutcome, forgeArtifact, isDiscovered, legacyBonusPct, marketMultiplier, npcCivilizations, pushJournal, realmStanding, generateTerrain, heroStats, mulberry32, nemesisReward, nemesisTeam, newGame, productionPerSecond, recordNemesisBattle, recoverSaveState, rollHero, rollLegend,
+  advanceGalacticDay, advise, ascend, bondSummary, bossRushReward, bossRushTeam, buildMegastructureStage, civicPulse, civById, declareWarOn, deepScanPlanet, defensePower, embargoCiv, fleetBattle, galacticNews, giftCiv, generateProceduralPlanet, districtBonusMap, districtsOf, exploreOutcome, forgeArtifact, isDiscovered, legacyBonusPct, pushChronicle, resolveInvasion, shipUpgradeCost, signPact, signTradePact, upgradeShip, marketMultiplier, npcCivilizations, pushJournal, realmStanding, generateTerrain, heroStats, mulberry32, nemesisReward, nemesisTeam, newGame, productionPerSecond, recordNemesisBattle, recoverSaveState, rollHero, rollLegend,
   serialize, simulateBattle, spend, teamUnits, tick, tradeSell, upgradeCost,
 } from './engine';
 import { CAMPAIGN, HEROES, buildingDef, heroDef } from './data';
@@ -577,5 +577,138 @@ describe('V12-lite NPC powers + V13-lite Boss Rush', () => {
     const frag = (cs: typeof r0) => cs.find((c) => c.resource === 'fragments')?.amount ?? 0;
     expect(frag(r5)).toBeGreaterThan(frag(r0));
     expect(bossRushReward(0, false)).toHaveLength(1);
+  });
+});
+
+describe('V12 Galactic Civilizations — simulation & diplomacy', () => {
+  it('initial owners: each civilization holds home worlds; Verdance starter is not pre-claimed by player', () => {
+    const s = newGame();
+    expect(s.galCivs).toHaveLength(5);
+    expect(Object.values(s.planetOwners).length).toBeGreaterThanOrEqual(5);
+    expect(s.planetOwners['verd-1']).toBe('sylvaris');
+    expect(s.galDay).toBeGreaterThan(0);
+  });
+  it('daily advance is deterministic and civilizations evolve (economy/tech/territory)', () => {
+    const a = newGame(); const b = newGame();
+    for (let d = 0; d < 12; d++) { advanceGalacticDay(a, 20000 + d); advanceGalacticDay(b, 20000 + d); }
+    expect(a.galCivs.map((c) => [c.power, c.economy, c.tech])).toEqual(b.galCivs.map((c) => [c.power, c.economy, c.tech]));
+    expect(a.galCivs.some((c) => c.tech > 3) || a.galCivs.some((c) => c.territory > 1)).toBe(true);
+  });
+  it('diplomacy: trade pact pays credits via production; embargo removes it; war blocks trade', () => {
+    const s = newGame();
+    const synod = civById(s, 'synod')!;
+    const before = productionPerSecond(s).credits ?? 0;
+    expect(signTradePact(s, 'synod').ok).toBe(true);
+    expect(synod.tradePact).toBe(true);
+    const after = productionPerSecond(s).credits ?? 0;
+    expect(after).toBeGreaterThan(before);
+    expect(embargoCiv(s, 'synod').ok).toBe(true);
+    expect(synod.tradePact).toBe(false);
+    expect(declareWarOn(s, 'synod').ok).toBe(true);
+    expect(signTradePact(s, 'synod').ok).toBe(false);
+    expect(s.chronicle.some((c) => c.includes('WAR declared'))).toBe(true);
+    // gifts raise relations, pact gated by relations
+    const poor = newGame();
+    expect(signPact(poor, 'riftmarches').ok).toBe(false); // rel -20 < 30
+    poor.resources.credits = 1000;
+    const rel0 = civById(poor, 'riftmarches')!.rel;
+    expect(giftCiv(poor, 'riftmarches').ok).toBe(true);
+    expect(civById(poor, 'riftmarches')!.rel).toBe(rel0 + 8);
+  });
+  it('invasion: seeded fleet battle flips ownership on win, spends nothing on loss', () => {
+    const mk = () => { const s = newGame(); s.ships = { fighter: 30 }; s.resources.credits = 5000; s.resources.titanium = 1000; return s; };
+    const s1 = mk();
+    s1.planetOwners['verd-1'] = 'sylvaris';
+    const civ = civById(s1, 'sylvaris')!;
+    civ.power = 10; // hopeless defender -> invasion must win for most seeds
+    const r = resolveInvasion(s1, 'verd-1', mulberry32(5));
+    expect(r.win).toBe(true);
+    expect(s1.colonies).toContain('verd-1');
+    expect(s1.planetOwners['verd-1']).toBe('player');
+    const s2 = mk();
+    s2.planetOwners['verd-1'] = 'sylvaris';
+    civById(s2, 'sylvaris')!.power = 100000; // unbeatable
+    const creditsBefore = s2.resources.credits;
+    const r2 = resolveInvasion(s2, 'verd-1', mulberry32(5));
+    expect(r2.win).toBe(false);
+    expect(s2.resources.credits).toBe(creditsBefore);
+    expect(s2.colonies).not.toContain('verd-1');
+  });
+});
+
+describe('V13 Fleets — upgrades, formations, fleet battles', () => {
+  it('upgrades cost resources and raise fleet power; level caps at 5', () => {
+    const s = newGame();
+    s.ships = { fighter: 10 };
+    const p0 = fleetPower(s);
+    s.resources.credits = 5000; s.resources.titanium = 5000;
+    expect(upgradeShip(s, 'fighter').ok).toBe(true);
+    expect(fleetPower(s)).toBeGreaterThan(p0);
+    expect(shipUpgradeCost(1)).toEqual([{ resource: 'credits', amount: 120 }, { resource: 'titanium', amount: 30 }]);
+    s.fleetUpgrades.fighter = 5;
+    expect(upgradeShip(s, 'fighter').ok).toBe(false);
+    expect(upgradeShip(s, 'carrier').ok).toBe(false); // not owned
+  });
+  it('formations trade fleet power against defense power', () => {
+    const s = newGame();
+    s.ships = { fighter: 10 };
+    const base = fleetPower(s);
+    s.formation = 'assault';
+    expect(fleetPower(s)).toBeGreaterThan(base);
+    const defBase = defensePower(s);
+    s.formation = 'guardian';
+    expect(fleetPower(s)).toBeLessThan(base);
+    expect(defensePower(s)).toBeGreaterThan(defBase * 1.1);
+  });
+  it('fleetBattle odds follow fleet power (strong fleet almost always wins)', () => {
+    const s = newGame();
+    s.ships = { battleship: 20 } as never;
+    const strong = newGame(); strong.ships = { fighter: 500 };
+    let wins = 0;
+    for (let seed = 1; seed <= 20; seed++) if (fleetBattle(strong, 100, mulberry32(seed)).win) wins++;
+    expect(wins).toBeGreaterThanOrEqual(19);
+    void s;
+  });
+});
+
+describe('V16-lite — procedural planets & galactic news', () => {
+  it('generation is deterministic per seed and varies across seeds', () => {
+    const a = generateProceduralPlanet(12345);
+    const b = generateProceduralPlanet(12345);
+    const c = generateProceduralPlanet(999);
+    expect(a).toEqual(b);
+    expect(a.id).toBe('proc-12345');
+    expect(a.name).not.toBe(c.name);
+    expect(a.difficulty).toBeGreaterThanOrEqual(2);
+  });
+  it('deep scan spends energy, charts a permanent world, journals it', () => {
+    const s = newGame();
+    s.resources.energy = 500;
+    const r = deepScanPlanet(s, Date.UTC(2026, 11, 29, 12));
+    expect(r.ok).toBe(true);
+    expect(r.planet).toBeTruthy();
+    expect(s.proceduralPlanets).toHaveLength(1);
+    expect(s.journal[0].kind).toBe('Deep Scan');
+    expect(s.resources.energy).toBe(380);
+    // procedural colony feeds production without crashing planet lookup
+    s.colonies.push(r.planet!.id);
+    const pps = productionPerSecond(s);
+    expect((pps.credits ?? 0)).toBeGreaterThan(0);
+  });
+  it('galactic news is composed from real state', () => {
+    const s = newGame();
+    pushChronicle(s, 'Test event happened.');
+    const news = galacticNews(s, Date.UTC(2026, 11, 29));
+    expect(news.length).toBeGreaterThan(0);
+    expect(news.join(' ')).toContain('Test event happened.');
+    expect(news.join(' ')).toContain('Market watch');
+  });
+  it('pre-V12 saves backfill galactic state', () => {
+    const old = JSON.parse(serialize(newGame())) as Record<string, unknown>;
+    delete old.galCivs; delete old.galDay; delete old.planetOwners; delete old.fleetUpgrades; delete old.formation; delete old.proceduralPlanets;
+    const healed = deserialize(JSON.stringify(old));
+    expect(healed?.galCivs).toHaveLength(5);
+    expect(healed?.formation).toBe('balanced');
+    expect(healed?.planetOwners['verd-1']).toBe('sylvaris');
   });
 });

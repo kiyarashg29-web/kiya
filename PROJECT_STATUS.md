@@ -1,6 +1,6 @@
 # MULTIVERSE WAR — Project Status
 
-_v1.0 delivery notes, plus the **v2 Graphics Overhaul** addendum below.
+_v1.0 delivery notes, plus the **v2 Graphics Overhaul** addendum (see v13 note below) below.
 This document describes what actually exists and what was actually verified —
 no aspirational claims._
 
@@ -334,3 +334,6 @@ One continuous execution from the verified V9 state (backup
 - **Verified:** build ✅ · tests ✅ **61/61** (10 new) · worker tsc ✅ · bot syntax ✅.
 - ⚠️ Remaining: branching choices, full NPC diplomacy/trade sim, advanced
   fleets, procedural planets, V15/V16 content expansions; browser QA user-side.
+
+
+> **v13 addendum:** roadmap V12 FULL (living civilizations, diplomacy, territory, invasion, news), V13 fleet core (upgrades, formations, fleet battles, defense drills, multi-phase boss), V16-lite (Deep Scan procedural planets) shipped in build v13 (`master` checkpoint after `4e72d12`). Tests 72/72. Backend/Telegram remain code-only, undeployed.

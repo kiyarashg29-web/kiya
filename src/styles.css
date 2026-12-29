@@ -969,3 +969,9 @@ input[type="range"] { width: 100%; accent-color: #22d3ee; padding: 4px 0; }
 .journal-list { margin: 6px 0 0; padding-left: 18px; color: var(--muted, #9fb4d8); }
 .journal-list li { margin: 3px 0; }
 .forge-panel, .legacy-panel, .mega-panel, .bossrush-panel { margin-bottom: 14px; }
+
+/* ---- V12/V13/V16: civ cards, relation bar, fleet command ---- */
+.civ-stats { display: flex; flex-wrap: wrap; gap: 4px 14px; margin: 6px 0; color: var(--muted, #9fb4d8); }
+.rel-bar { height: 8px; border-radius: 99px; background: rgba(248, 113, 113, .25); overflow: hidden; margin: 4px 0; box-shadow: inset 0 1px 3px rgba(0,0,0,.5); }
+.rel-bar > div { height: 100%; background: linear-gradient(90deg, #f87171, #facc15 50%, #4ade80); transition: width .5s ease; }
+.civ-card .btn-row.wrap { flex-wrap: wrap; margin-top: 8px; }
