@@ -80,15 +80,36 @@ while you're away (capped at 8 hours). Export/import your save as JSON in **Sett
 ## 🛠️ Tech stack
 
 - **React 19 + TypeScript + Vite 6** (frontend/UI)
-- **Custom Canvas 2D isometric engine** (`src/components/MapCanvas.tsx`) —
-  chosen over Phaser for this deliverable: zero asset pipeline, tiny bundle
-  (~110 KB gzipped JS), full control of the isometric look, and it runs
-  identically on desktop, mobile and Telegram WebViews. The game-logic layer
-  (`src/game/`) is framework-independent pure TypeScript, so a Phaser/Cocos
-  shell could render the same state later.
+- **Custom Canvas 2D isometric engine, rebuilt in the v2 graphics overhaul**
+  (`src/components/MapCanvas.tsx`) — layered pre-rendered terrain textures,
+  cliff-skirt island, level-evolving buildings, day/night lighting with additive
+  light pools, weather/fog and adaptive quality scaling; tiny bundle
+  (~122 KB gzipped JS) and identical rendering on desktop, mobile and Telegram
+  WebViews. Full details: [`GRAPHICS.md`](GRAPHICS.md).
 - **Vitest** unit tests for the engine (19 tests).
 - **Optional backend**: Cloudflare Worker (`server/worker.ts`) + D1 schema
   (`db/schema.sql`) + zero-dependency Telegram bot (`bot/telegram-bot.mjs`).
+
+## 🎨 Graphics overhaul (v2)
+
+The presentation was completely rebuilt around the unchanged gameplay engine
+(see [`GRAPHICS.md`](GRAPHICS.md) for the full engineering notes):
+
+- **Premium 2.5D world**: textured layered terrain, roads, animated water with
+  shoreline foam and waterfalls, a cliff-sided floating-island diorama, layered
+  trees/peaks/crystals/ruins, roads, fog, weather (rain/snow/ash) and particles.
+- **All 18 buildings re-authored** with multi-layer architecture, windows,
+  mechanical animation and level-evolving silhouettes (annexes, antennas, gold trim).
+- **Lighting**: 120 s day/night cycle, sun/moon arcs, parallax ridges, dusk warmth,
+  and a night-time additive light-pool pass (portals and shields visibly illuminate
+  the island). **Graphics quality menu (Low/Medium/High/Ultra)** in Settings with
+  automatic particle scaling when frame times slip.
+- **Heroes**: original SVG-painted portraits per hero/class with rarity glow,
+  a floating cinematic inspector, and a staggered summon-reveal ceremony.
+- **Realm key art**: six original painted landscapes in `public/art/` used across
+  the Galaxy screen and planet cards.
+- **Cinematics**: smooth zoom-to-cursor camera, glide-to-selection focus, pinch
+  zoom, portal-discovery flash, victory particle bursts, styled battle log.
 
 ## 🚀 Run locally
 
@@ -169,13 +190,13 @@ npx tsc server/worker.ts --noEmit --lib ES2022,DOM,WebWorker --skipLibCheck
 src/
   game/        types.ts · data.ts (all content) · engine.ts (pure rules)
                audio.ts (WebAudio synth) · telegram.ts (Mini App SDK)
-  components/  MapCanvas.tsx (isometric renderer) · views.tsx (tabs/screens)
+  components/  MapCanvas.tsx (isometric renderer) · views.tsx (tabs/screens) · HeroPortrait.tsx (SVG hero art)
   App.tsx      shell, game loop, actions, empire screen, battle modal
   styles.css   premium sci-fi UI
 server/worker.ts        optional Cloudflare Worker (Telegram auth + D1 saves)
 bot/telegram-bot.mjs    zero-dependency Telegram bot (/start PLAY GAME)
 db/schema.sql           D1 schema for shared multiplayer
-PROJECT_STATUS.md · HANDOVER.md · README.md
+public/art/ (6 realm key-art JPGs) · GRAPHICS.md · PROJECT_STATUS.md · HANDOVER.md · README.md
 ```
 
 ## ⚠️ Known limitations (v1.0)

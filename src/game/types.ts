@@ -3,6 +3,8 @@ export type ResourceId =
 
 export type Resources = Record<ResourceId, number>;
 
+export type GraphicsQuality = 'low' | 'medium' | 'high' | 'ultra';
+
 export type Rarity = 'Common' | 'Uncommon' | 'Rare' | 'Epic' | 'Legendary' | 'Mythic' | 'Cosmic';
 
 export interface Cost {
@@ -213,7 +215,7 @@ export interface GameState {
   alliance: { name: string; level: number; points: number } | null;
   lastSeenAt: number;
   createdAt: number;
-  settings: { sound: boolean; music: boolean; animations: boolean };
+  settings: { sound: boolean; music: boolean; animations: boolean; graphics: GraphicsQuality };
   nextUid: number;
 }
 

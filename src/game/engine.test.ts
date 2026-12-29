@@ -152,6 +152,14 @@ describe('progression & persistence', () => {
     expect(deserialize('not json')).toBeNull();
     expect(deserialize('{"version":99}')).toBeNull();
   });
+  it('graphics quality defaults to high and backfills old saves', () => {
+    const s = newGame();
+    expect(['low', 'medium', 'high', 'ultra']).toContain(s.settings.graphics);
+    const old = JSON.parse(serialize(s)) as Record<string, unknown>;
+    delete (old.settings as Record<string, unknown>).graphics;
+    const restored = deserialize(JSON.stringify(old));
+    expect(restored?.settings.graphics).toBe('high');
+  });
   it('all six realms exist with a boss and planets', async () => {
     const { REALMS, PLANETS } = await import('./data');
     expect(REALMS).toHaveLength(6);

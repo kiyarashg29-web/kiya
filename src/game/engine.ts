@@ -224,7 +224,7 @@ export function newGame(): GameState {
     alliance: null,
     lastSeenAt: now,
     createdAt: now,
-    settings: { sound: true, music: false, animations: true },
+    settings: { sound: true, music: false, animations: true, graphics: 'high' },
     nextUid: 100,
   };
   state.capacityBonus = computeCapacity(state);

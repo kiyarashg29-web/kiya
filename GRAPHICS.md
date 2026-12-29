@@ -1,0 +1,118 @@
+# MULTIVERSE WAR — Graphics Overhaul Implementation Notes (v2)
+
+_What changed visually, how it's rendered, and how quality/performance is controlled.
+Gameplay logic was not touched: `src/game/engine.ts`, `src/game/data.ts` and the save
+format are unchanged except for one additive settings field (`settings.graphics`)._
+
+## Renderer decision
+
+The existing **custom Canvas 2D isometric engine was kept and rebuilt**, rather than
+migrating to PixiJS/Three.js/Phaser:
+
+- All gameplay already consumed `GameState` through this renderer; replacing the
+  engine would have risked the economy/combat/save systems for no gameplay gain.
+- The target look (layered 2.5D vector-painted buildings, baked terrain textures,
+  additive lighting) is exactly what Canvas 2D does well, with predictable
+  performance on mid-range phones and inside Telegram WebViews (no WebGL context
+  loss issues, no extra dependency weight: JS bundle is ~122 KB gzipped total).
+- Pre-rendered offscreen textures + batched gradients keep the per-frame cost low.
+
+## World rendering (`src/components/MapCanvas.tsx`)
+
+- **Layered terrain**: 3 pre-rendered texture variants per terrain type (mottling,
+  grass blades/flowers, cracks, crystal dust, snow sparkle, water bands) drawn
+  clipped to each diamond, plus bevel light/shade edges for a carved-tile feel.
+- **Island diorama**: front-edge tiles extrude into rock-strata cliff skirts with
+  hanging vines/roots or glow crystals; soft radial grounding shadow beneath.
+- **Roads**: dirt-and-plank road tiles cross the island and through the core;
+  skipped under buildings.
+- **Living terrain decor** (deterministic per-tile hash, so no flicker): layered
+  round trees, triple-canopy forest trees with sway, twin snow peaks, volcano
+  crater with pulsing lava flow, faceted crystal clusters with glints, broken
+  ruins with lintel, alien glow mushrooms, snow drifts.
+- **Water**: animated sheen bands, sparkle glints, shoreline foam against land,
+  and **waterfalls** where mountain/forest tiles meet water below the cliff.
+- **Citizens**: redesigned figures — stride-animated legs, arm swing, role gear
+  (worker helmet + hammering / scientist datapad / soldier shield), soft shadows;
+  walkers pause to work near structures instead of robotic looping.
+
+## Buildings (all 18 re-authored, level-evolving)
+
+Every building is rebuilt from layered parts (beveled bodies with lit/shaded faces,
+windows that brighten at night, trims, mechanical animations) and **visually evolves**:
+height grows with level, side annexes appear at Lv.3+, antennas/arrays at Lv.6+,
+gold crown lighting at Lv.8+. Highlights: Core with rotating holo-rings and energy
+channels; Reactor glass dome with pulsing plasma core + rotating segments + steam
+stacks; Spaceport landing pad with chase lights, hangar and flickering rocket;
+Portal spiral vortex with segmented counter-rotating ring and inward-sucked
+particles; Defense Tower rotating lance with scan cone; Lab glass tower with
+sweeping scanner beam and orbiting holo-cubes; Shield bubble with rotating shimmer
+arcs. Construction shows a holographic blueprint ghost, scaffold, swinging crane
+with load, dust and blinkers.
+
+## Lighting & atmosphere
+
+- **120-second day/night cycle**: dawn→day→dusk→night with moving sun/moon,
+  night-fading stars, parallax mountain ridges, warm dusk gradient.
+- **Additive lighting pass** at night/dusk: per-building colored light pools on the
+  ground (Portal/Shields especially strong), emissive glow dots in buildings.
+- **Weather rotation** (each ~26 s slice): clear, rain streaks, drifting snow,
+  ash/dust wind, heavy fog bank — plus permanent low fog at night on High/Ultra.
+- **Particles**: ambient motes, volcano embers, crystal sparkles, night fireflies,
+  drone/starship engine trails; cinematic screen vignette.
+
+## Camera
+
+- Smooth exponential pan/zoom (target vs. current), **zoom-to-cursor** on wheel,
+  two-finger pinch zoom on touch, drag pan with soft trailing, and **cinematic
+  glide-to-selection** when a building is clicked/selected. Initial framing centers
+  the whole island.
+
+## Heroes (`src/components/HeroPortrait.tsx`)
+
+Original per-hero **SVG illustrations** replace emoji placeholders: class-correct
+silhouettes (hoods, crowns, robot visor for Orun-9, cosmic halos), layered armor/robe
+with gem belt and chest emblem showing the hero's rune, class weaponry (greatsword,
+shield, lantern staff, rifle tools, orb staff…), planet/starfield backdrop and aura.
+Used in collection cards (with animated rarity glow for Legendary/Mythic/Cosmic),
+the floating cinematic inspector, and the summon reveal.
+
+## Realm artwork (`public/art/*.jpg`)
+
+Six original AI-painted key-art landscapes (Verdance, Rimefall, Cindermaw, Sunder,
+Pelagia, Orrery), resized/compressed to 1280px JPEGs (~190–300 KB each, 1.4 MB total
+for all six) and displayed as Galaxy banner art and per-planet card headers with
+per-planet cropping.
+
+## UI transformation (`src/styles.css` v2 layer)
+
+Metallic-glass panels with gradient sheen and inner highlights, glowing nav,
+button sheen sweeps, rarity pulse animations, custom scrollbars, cinematic modal
+entrances, a portal-flash + spin effect on realm discovery, a staggered **summon
+reveal ceremony** with portraits, battle-log line styling (skills/crits/fallen)
+and a victory particle burst with realm-accented battle frames.
+
+## Graphics quality menu (Settings → 🎨 Graphics Quality)
+
+| Level | DPR cap | Terrain textures | Decor | Particles | Light pools | Fog/weather |
+|---|---|---|---|---|---|---|
+| Low | 1.0 | flat gradients | minimal | off | off | clear only |
+| Medium | 1.5 | ✅ | ✅ | 14 | ✅ | rain/snow/ash |
+| High | 2.0 | ✅ | full | 30 | ✅ | ✅ fog banks |
+| Ultra | 2.0 | ✅ | full+ | 55 | ✅ | ✅ densest |
+
+**Adaptive scaling**: on High/Ultra the renderer tracks frame-time EMA; if frames
+exceed ~21–30 ms it automatically scales particle counts down (×0.65 / ×0.35) to
+hold smoothness on weaker devices, and restores them when headroom returns.
+Quality applies instantly (mid-session) and persists in the save.
+
+## Performance notes
+
+- Bundle: JS ≈390 KB (122 KB gz), CSS ≈28 KB (7 KB gz); realm art lazy-loads only
+  on the Galaxy screen (browser `<img>`-style background fetch, not in first paint).
+- Terrain textures are pre-rendered once (30 small canvases) and reused.
+- Glow uses radial gradients (no `shadowBlur` except a few accents) and one
+  additive pass; texture/decor/particle budgets scale with the quality setting.
+- Verified here: production build, 20/20 engine tests, HTTP serving of build + art.
+  No headless browser exists in this sandbox, so on-device FPS/visual QA on real
+  phones remains a manual step (see HANDOVER.md).

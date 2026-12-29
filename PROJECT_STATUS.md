@@ -1,7 +1,8 @@
 # MULTIVERSE WAR — Project Status
 
-_Generated at v1.0 delivery. This document describes what actually exists and
-what was actually verified — no aspirational claims._
+_v1.0 delivery notes, plus the **v2 Graphics Overhaul** addendum below.
+This document describes what actually exists and what was actually verified —
+no aspirational claims._
 
 ## ✅ Completed & implemented
 
@@ -45,8 +46,8 @@ what was actually verified — no aspirational claims._
 | Check | Result |
 |---|---|
 | `npm install` | ✅ 106 packages |
-| `npm run build` (tsc + Vite) | ✅ passes; JS ≈347 KB (109 KB gz), CSS ≈20 KB |
-| `npm test` (Vitest) | ✅ **19/19 tests pass** — terrain determinism, production derivation, tick accrual + construction completion, capacity, spend guards, cost scaling, trading, hero stat scaling, summon pool validity, battle determinism, strong-beats-weak, boss > node strength, fleet power, mission stat logic, research completion, save round-trip + corruption rejection, content integrity (6 realms/18 planets/18 heroes) |
+| `npm run build` (tsc + Vite) | ✅ passes; JS ≈390 KB (122 KB gz), CSS ≈28 KB (7 KB gz) |
+| `npm test` (Vitest) | ✅ **20/20 tests pass** (incl. graphics-quality default + old-save backfill) — terrain determinism, production derivation, tick accrual + construction completion, capacity, spend guards, cost scaling, trading, hero stat scaling, summon pool validity, battle determinism, strong-beats-weak, boss > node strength, fleet power, mission stat logic, research completion, save round-trip + corruption rejection, content integrity (6 realms/18 planets/18 heroes) |
 | `node --check bot/telegram-bot.mjs` | ✅ valid syntax |
 | `tsc server/worker.ts` (WebWorker lib) | ✅ clean |
 | Production preview server | ✅ HTTP 200 for `/`, correct asset serving; preview host allowlist fixed (`allowedHosts: true`) |
@@ -84,3 +85,30 @@ Optional server: server/worker.ts + db/schema.sql (not in the Vite build)
 3. Deploy the Worker + D1; wire the client to `VITE_API_BASE_URL` (validate initData → load/save shared save → shared leaderboard) per HANDOVER.
 4. Server-authoritative economy/combat validation before any ranked rewards matter.
 5. Content/art expansion: sprite art, more realms/planets (data-only additions), alliance wars on shared data.
+
+## 🎨 v2 Graphics Overhaul (completed — presentation only, gameplay untouched)
+
+- [x] **Renderer rebuilt** (`MapCanvas.tsx`): pre-rendered terrain texture variants,
+  cliff-skirt island edges, road tiles, animated water + shoreline foam + waterfalls,
+  deterministic layered decor (trees, peaks, crystals, ruins, volcano lava, alien glow)
+- [x] **All 18 buildings re-authored** multi-layer with windows/mechanical animation;
+  structures visibly evolve with level (height, annexes Lv.3+, arrays Lv.6+, gold Lv.8+);
+  construction gained blueprint ghost + animated crane
+- [x] **Citizens redesigned** (stride/arm/tool animation, work pauses at structures)
+- [x] **Lighting**: 120 s day/night cycle, sun/moon, parallax ridges, stars, dusk tint,
+  additive night light-pool pass, portal ground illumination; weather rotation
+  (rain/snow/ash/fog) and particles (motes, embers, fireflies), vignette
+- [x] **Camera**: smooth eased pan/zoom, zoom-to-cursor, pinch zoom, glide-to-selected-building
+- [x] **Hero art**: original SVG portraits for all 18 heroes (class silhouettes, weaponry,
+  emblems) in cards / cinematic inspector / summon reveal ceremony
+- [x] **Realm key art**: 6 original painted JPGs (`public/art/`, 1280px, ~190–300 KB each)
+  in Galaxy banners + planet card headers
+- [x] **UI v2 layer**: metallic glass panels, animated rarity glows, button sheen,
+  portal-discovery flash, victory burst, styled battle log, custom scrollbars
+- [x] **Graphics quality menu** (Low/Medium/High/Ultra, instant-apply, persisted in save)
+  with adaptive particle scaling based on measured frame times
+- [x] **Preservation verified**: engine/data unchanged (one additive `settings.graphics`
+  field with old-save backfill); build + 20/20 tests pass; preview serves new build + all art (HTTP 200)
+- ⚠️ Still no headless browser in sandbox — on-device visual/FPS QA remains manual (see GRAPHICS.md)
+
+_Phase-by-phase engineering notes: [`GRAPHICS.md`](GRAPHICS.md)._

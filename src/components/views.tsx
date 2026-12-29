@@ -8,7 +8,8 @@ import {
   fleetPower, heroPower, heroStats, planetExploreRewards, productionPerSecond, synergyBonus, xpForLevel,
 } from '../game/engine';
 import { sfx } from '../game/audio';
-import type { GameState, OwnedHero, ResourceId } from '../game/types';
+import HeroPortrait from './HeroPortrait';
+import type { GameState, GraphicsQuality, OwnedHero, ResourceId } from '../game/types';
 
 export interface GameActions {
   summon: (count: 1 | 10) => void;
@@ -31,6 +32,7 @@ export interface GameActions {
   createAlliance: (name: string) => void;
   donateAlliance: (amount: number) => void;
   renamePlayer: (name: string) => void;
+  setGraphics: (q: GraphicsQuality) => void;
 }
 
 export function CostLine({ costs, s }: { costs: { resource: ResourceId; amount: number }[]; s: GameState }) {
@@ -96,8 +98,9 @@ export function HeroesView({ s, act }: { s: GameState; act: GameActions }) {
             const onTeam = s.team.includes(h.uid);
             return (
               <button key={h.uid} className={`hero-card ${rarityClass(d.rarity)} ${sel?.uid === h.uid ? 'selected' : ''}`} onClick={() => { setSelUid(h.uid); sfx.click(); }}>
-                <div className="hero-portrait" style={{ background: `linear-gradient(150deg, ${d.color}55, #0b1030 75%)`, borderColor: d.color }}>
-                  <span className="hero-emoji">{d.emoji}</span>
+                <div className="hero-portrait" style={{ borderColor: d.color }}>
+                  <HeroPortrait hero={d} />
+                  <span className="hero-emoji-badge">{d.emoji}</span>
                   {onTeam && <span className="hero-onteam">TEAM</span>}
                 </div>
                 <div className="hero-meta">
@@ -122,7 +125,7 @@ export function HeroesView({ s, act }: { s: GameState; act: GameActions }) {
           return (
             <aside className="panel detail-panel">
               <div className="detail-hero" style={{ background: `linear-gradient(150deg, ${d.color}66, transparent)` }}>
-                <span className="detail-emoji">{d.emoji}</span>
+                <div className="detail-art" style={{ borderColor: d.color }}><HeroPortrait hero={d} large /></div>
                 <div>
                   <h3>{d.name}</h3>
                   <small>{d.title} · {d.heroClass}</small>
@@ -193,8 +196,8 @@ export function GalaxyView({ s, act }: { s: GameState; act: GameActions }) {
         })}
       </div>
 
-      <div className="realm-banner" style={{ background: `linear-gradient(120deg, ${realm.sky[0]}, ${realm.sky[1]} 60%, ${realm.accent}44)` }}>
-        <div>
+      <div className="realm-banner realm-banner--art" style={{ backgroundImage: `linear-gradient(100deg, ${realm.sky[0]}e6 22%, ${realm.sky[1]}99 55%, transparent 82%), url(${import.meta.env.BASE_URL}art/${realm.id}.jpg)`, backgroundSize: 'cover', backgroundPosition: 'center' }}>
+        <div className="realm-banner-text">
           <h3>{realm.icon} {realm.name} — <span className="muted">{realm.tagline}</span></h3>
           <p>{realm.desc}</p>
           <small>Specialty resource yield at planets: {RESOURCE_META[realm.specialty].icon} {RESOURCE_META[realm.specialty].name} · Campaign progress {Math.min(progress, 5)}/5 nodes {progress >= 6 ? '· BOSS ✓' : ''}</small>
@@ -217,12 +220,13 @@ export function GalaxyView({ s, act }: { s: GameState; act: GameActions }) {
           </div>
           <h3 className="section-title">Planets ({PLANETS.filter((p) => p.realmId === realmId).length})</h3>
           <div className="cards-grid">
-            {PLANETS.filter((p) => p.realmId === realmId).map((p) => {
+            {PLANETS.filter((p) => p.realmId === realmId).map((p, pIdx) => {
               const colonized = s.colonies.includes(p.id);
               const explored = s.exploredPlanets.includes(p.id);
               const fleetReady = fleetPower(s) >= p.difficulty * 25;
               return (
                 <article key={p.id} className="card planet-card">
+                  <div className="planet-art" style={{ backgroundImage: `url(${import.meta.env.BASE_URL}art/${p.realmId}.jpg)`, backgroundPosition: `${pIdx * 38}% 42%` }}><span>{p.kind}</span></div>
                   <h4>{explored || colonized ? '🪐' : '❓'} {p.name}</h4>
                   <small className="muted">{p.kind} · Difficulty {p.difficulty}/10 · {p.population}</small>
                   <p>{p.desc}</p>

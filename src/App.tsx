@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import MapCanvas from './components/MapCanvas';
+import HeroPortrait from './components/HeroPortrait';
 import {
   AllianceView, FleetView, GalaxyView, HeroesView, InventoryView, MissionsView, RankingView,
   ResearchView, CostLine, fmtTime, type GameActions,
@@ -18,7 +19,7 @@ import {
 import { setAmbientMusic, setSfxEnabled, sfx } from './game/audio';
 import { initTelegram, isTelegramMiniApp, telegramHaptic, type TelegramUser } from './game/telegram';
 import type {
-  BattleResult, Cost, GameState, ResourceId,
+  BattleResult, Cost, GameState, GraphicsQuality, ResourceId,
 } from './game/types';
 import { SAVE_KEY } from './game/types';
 
@@ -38,7 +39,8 @@ const NAV: { key: ViewKey; label: string; icon: string }[] = [
 ];
 
 interface Toast { id: number; text: string; kind: 'info' | 'good' | 'error'; }
-interface BattleModalData { title: string; result: BattleResult; rewardText: string; }
+interface BattleModalData { title: string; result: BattleResult; rewardText: string; accent?: string; }
+interface SummonReveal { heroId: string; duplicate: boolean; }
 
 function loadInitial(): { state: GameState; welcome: string | null } {
   try {
@@ -71,6 +73,8 @@ export default function App() {
   const [placingTypeId, setPlacingTypeId] = useState<string | null>(null);
   const [toasts, setToasts] = useState<Toast[]>(initial.welcome ? [{ id: 1, text: initial.welcome, kind: 'info' }] : []);
   const [battle, setBattle] = useState<BattleModalData | null>(null);
+  const [summonReveal, setSummonReveal] = useState<SummonReveal[] | null>(null);
+  const [flashKey, setFlashKey] = useState(0);
   const [confirm, setConfirm] = useState<{ title: string; text: string; onYes: () => void } | null>(null);
   const [tgUser, setTgUser] = useState<TelegramUser | null>(null);
   const toastId = useRef(10);
@@ -103,6 +107,7 @@ export default function App() {
         pushToast(e.text, e.kind === 'level' || e.kind === 'realm' ? 'good' : 'info');
         if (e.kind === 'building' || e.kind === 'research' || e.kind === 'ship') sfx.complete();
         if (e.kind === 'level' || e.kind === 'realm') sfx.portal();
+        if (e.kind === 'realm') setFlashKey(Date.now());
       }
     }, 1000);
     return () => window.clearInterval(iv);
@@ -267,7 +272,7 @@ export default function App() {
         void un;
       }
       // unlock check happens on next tick, but check instantly too via tick events next second
-      setBattle({ title: boss ? `👑 ${realm.boss.name}` : `⚔️ ${realm.name} — Node ${node + 1}`, result, rewardText: summary });
+      setBattle({ title: boss ? `👑 ${realm.boss.name}` : `⚔️ ${realm.name} — Node ${node + 1}`, result, rewardText: summary, accent: realm.accent });
       return true;
     });
     // realm unlocks are evaluated every tick; force one now for immediacy
@@ -290,7 +295,7 @@ export default function App() {
       const result = simulateBattle(teamUnits(d), enemies, Math.floor(Math.random() * 1e9));
       const rewards: Cost[] = [{ resource: 'credits', amount: Math.round(score / 4) }, { resource: 'titanium', amount: Math.round(score / 8) }];
       const summary = finishBattle(d, result, `🏆 Arena vs ${rival.name} (SIMULATED)`, rewards, 90);
-      setBattle({ title: `🏆 Arena — ${rival.name} (simulated)`, result, rewardText: summary });
+      setBattle({ title: `🏆 Arena — ${rival.name} (simulated)`, result, rewardText: summary, accent: '#f59e0b' });
       return true;
     });
   };
@@ -301,6 +306,7 @@ export default function App() {
       const is10 = count === 10;
       const costs = is10 ? SUMMON10_COST : SUMMON_COST;
       const notes: string[] = [];
+      const reveals: SummonReveal[] = [];
       const r = mutate((d) => {
         if (!spend(d, costs)) return false;
         for (let i = 0; i < count; i++) {
@@ -312,6 +318,7 @@ export default function App() {
           const def = heroDef(heroId);
           d.stats.heroesRecruited += 1;
           const existing = d.heroes.find((h) => h.heroId === heroId);
+          reveals.push({ heroId, duplicate: Boolean(existing) });
           if (existing) {
             grantHeroXp(d, existing, 120);
             notes.push(`duplicate ${def.name} → +120 XP`);
@@ -326,6 +333,7 @@ export default function App() {
       });
       if (r === false) return fail('Not enough credits/crystals for summoning.');
       sfx.summon(); telegramHaptic('success');
+      setSummonReveal(reveals);
       pushToast(`✨ Summoned: ${notes.join(' · ')}`, 'good');
     },
     trainHero: (uid) => {
@@ -518,6 +526,11 @@ export default function App() {
       if (r === false) return fail('Donation needs an alliance and enough credits.');
       sfx.coin(); pushToast(`🤝 Donated ${amount}⬢ → +${pts} alliance points.`, 'good');
     },
+    setGraphics: (q) => {
+      mutate((d) => { d.settings.graphics = q; d.lastSeenAt = Date.now(); return true; });
+      sfx.click();
+      pushToast(`🎨 Graphics quality: ${q.toUpperCase()} — applied instantly to the world.`, 'info');
+    },
     renamePlayer: (name) => {
       const clean = name.trim().slice(0, 24);
       if (!clean) return;
@@ -596,7 +609,7 @@ export default function App() {
             <div className="view empire-view">
               <div className="empire-layout">
                 <div className="map-cell panel-flat">
-                  <MapCanvas state={state} selectedUid={selectedUid} placingTypeId={placingTypeId} animations={state.settings.animations} onTile={handleTile} />
+                  <MapCanvas state={state} selectedUid={selectedUid} placingTypeId={placingTypeId} animations={state.settings.animations} quality={state.settings.graphics} onTile={handleTile} />
                   <div className="map-legend">
                     <span>👥 {Math.min(housingCapacity(state), 4 + state.commanderLevel * 2 + state.buildings.filter((b) => b.status === 'active').length * 2)}/{housingCapacity(state)} citizens</span>
                     <span>🛡️ Defense {defensePower(state).toLocaleString()}</span>
@@ -687,6 +700,7 @@ export default function App() {
                 sfx.click();
               }}
               onRename={(n) => actions.renamePlayer(n)}
+              onGraphics={(q) => actions.setGraphics(q)}
               onExport={() => {
                 const blob = new Blob([serialize(stateRef.current)], { type: 'application/json' });
                 const a = document.createElement('a');
@@ -735,6 +749,29 @@ export default function App() {
         {toasts.map((t) => <div key={t.id} className={`toast toast-${t.kind}`}>{t.text}</div>)}
       </div>
 
+      {flashKey > 0 && <div key={flashKey} className="portal-flash" aria-hidden="true"><span>🌀</span></div>}
+      {summonReveal && (
+        <div className="modal-backdrop" onClick={() => setSummonReveal(null)}>
+          <div className="modal summon-modal" onClick={(e) => e.stopPropagation()}>
+            <h3>✨ Summoning Complete</h3>
+            <p className="muted">{summonReveal.length > 1 ? `${summonReveal.length} heroes answer the call…` : 'A hero answers the call…'}</p>
+            <div className={`summon-grid ${summonReveal.length > 3 ? 'many' : ''}`}>
+              {summonReveal.map((rv, i) => {
+                const hd = heroDef(rv.heroId);
+                return (
+                  <div key={i} className={`summon-card rarity-${hd.rarity.toLowerCase()}`} style={{ animationDelay: `${i * 130}ms`, borderColor: hd.color }}>
+                    <HeroPortrait hero={hd} />
+                    <b>{hd.name}</b>
+                    <small>{hd.rarity} · {hd.heroClass}</small>
+                    {rv.duplicate && <span className="tag">Duplicate → +120 XP</span>}
+                  </div>
+                );
+              })}
+            </div>
+            <div className="btn-row right"><button className="btn btn-primary" onClick={() => setSummonReveal(null)}>To the Collection ✦</button></div>
+          </div>
+        </div>
+      )}
       {battle && <BattleModal data={battle} onClose={() => { setBattle(null); sfx.click(); }} />}
       {confirm && (
         <div className="modal-backdrop" onClick={() => setConfirm(null)}>
@@ -824,7 +861,14 @@ function BattleModal({ data, onClose }: { data: BattleModalData; onClose: () => 
   useEffect(() => { logRef.current?.scrollTo({ top: logRef.current.scrollHeight, behavior: 'smooth' }); }, [revealed]);
   return (
     <div className="modal-backdrop">
-      <div className="modal battle-modal">
+      <div className="modal battle-modal" style={data.accent ? { borderColor: data.accent, boxShadow: `0 0 44px ${data.accent}55, 0 24px 60px rgba(0,0,0,.6)` } : undefined}>
+        {done && data.result.win && (
+          <div className="victory-burst" aria-hidden="true">
+            {Array.from({ length: 34 }).map((_, i) => (
+              <span key={i} style={{ '--ang': `${(i * 137) % 360}deg`, '--dist': `${90 + ((i * 53) % 130)}px`, '--dly': `${(i % 9) * 0.05}s`, background: ['#facc15', '#22d3ee', '#a855f7', '#4ade80'][i % 4] } as React.CSSProperties} />
+            ))}
+          </div>
+        )}
         <h3>{data.title}</h3>
         <div className="battle-versus">
           <span>🦸 Your team ({data.result.playerSurvivors.length} standing)</span>
@@ -833,7 +877,12 @@ function BattleModal({ data, onClose }: { data: BattleModalData; onClose: () => 
         </div>
         <div className="battle-log" ref={logRef}>
           {data.result.log.slice(0, revealed).map((l, i) => (
-            <p key={i} className={l.text.includes('Victory') || l.text.includes('Defeat') ? 'log-final' : ''}><small>R{l.round}</small> {l.text}</p>
+            <p key={i} className={[
+              l.text.includes('Victory') || l.text.includes('Defeat') ? 'log-final' : '',
+              l.text.includes('unleashes') || l.text.includes('uses') ? 'log-skill' : '',
+              l.text.includes('CRITICAL') ? 'log-crit' : '',
+              l.text.includes('has fallen') ? 'log-fallen' : '',
+            ].join(' ')}><small>R{l.round}</small> {l.text}</p>
           ))}
           {!done && <p className="muted">⚔️ Battle in progress… ({revealed}/{total})</p>}
         </div>
@@ -861,10 +910,11 @@ function BattleModal({ data, onClose }: { data: BattleModalData; onClose: () => 
 
 /* -------------------------------- settings -------------------------------- */
 
-function SettingsView({ state, tgUser, onToggle, onRename, onExport, onImport, onReset, onManualSave }: {
+function SettingsView({ state, tgUser, onToggle, onRename, onGraphics, onExport, onImport, onReset, onManualSave }: {
   state: GameState; tgUser: TelegramUser | null;
   onToggle: (k: 'sound' | 'music' | 'animations') => void;
-  onRename: (n: string) => void; onExport: () => void; onImport: (f: File) => void; onReset: () => void; onManualSave: () => void;
+  onRename: (n: string) => void; onGraphics: (q: GraphicsQuality) => void;
+  onExport: () => void; onImport: (f: File) => void; onReset: () => void; onManualSave: () => void;
 }) {
   const [name, setName] = useState(state.playerName);
   return (
@@ -887,6 +937,24 @@ function SettingsView({ state, tgUser, onToggle, onRename, onExport, onImport, o
           ) : (
             <p className="muted">🌐 Running as a standalone web app. Open the deployed URL from your Telegram bot’s PLAY GAME button to launch it as a Mini App (see README → Telegram setup).</p>
           )}
+        </section>
+
+        <section className="panel">
+          <h3>🎨 Graphics Quality</h3>
+          <p className="muted">Renderer quality for the isometric world — applies instantly, no restart. High auto-scales particles if your device drops frames.</p>
+          <div className="graphics-seg" role="radiogroup" aria-label="Graphics quality">
+            {(['low', 'medium', 'high', 'ultra'] as GraphicsQuality[]).map((q) => (
+              <button key={q} role="radio" aria-checked={state.settings.graphics === q}
+                className={state.settings.graphics === q ? 'on' : ''}
+                onClick={() => onGraphics(q)}>{q === 'low' ? '🌑 Low' : q === 'medium' ? '🌙 Medium' : q === 'high' ? '☀️ High' : '✨ Ultra'}</button>
+            ))}
+          </div>
+          <ul className="quality-notes">
+            <li><b>Low</b> — clean flat terrain, no particles/lighting pass. Best for old phones.</li>
+            <li><b>Medium</b> — textured terrain, light pools at night, basic particles.</li>
+            <li><b>High</b> — full decor, fog, weather, bloom-style glows (recommended).</li>
+            <li><b>Ultra</b> — densest sparkles, embers &amp; reflections. Desktop showcase.</li>
+          </ul>
         </section>
 
         <section className="panel">
